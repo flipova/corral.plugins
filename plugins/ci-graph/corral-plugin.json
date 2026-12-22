@@ -1,0 +1,34 @@
+{
+  "id": "ci-graph",
+  "name": "Pipeline graph",
+  "version": "1.0.0",
+  "description": "Shows ci/ci.yml of a repository as a graph of nodes and wires: the trigger, the tracks and their parallel lanes, each step, the security job and the delivery. Nodes can be moved, a click shows how the step runs.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": { "corral": ">=3.0.0" },
+  "permissions": ["files"],
+  "contributes": {
+    "commands": [
+      {
+        "id": "graph",
+        "title": "Graph of the pipeline",
+        "description": "Reads ci/ci.yml and opens it as a graph.",
+        "args": [{ "id": "repo", "label": "Repository", "type": "text", "placeholder": "name in repos.txt", "required": true }]
+      }
+    ],
+    "actions": [
+      { "id": "graph-ci", "slot": "repo.ci", "command": "graph", "title": "Graph view" },
+      { "id": "graph-tools", "slot": "repo.tools", "command": "graph", "title": "Pipeline graph" }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Graphe du pipeline",
+      "description": "Affiche ci/ci.yml d’un dépôt sous forme de graphe de nœuds reliés : le déclencheur, les pistes et leurs voies parallèles, chaque étape, le job de sécurité et la livraison. Les nœuds se déplacent, un clic montre comment l’étape s’exécute.",
+      "commands": {
+        "graph": { "title": "Graphe du pipeline", "description": "Lit ci/ci.yml et l’ouvre sous forme de graphe.", "args": { "repo": "Dépôt" } }
+      },
+      "actions": { "graph-ci": "Vue graphe", "graph-tools": "Graphe du pipeline" }
+    }
+  }
+}

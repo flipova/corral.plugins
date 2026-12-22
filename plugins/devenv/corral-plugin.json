@@ -1,0 +1,140 @@
+{
+  "id": "devenv",
+  "name": "Work environments",
+  "version": "1.0.0",
+  "description": "Checks and installs what a kind of project needs on this computer (Node, React Native, Python, Java, C and C++, Go, Rust, .NET, PHP, Ruby, Flutter, Docker…), for the system detected, with the latest versions.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "process",
+    "network",
+    "files"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "check",
+        "title": "Check an environment",
+        "description": "What is installed, its version, the latest one, what is missing.",
+        "args": [
+          {
+            "id": "stack",
+            "label": "Kind of project",
+            "type": "select",
+            "options": [
+              {
+                "value": "",
+                "label": "Detect from the repositories"
+              },
+              "web-node",
+              "react-native",
+              "expo",
+              "python",
+              "java",
+              "android",
+              "c-cpp",
+              "go",
+              "rust",
+              "dotnet",
+              "php",
+              "ruby",
+              "flutter",
+              "docker",
+              "deno",
+              "bun",
+              "swift"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "setup",
+        "title": "Set up an environment",
+        "description": "Installs what is missing, in a terminal you can follow (after your confirmation).",
+        "args": [
+          {
+            "id": "stack",
+            "label": "Kind of project",
+            "type": "select",
+            "options": [
+              {
+                "value": "",
+                "label": "Detect from the repositories"
+              },
+              "web-node",
+              "react-native",
+              "expo",
+              "python",
+              "java",
+              "android",
+              "c-cpp",
+              "go",
+              "rust",
+              "dotnet",
+              "php",
+              "ruby",
+              "flutter",
+              "docker",
+              "deno",
+              "bun",
+              "swift"
+            ]
+          },
+          {
+            "id": "optional",
+            "label": "Optional tools too",
+            "type": "select",
+            "options": [
+              "no",
+              "yes"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "detect",
+        "title": "Detect the kinds of project of the fleet",
+        "description": "Reads the files of each cloned repository."
+      },
+      {
+        "id": "stacks",
+        "title": "Kinds of project supported",
+        "description": "And the tools each needs."
+      }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Environnements de travail",
+      "description": "Vérifie et installe ce dont un type de projet a besoin sur cet ordinateur (Node, React Native, Python, Java, C et C++, Go, Rust, .NET, PHP, Ruby, Flutter, Docker…), pour le système détecté, avec les dernières versions.",
+      "commands": {
+        "check": {
+          "title": "Vérifier un environnement",
+          "description": "Ce qui est installé, sa version, la dernière, ce qui manque.",
+          "args": {
+            "stack": "Type de projet"
+          }
+        },
+        "setup": {
+          "title": "Mettre en place un environnement",
+          "description": "Installe ce qui manque, dans un terminal que vous suivez (après votre confirmation).",
+          "args": {
+            "stack": "Type de projet",
+            "optional": "Outils facultatifs aussi"
+          }
+        },
+        "detect": {
+          "title": "Détecter les types de projet de la flotte",
+          "description": "Lit les fichiers de chaque dépôt cloné."
+        },
+        "stacks": {
+          "title": "Types de projet pris en charge",
+          "description": "Et les outils de chacun."
+        }
+      }
+    }
+  }
+}

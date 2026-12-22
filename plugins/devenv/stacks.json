@@ -1,0 +1,20 @@
+{
+  "$doc": "Kinds of project: the tools each one needs (required) or that help (optional), and the files that reveal it in a repository.",
+  "web-node": { "name": "Web and Node.js", "required": ["git", "node"], "optional": ["pnpm"], "markers": ["package.json"] },
+  "react-native": { "name": "React Native", "required": ["git", "node", "jdk17", "android", "xcode", "cocoapods"], "optional": ["watchman"], "markers": ["package.json:react-native"], "note": "iOS builds need macOS: on Windows and Linux, Android only." },
+  "expo": { "name": "Expo (React Native)", "required": ["git", "node"], "optional": ["eas", "android", "xcode"], "markers": ["package.json:expo"] },
+  "python": { "name": "Python", "required": ["git", "python"], "optional": ["uv"], "markers": ["pyproject.toml", "requirements.txt", "setup.py"] },
+  "java": { "name": "Java", "required": ["git", "jdk17", "maven"], "optional": ["gradle"], "markers": ["pom.xml", "build.gradle", "build.gradle.kts"] },
+  "android": { "name": "Android (Kotlin)", "required": ["git", "jdk17", "android"], "optional": ["kotlin"], "markers": ["build.gradle:com.android", "build.gradle.kts:com.android"] },
+  "c-cpp": { "name": "C and C++", "required": ["git", "cc", "cmake", "make"], "optional": ["gdb"], "markers": ["CMakeLists.txt", "Makefile", "meson.build"] },
+  "go": { "name": "Go", "required": ["git", "go"], "markers": ["go.mod"] },
+  "rust": { "name": "Rust", "required": ["git", "rust", "cc"], "markers": ["Cargo.toml"] },
+  "dotnet": { "name": ".NET (C#)", "required": ["git", "dotnet"], "markers": ["*.sln", "*.csproj", "global.json"] },
+  "php": { "name": "PHP", "required": ["git", "php", "composer"], "markers": ["composer.json"] },
+  "ruby": { "name": "Ruby", "required": ["git", "ruby"], "markers": ["Gemfile"] },
+  "flutter": { "name": "Flutter", "required": ["git", "flutter", "android"], "optional": ["xcode"], "markers": ["pubspec.yaml"] },
+  "docker": { "name": "Containers", "required": ["docker"], "markers": ["Dockerfile", "compose.yaml", "docker-compose.yml"] },
+  "deno": { "name": "Deno", "required": ["git", "deno"], "markers": ["deno.json", "deno.jsonc"] },
+  "bun": { "name": "Bun", "required": ["git", "bun"], "markers": ["bun.lockb", "bun.lock", "bunfig.toml"] },
+  "swift": { "name": "Swift", "required": ["git", "swift"], "markers": ["Package.swift"] }
+}

@@ -1,0 +1,88 @@
+{
+  "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
+  "corral": "3.0.0",
+  "updated": "2026-12-22T15:11:37.738Z",
+  "plugins": [
+    {
+      "id": "ci-graph",
+      "name": "Pipeline graph",
+      "version": "1.0.0",
+      "description": "Shows ci/ci.yml of a repository as a graph of nodes and wires: the trigger, the tracks and their parallel lanes, each step, the security job and the delivery. Nodes can be moved, a click shows how the step runs.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "files"
+      ],
+      "slots": [
+        "repo.ci",
+        "repo.tools"
+      ],
+      "path": "plugins/ci-graph",
+      "integrity": "sha256-GvOOF6o21rC+HmA2HbRWSAW9JjoMJ6UiNsaCPiTl940=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-GvOOF6o21rC+HmA2HbRWSAW9JjoMJ6UiNsaCPiTl940=",
+          "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "devenv",
+      "name": "Work environments",
+      "version": "1.0.0",
+      "description": "Checks and installs what a kind of project needs on this computer (Node, React Native, Python, Java, C and C++, Go, Rust, .NET, PHP, Ruby, Flutter, Docker…), for the system detected, with the latest versions.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "process",
+        "network",
+        "files"
+      ],
+      "slots": [],
+      "path": "plugins/devenv",
+      "integrity": "sha256-jvIeksL1QOR8TQNW2Eb1ON00nl8VSpJwFEHxsdwpsqQ=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-jvIeksL1QOR8TQNW2Eb1ON00nl8VSpJwFEHxsdwpsqQ=",
+          "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "vault-targets",
+      "name": "Vault destinations",
+      "version": "1.0.0",
+      "description": "Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "network",
+        "vault",
+        "secrets"
+      ],
+      "slots": [
+        "vault.publish"
+      ],
+      "path": "plugins/vault-targets",
+      "integrity": "sha256-jWQlrQoSXcSP0hzu+jCoB8O4u05RgWyVrviVWDj/gJ0=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-jWQlrQoSXcSP0hzu+jCoB8O4u05RgWyVrviVWDj/gJ0=",
+          "date": "2026-12-22"
+        }
+      ]
+    }
+  ]
+}
