@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-22T17:12:17.333Z",
+  "updated": "2026-12-22T17:29:04.859Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -71,7 +71,7 @@
     {
       "id": "devenv",
       "name": "Work environments",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Checks and installs what a kind of project needs on this computer (Node, React Native, Python, Java, C and C++, Go, Rust, .NET, PHP, Ruby, Flutter, Docker…), for the system detected, with the latest versions.",
       "author": "Flipova",
       "engines": {
@@ -82,14 +82,22 @@
         "network",
         "files"
       ],
-      "slots": [],
+      "slots": [
+        "home",
+        "repo.tools"
+      ],
       "path": "plugins/devenv",
-      "integrity": "sha256-jvIeksL1QOR8TQNW2Eb1ON00nl8VSpJwFEHxsdwpsqQ=",
+      "integrity": "sha256-unUNAW+QBu/42XkZEKb9crD8PzqwNy/t7lhJ7mAa4hY=",
       "builtin": true,
       "versions": [
         {
           "version": "1.0.0",
           "integrity": "sha256-jvIeksL1QOR8TQNW2Eb1ON00nl8VSpJwFEHxsdwpsqQ=",
+          "date": "2026-12-22"
+        },
+        {
+          "version": "1.1.0",
+          "integrity": "sha256-unUNAW+QBu/42XkZEKb9crD8PzqwNy/t7lhJ7mAa4hY=",
           "date": "2026-12-22"
         }
       ]

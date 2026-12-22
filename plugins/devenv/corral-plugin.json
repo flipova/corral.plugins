@@ -1,7 +1,7 @@
 {
   "id": "devenv",
   "name": "Work environments",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Checks and installs what a kind of project needs on this computer (Node, React Native, Python, Java, C and C++, Go, Rust, .NET, PHP, Ruby, Flutter, Docker…), for the system detected, with the latest versions.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -104,6 +104,20 @@
         "title": "Kinds of project supported",
         "description": "And the tools each needs."
       }
+    ],
+    "actions": [
+      {
+        "id": "home-env",
+        "slot": "home",
+        "command": "check",
+        "title": "Check the work environment"
+      },
+      {
+        "id": "repo-env",
+        "slot": "repo.tools",
+        "command": "setup",
+        "title": "Set up the work environment"
+      }
     ]
   },
   "l10n": {
@@ -134,6 +148,10 @@
           "title": "Types de projet pris en charge",
           "description": "Et les outils de chacun."
         }
+      },
+      "actions": {
+        "home-env": "Vérifier l’environnement de travail",
+        "repo-env": "Mettre en place l’environnement de travail"
       }
     }
   }
