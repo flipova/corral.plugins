@@ -1,0 +1,34 @@
+{
+  "id": "vault-targets",
+  "name": "Vault destinations",
+  "version": "1.0.0",
+  "description": "Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": { "corral": ">=3.0.0" },
+  "permissions": ["network", "vault", "secrets"],
+  "contributes": {
+    "commands": [
+      { "id": "export", "title": "Send the vault to a destination", "description": "The values of one repository and one environment, after your confirmation.", "args": [
+        { "id": "target", "label": "Destination", "type": "select", "options": [{ "value": "openbao", "label": "OpenBao / HashiCorp Vault (KV v2)" }, { "value": "infisical", "label": "Infisical" }, { "value": "woodpecker", "label": "Woodpecker CI" }, { "value": "coolify", "label": "Coolify" }] },
+        { "id": "repo", "label": "Repository", "type": "text", "required": true },
+        { "id": "env", "label": "Environment", "type": "select", "options": ["dev", "staging", "prod"] }] },
+      { "id": "configure", "title": "Configure a destination", "description": "Address, project and token (the token stays in VS Code).", "args": [
+        { "id": "target", "label": "Destination", "type": "select", "options": [{ "value": "openbao", "label": "OpenBao / HashiCorp Vault (KV v2)" }, { "value": "infisical", "label": "Infisical" }, { "value": "woodpecker", "label": "Woodpecker CI" }, { "value": "coolify", "label": "Coolify" }] }] },
+      { "id": "targets", "title": "Destinations and their settings", "description": "What is configured, without the tokens." }
+    ],
+    "actions": [
+      { "id": "vault-export", "slot": "vault.publish", "command": "export", "title": "Other destination…" }
+    ]
+  },
+  "l10n": { "fr": {
+    "name": "Destinations du coffre",
+    "description": "Envoie les valeurs du coffre ailleurs que sur la forge : OpenBao ou HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Ajoute un bouton à côté de Publier dans l’écran Coffre.",
+    "commands": {
+      "export": { "title": "Envoyer le coffre vers une destination", "description": "Les valeurs d’un dépôt et d’un environnement, après votre confirmation.", "args": { "target": "Destination", "repo": "Dépôt", "env": "Environnement" } },
+      "configure": { "title": "Configurer une destination", "description": "Adresse, projet et jeton (le jeton reste dans VS Code).", "args": { "target": "Destination" } },
+      "targets": { "title": "Destinations et leurs réglages", "description": "Ce qui est configuré, sans les jetons." }
+    },
+    "actions": { "vault-export": "Autre destination…" }
+  } }
+}
