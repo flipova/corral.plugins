@@ -1,13 +1,13 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-22T15:11:37.738Z",
+  "updated": "2026-12-22T15:55:59.748Z",
   "plugins": [
     {
       "id": "ci-graph",
       "name": "Pipeline graph",
-      "version": "1.0.0",
-      "description": "Shows ci/ci.yml of a repository as a graph of nodes and wires: the trigger, the tracks and their parallel lanes, each step, the security job and the delivery. Nodes can be moved, a click shows how the step runs.",
+      "version": "1.1.0",
+      "description": "Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept.",
       "author": "Flipova",
       "engines": {
         "corral": ">=3.0.0"
@@ -20,12 +20,17 @@
         "repo.tools"
       ],
       "path": "plugins/ci-graph",
-      "integrity": "sha256-GvOOF6o21rC+HmA2HbRWSAW9JjoMJ6UiNsaCPiTl940=",
+      "integrity": "sha256-lF2JKd+rA05E1C8Br1BbFU1hQf3ZS9BZJpS//4WeEx8=",
       "builtin": true,
       "versions": [
         {
           "version": "1.0.0",
           "integrity": "sha256-GvOOF6o21rC+HmA2HbRWSAW9JjoMJ6UiNsaCPiTl940=",
+          "date": "2026-12-22"
+        },
+        {
+          "version": "1.1.0",
+          "integrity": "sha256-lF2JKd+rA05E1C8Br1BbFU1hQf3ZS9BZJpS//4WeEx8=",
           "date": "2026-12-22"
         }
       ]
@@ -52,6 +57,64 @@
         {
           "version": "1.0.0",
           "integrity": "sha256-jvIeksL1QOR8TQNW2Eb1ON00nl8VSpJwFEHxsdwpsqQ=",
+          "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "oss-tools",
+      "name": "Open source tools",
+      "version": "1.0.0",
+      "description": "Reads the open source tools of the team for the repositories of the fleet: open errors (GlitchTip or Sentry), availability (Uptime Kuma status page), quality gate (SonarQube), last pipeline (Woodpecker CI). Declares a release in GlitchTip or Sentry.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "network",
+        "secrets"
+      ],
+      "slots": [
+        "repo.tools",
+        "fleet",
+        "releases"
+      ],
+      "path": "plugins/oss-tools",
+      "integrity": "sha256-QbiD9byLb3MhFxbvxaXS1fxCKoKdeToxsqkamNK/Gmw=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-QbiD9byLb3MhFxbvxaXS1fxCKoKdeToxsqkamNK/Gmw=",
+          "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "vault-cloud",
+      "name": "Vault to hosting platforms",
+      "version": "1.0.0",
+      "description": "Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers and Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku through their APIs, Expo (EAS) through its CLI, installed if missing. Adds a destination next to Publish in the Vault screen.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "network",
+        "vault",
+        "secrets",
+        "process"
+      ],
+      "slots": [
+        "vault.publish"
+      ],
+      "path": "plugins/vault-cloud",
+      "integrity": "sha256-tqyuDDqqMT14HCz/RBnqxg/MjEAflA/7qFmGbWScgF4=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-tqyuDDqqMT14HCz/RBnqxg/MjEAflA/7qFmGbWScgF4=",
           "date": "2026-12-22"
         }
       ]

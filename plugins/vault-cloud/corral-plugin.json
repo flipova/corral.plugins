@@ -1,0 +1,203 @@
+{
+  "id": "vault-cloud",
+  "name": "Vault to hosting platforms",
+  "version": "1.0.0",
+  "description": "Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers and Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku through their APIs, Expo (EAS) through its CLI, installed if missing. Adds a destination next to Publish in the Vault screen.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "network",
+    "vault",
+    "secrets",
+    "process"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "export",
+        "title": "Send the vault to a platform",
+        "description": "The values of one repository and one environment, after your confirmation.",
+        "args": [
+          {
+            "id": "target",
+            "label": "Platform",
+            "type": "select",
+            "options": [
+              {
+                "value": "supabase",
+                "label": "Supabase"
+              },
+              {
+                "value": "cloudflare-workers",
+                "label": "Cloudflare Workers"
+              },
+              {
+                "value": "cloudflare-pages",
+                "label": "Cloudflare Pages"
+              },
+              {
+                "value": "vercel",
+                "label": "Vercel"
+              },
+              {
+                "value": "netlify",
+                "label": "Netlify"
+              },
+              {
+                "value": "render",
+                "label": "Render"
+              },
+              {
+                "value": "fly",
+                "label": "Fly.io"
+              },
+              {
+                "value": "railway",
+                "label": "Railway"
+              },
+              {
+                "value": "doppler",
+                "label": "Doppler"
+              },
+              {
+                "value": "heroku",
+                "label": "Heroku"
+              },
+              {
+                "value": "expo",
+                "label": "Expo (EAS)"
+              }
+            ]
+          },
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "env",
+            "label": "Environment",
+            "type": "select",
+            "options": [
+              "dev",
+              "staging",
+              "prod"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "configure",
+        "title": "Configure a platform for a repository",
+        "description": "Ids of the project and token (the token stays in VS Code).",
+        "args": [
+          {
+            "id": "target",
+            "label": "Platform",
+            "type": "select",
+            "options": [
+              {
+                "value": "supabase",
+                "label": "Supabase"
+              },
+              {
+                "value": "cloudflare-workers",
+                "label": "Cloudflare Workers"
+              },
+              {
+                "value": "cloudflare-pages",
+                "label": "Cloudflare Pages"
+              },
+              {
+                "value": "vercel",
+                "label": "Vercel"
+              },
+              {
+                "value": "netlify",
+                "label": "Netlify"
+              },
+              {
+                "value": "render",
+                "label": "Render"
+              },
+              {
+                "value": "fly",
+                "label": "Fly.io"
+              },
+              {
+                "value": "railway",
+                "label": "Railway"
+              },
+              {
+                "value": "doppler",
+                "label": "Doppler"
+              },
+              {
+                "value": "heroku",
+                "label": "Heroku"
+              },
+              {
+                "value": "expo",
+                "label": "Expo (EAS)"
+              }
+            ]
+          },
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "platforms",
+        "title": "Platforms and their state",
+        "description": "Which tokens are kept, which CLI is used."
+      }
+    ],
+    "actions": [
+      {
+        "id": "vault-cloud",
+        "slot": "vault.publish",
+        "command": "export",
+        "title": "Hosting platform…"
+      }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Coffre vers les plateformes",
+      "description": "Envoie les valeurs du coffre vers les plateformes d’hébergement : Supabase, Cloudflare Workers et Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku par leurs API, Expo (EAS) par son CLI, installé s’il manque. Ajoute une destination à côté de Publier dans l’écran Coffre.",
+      "commands": {
+        "export": {
+          "title": "Envoyer le coffre vers une plateforme",
+          "description": "Les valeurs d’un dépôt et d’un environnement, après votre confirmation.",
+          "args": {
+            "target": "Plateforme",
+            "repo": "Dépôt",
+            "env": "Environnement"
+          }
+        },
+        "configure": {
+          "title": "Configurer une plateforme pour un dépôt",
+          "description": "Identifiants du projet et jeton (le jeton reste dans VS Code).",
+          "args": {
+            "target": "Plateforme",
+            "repo": "Dépôt"
+          }
+        },
+        "platforms": {
+          "title": "Plateformes et leur état",
+          "description": "Quels jetons sont gardés, quel CLI est utilisé."
+        }
+      },
+      "actions": {
+        "vault-cloud": "Plateforme d’hébergement…"
+      }
+    }
+  }
+}

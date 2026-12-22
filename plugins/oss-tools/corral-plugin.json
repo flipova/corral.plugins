@@ -1,0 +1,164 @@
+{
+  "id": "oss-tools",
+  "name": "Open source tools",
+  "version": "1.0.0",
+  "description": "Reads the open source tools of the team for the repositories of the fleet: open errors (GlitchTip or Sentry), availability (Uptime Kuma status page), quality gate (SonarQube), last pipeline (Woodpecker CI). Declares a release in GlitchTip or Sentry.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "network",
+    "secrets"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "configure",
+        "title": "Configure a tool",
+        "description": "Address, names and token (the token stays in VS Code); tested on a repository of the fleet.",
+        "args": [
+          {
+            "id": "target",
+            "label": "Tool",
+            "type": "select",
+            "options": [
+              {
+                "value": "glitchtip",
+                "label": "GlitchTip / Sentry"
+              },
+              {
+                "value": "uptime-kuma",
+                "label": "Uptime Kuma"
+              },
+              {
+                "value": "sonarqube",
+                "label": "SonarQube"
+              },
+              {
+                "value": "woodpecker",
+                "label": "Woodpecker CI"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "tools",
+        "title": "Tools and their settings",
+        "description": "What is configured, without the tokens."
+      },
+      {
+        "id": "repo",
+        "title": "State of a repository",
+        "description": "Errors, availability, quality, pipeline of one repository.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "fleet",
+        "title": "State of the fleet",
+        "description": "The same for the selected repositories (or all enabled ones).",
+        "args": [
+          {
+            "id": "names",
+            "label": "Repositories (comma separated, empty: all)",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "release",
+        "title": "Declare a release (GlitchTip / Sentry)",
+        "description": "So that errors are tied to the version.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "tag",
+            "label": "Version or tag",
+            "type": "text",
+            "required": true
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "oss-repo",
+        "slot": "repo.tools",
+        "command": "repo",
+        "title": "Open source tools"
+      },
+      {
+        "id": "oss-fleet",
+        "slot": "fleet",
+        "command": "fleet",
+        "title": "State in the open source tools"
+      },
+      {
+        "id": "oss-release",
+        "slot": "releases",
+        "command": "release",
+        "title": "Declare in GlitchTip / Sentry"
+      }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Outils open source",
+      "description": "Lit les outils open source de l’équipe pour les dépôts de la flotte : erreurs ouvertes (GlitchTip ou Sentry), disponibilité (page de statut Uptime Kuma), quality gate (SonarQube), dernier pipeline (Woodpecker CI). Déclare une version dans GlitchTip ou Sentry.",
+      "commands": {
+        "configure": {
+          "title": "Configurer un outil",
+          "description": "Adresse, noms et jeton (le jeton reste dans VS Code) ; testé sur un dépôt de la flotte.",
+          "args": {
+            "target": "Outil"
+          }
+        },
+        "tools": {
+          "title": "Outils et leurs réglages",
+          "description": "Ce qui est configuré, sans les jetons."
+        },
+        "repo": {
+          "title": "État d’un dépôt",
+          "description": "Erreurs, disponibilité, qualité, pipeline d’un dépôt.",
+          "args": {
+            "repo": "Dépôt"
+          }
+        },
+        "fleet": {
+          "title": "État de la flotte",
+          "description": "La même chose pour les dépôts sélectionnés (ou tous les activés).",
+          "args": {
+            "names": "Dépôts (séparés par des virgules, vide : tous)"
+          }
+        },
+        "release": {
+          "title": "Déclarer une version (GlitchTip / Sentry)",
+          "description": "Pour rattacher les erreurs à la version.",
+          "args": {
+            "repo": "Dépôt",
+            "tag": "Version ou tag"
+          }
+        }
+      },
+      "actions": {
+        "oss-repo": "Outils open source",
+        "oss-fleet": "État dans les outils open source",
+        "oss-release": "Déclarer dans GlitchTip / Sentry"
+      }
+    }
+  }
+}

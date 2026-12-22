@@ -1,34 +1,136 @@
 {
   "id": "ci-graph",
   "name": "Pipeline graph",
-  "version": "1.0.0",
-  "description": "Shows ci/ci.yml of a repository as a graph of nodes and wires: the trigger, the tracks and their parallel lanes, each step, the security job and the delivery. Nodes can be moved, a click shows how the step runs.",
+  "version": "1.1.0",
+  "description": "Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept.",
   "author": "Flipova",
   "main": "index.cjs",
-  "engines": { "corral": ">=3.0.0" },
-  "permissions": ["files"],
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "files"
+  ],
   "contributes": {
     "commands": [
       {
         "id": "graph",
         "title": "Graph of the pipeline",
-        "description": "Reads ci/ci.yml and opens it as a graph.",
-        "args": [{ "id": "repo", "label": "Repository", "type": "text", "placeholder": "name in repos.txt", "required": true }]
+        "description": "Reads ci/ci.yml and opens it as a graph, editable.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "placeholder": "name in repos.txt",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "preview",
+        "title": "Graph of a changed contract",
+        "description": "Used by the graph while editing.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "model",
+            "label": "Model (JSON)",
+            "type": "text",
+            "required": true
+          }
+        ],
+        "hidden": true
+      },
+      {
+        "id": "apply",
+        "title": "Write the changed contract",
+        "description": "Used by the graph: writes ci/ci.yml after a confirmation.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "model",
+            "label": "Model (JSON)",
+            "type": "text",
+            "required": true
+          }
+        ],
+        "hidden": true
+      },
+      {
+        "id": "layout",
+        "title": "Keep the positions",
+        "description": "Used by the graph.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "pos",
+            "label": "Positions (JSON)",
+            "type": "text"
+          }
+        ],
+        "hidden": true
       }
     ],
     "actions": [
-      { "id": "graph-ci", "slot": "repo.ci", "command": "graph", "title": "Graph view" },
-      { "id": "graph-tools", "slot": "repo.tools", "command": "graph", "title": "Pipeline graph" }
+      {
+        "id": "graph-ci",
+        "slot": "repo.ci",
+        "command": "graph",
+        "title": "Graph view"
+      },
+      {
+        "id": "graph-tools",
+        "slot": "repo.tools",
+        "command": "graph",
+        "title": "Pipeline graph"
+      }
     ]
   },
   "l10n": {
     "fr": {
       "name": "Graphe du pipeline",
-      "description": "Affiche ci/ci.yml d’un dépôt sous forme de graphe de nœuds reliés : le déclencheur, les pistes et leurs voies parallèles, chaque étape, le job de sécurité et la livraison. Les nœuds se déplacent, un clic montre comment l’étape s’exécute.",
+      "description": "Affiche ci/ci.yml d’un dépôt sous forme de graphe de nœuds reliés, et le modifie : comment une étape s’exécute, choix d’un sous-workflow du registre et de ses entrées, ajout ou retrait d’étapes, déplacement d’une étape vers une autre piste ou voie, ajout d’une piste. Corral vérifie le résultat et montre le changement avant d’écrire ci/ci.yml ; la position des nœuds est gardée.",
       "commands": {
-        "graph": { "title": "Graphe du pipeline", "description": "Lit ci/ci.yml et l’ouvre sous forme de graphe.", "args": { "repo": "Dépôt" } }
+        "graph": {
+          "title": "Graphe du pipeline",
+          "description": "Lit ci/ci.yml et l’ouvre sous forme de graphe, modifiable.",
+          "args": {
+            "repo": "Dépôt"
+          }
+        },
+        "preview": {
+          "title": "Graphe d’un contrat modifié",
+          "description": "Utilisé par le graphe pendant l’édition."
+        },
+        "apply": {
+          "title": "Écrire le contrat modifié",
+          "description": "Utilisé par le graphe : écrit ci/ci.yml après confirmation."
+        },
+        "layout": {
+          "title": "Garder les positions",
+          "description": "Utilisé par le graphe."
+        }
       },
-      "actions": { "graph-ci": "Vue graphe", "graph-tools": "Graphe du pipeline" }
+      "actions": {
+        "graph-ci": "Vue graphe",
+        "graph-tools": "Graphe du pipeline"
+      }
     }
   }
 }
