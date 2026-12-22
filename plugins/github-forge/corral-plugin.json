@@ -1,0 +1,226 @@
+{
+  "id": "github-forge",
+  "name": "GitHub forge",
+  "version": "1.0.0",
+  "description": "Publishes the vault (the Publish button of the Vault screen, when this plugin is enabled) to GitHub through the GitHub CLI without mixing the levels: repository (what every job reads, checks and installs included), environment (what only the deliveries read), organization (offered where GitHub allows it), and Dependabot for the secrets its updates need. Lists, changes and deletes the variables and secrets already on GitHub, and cleans up those neither the vault nor the pipeline knows.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "process",
+    "vault"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "publish",
+        "title": "Publish the vault to GitHub",
+        "description": "Each entry at its level (repository, environment, organization), Dependabot as well when its configuration reads it.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "env",
+            "label": "Environment",
+            "type": "select",
+            "options": [
+              "dev",
+              "staging",
+              "prod"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "remote",
+        "title": "Variables and secrets on GitHub",
+        "description": "Every level of a repository, compared with the vault.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "set",
+        "title": "Change a variable or a secret on GitHub",
+        "description": "Its value from the vault or typed (a secret goes through the standard input, never shown).",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "name",
+            "label": "Name",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "kind",
+            "label": "Kind",
+            "type": "select",
+            "options": [
+              "secret",
+              "variable"
+            ]
+          },
+          {
+            "id": "level",
+            "label": "Level",
+            "type": "select",
+            "options": [
+              "repository",
+              "environment",
+              "dependabot",
+              "organization"
+            ]
+          },
+          {
+            "id": "environment",
+            "label": "Environment (level environment)",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "delete",
+        "title": "Delete a variable or a secret on GitHub",
+        "description": "After your confirmation.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "name",
+            "label": "Name",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "kind",
+            "label": "Kind",
+            "type": "select",
+            "options": [
+              "secret",
+              "variable"
+            ]
+          },
+          {
+            "id": "level",
+            "label": "Level",
+            "type": "select",
+            "options": [
+              "repository",
+              "environment",
+              "dependabot",
+              "organization"
+            ]
+          },
+          {
+            "id": "environment",
+            "label": "Environment (level environment)",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "clean",
+        "title": "Clean up GitHub",
+        "description": "The variables and secrets neither the vault nor the pipeline knows (left by an older setup), to delete after your choice.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "vault-remote",
+        "slot": "vault.publish",
+        "command": "remote",
+        "title": "On GitHub…"
+      },
+      {
+        "id": "vault-clean",
+        "slot": "vault.publish",
+        "command": "clean",
+        "title": "Clean up GitHub"
+      }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Forge GitHub",
+      "description": "Publie le coffre (le bouton Publier de l’écran Coffre, quand ce plugin est activé) sur GitHub par la CLI GitHub sans mélanger les niveaux : dépôt (ce que lisent tous les jobs, vérifications et installations comprises), environnement (ce que seules les livraisons lisent), organisation (proposée là où GitHub le permet), et Dependabot pour les secrets dont ses mises à jour ont besoin. Liste, modifie et supprime les variables et secrets déjà sur GitHub, et range ceux que ni le coffre ni le pipeline ne connaissent.",
+      "commands": {
+        "publish": {
+          "title": "Publier le coffre sur GitHub",
+          "description": "Chaque entrée à son niveau (dépôt, environnement, organisation), et Dependabot quand sa configuration la lit.",
+          "args": {
+            "repo": "Dépôt",
+            "env": "Environnement"
+          }
+        },
+        "remote": {
+          "title": "Variables et secrets sur GitHub",
+          "description": "Tous les niveaux d’un dépôt, comparés au coffre.",
+          "args": {
+            "repo": "Dépôt"
+          }
+        },
+        "set": {
+          "title": "Modifier une variable ou un secret sur GitHub",
+          "description": "Sa valeur depuis le coffre ou saisie (un secret passe par l’entrée standard, jamais affiché).",
+          "args": {
+            "repo": "Dépôt",
+            "name": "Nom",
+            "kind": "Type",
+            "level": "Niveau",
+            "environment": "Environnement (niveau environnement)"
+          }
+        },
+        "delete": {
+          "title": "Supprimer une variable ou un secret sur GitHub",
+          "description": "Après votre confirmation.",
+          "args": {
+            "repo": "Dépôt",
+            "name": "Nom",
+            "kind": "Type",
+            "level": "Niveau",
+            "environment": "Environnement (niveau environnement)"
+          }
+        },
+        "clean": {
+          "title": "Ranger GitHub",
+          "description": "Les variables et secrets que ni le coffre ni le pipeline ne connaissent (laissés par une ancienne configuration), à supprimer après votre choix.",
+          "args": {
+            "repo": "Dépôt"
+          }
+        }
+      },
+      "actions": {
+        "vault-remote": "Sur GitHub…",
+        "vault-clean": "Ranger GitHub"
+      }
+    }
+  }
+}

@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-22T16:44:33.869Z",
+  "updated": "2026-12-22T17:12:17.333Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -90,6 +90,33 @@
         {
           "version": "1.0.0",
           "integrity": "sha256-jvIeksL1QOR8TQNW2Eb1ON00nl8VSpJwFEHxsdwpsqQ=",
+          "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "github-forge",
+      "name": "GitHub forge",
+      "version": "1.0.0",
+      "description": "Publishes the vault (the Publish button of the Vault screen, when this plugin is enabled) to GitHub through the GitHub CLI without mixing the levels: repository (what every job reads, checks and installs included), environment (what only the deliveries read), organization (offered where GitHub allows it), and Dependabot for the secrets its updates need. Lists, changes and deletes the variables and secrets already on GitHub, and cleans up those neither the vault nor the pipeline knows.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "process",
+        "vault"
+      ],
+      "slots": [
+        "vault.publish"
+      ],
+      "path": "plugins/github-forge",
+      "integrity": "sha256-6nOiQPJYK1r5vvpphQ4SwItAvYPatLjgauSeWHf5uxg=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-6nOiQPJYK1r5vvpphQ4SwItAvYPatLjgauSeWHf5uxg=",
           "date": "2026-12-22"
         }
       ]
