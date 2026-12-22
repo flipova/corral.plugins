@@ -1,12 +1,40 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-22T15:55:59.748Z",
+  "updated": "2026-12-22T16:44:33.869Z",
   "plugins": [
+    {
+      "id": "branch-ops",
+      "name": "Branch operations",
+      "version": "1.0.0",
+      "description": "Git operations on the graph of the branches: from the menu of a commit or a branch (switch, new branch, merge, rebase, cherry-pick, revert, tag, publish, delete) and by dragging a branch onto another one to merge it. Every operation is described and confirmed; a conflict stops it, nothing is forced.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "process"
+      ],
+      "slots": [
+        "branches.commit",
+        "branches.ref",
+        "branches.drop"
+      ],
+      "path": "plugins/branch-ops",
+      "integrity": "sha256-WCMmTo3tc5w2sdev6Li4JqcvbB4vXGMZK4U9AJ1pWz8=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-WCMmTo3tc5w2sdev6Li4JqcvbB4vXGMZK4U9AJ1pWz8=",
+          "date": "2026-12-22"
+        }
+      ]
+    },
     {
       "id": "ci-graph",
       "name": "Pipeline graph",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept.",
       "author": "Flipova",
       "engines": {
@@ -20,7 +48,7 @@
         "repo.tools"
       ],
       "path": "plugins/ci-graph",
-      "integrity": "sha256-lF2JKd+rA05E1C8Br1BbFU1hQf3ZS9BZJpS//4WeEx8=",
+      "integrity": "sha256-PAw/5PsOCxcM45LZNUTepaYTv9vF19XOXuotCN0vjEQ=",
       "builtin": true,
       "versions": [
         {
@@ -31,6 +59,11 @@
         {
           "version": "1.1.0",
           "integrity": "sha256-lF2JKd+rA05E1C8Br1BbFU1hQf3ZS9BZJpS//4WeEx8=",
+          "date": "2026-12-22"
+        },
+        {
+          "version": "1.2.0",
+          "integrity": "sha256-PAw/5PsOCxcM45LZNUTepaYTv9vF19XOXuotCN0vjEQ=",
           "date": "2026-12-22"
         }
       ]
@@ -86,6 +119,32 @@
         {
           "version": "1.0.0",
           "integrity": "sha256-QbiD9byLb3MhFxbvxaXS1fxCKoKdeToxsqkamNK/Gmw=",
+          "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "release-graph",
+      "name": "Versions graph",
+      "version": "1.0.0",
+      "description": "The versions of a repository as a graph: one lane per channel (stable, rc, beta, alpha), a wire to the next version and from a prerelease to the stable version it became; a click shows the date, the author and the commits since the version before.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "process"
+      ],
+      "slots": [
+        "releases"
+      ],
+      "path": "plugins/release-graph",
+      "integrity": "sha256-MgePW6XqHRHCwTyZPyoLpyFrgbj3dp0mGRLtM8jd8fY=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-MgePW6XqHRHCwTyZPyoLpyFrgbj3dp0mGRLtM8jd8fY=",
           "date": "2026-12-22"
         }
       ]

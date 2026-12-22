@@ -1,0 +1,63 @@
+{
+  "id": "release-graph",
+  "name": "Versions graph",
+  "version": "1.0.0",
+  "description": "The versions of a repository as a graph: one lane per channel (stable, rc, beta, alpha), a wire to the next version and from a prerelease to the stable version it became; a click shows the date, the author and the commits since the version before.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "process"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "graph",
+        "title": "Graph of the versions",
+        "description": "The tags of the repository, by channel.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "prefix",
+            "label": "Prefix of the tags (empty: the main one)",
+            "type": "text"
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "rg-releases",
+        "slot": "releases",
+        "command": "graph",
+        "title": "Graph view"
+      }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Graphe des versions",
+      "description": "Les versions d’un dépôt en graphe : une voie par canal (stable, rc, beta, alpha), un lien vers la version suivante et d’une préversion vers la version stable qu’elle est devenue ; un clic montre la date, l’auteur et les commits depuis la version précédente.",
+      "commands": {
+        "graph": {
+          "title": "Graphe des versions",
+          "description": "Les tags du dépôt, par canal.",
+          "args": {
+            "repo": "Dépôt",
+            "prefix": "Préfixe des tags (vide : le principal)"
+          }
+        }
+      },
+      "actions": {
+        "rg-releases": "Vue graphe"
+      }
+    }
+  }
+}

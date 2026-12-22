@@ -1,0 +1,375 @@
+{
+  "id": "branch-ops",
+  "name": "Branch operations",
+  "version": "1.0.0",
+  "description": "Git operations on the graph of the branches: from the menu of a commit or a branch (switch, new branch, merge, rebase, cherry-pick, revert, tag, publish, delete) and by dragging a branch onto another one to merge it. Every operation is described and confirmed; a conflict stops it, nothing is forced.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "process"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "switch",
+        "title": "Switch to it",
+        "description": "The branch, or the commit (detached).",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text"
+          },
+          {
+            "id": "ref",
+            "label": "Branch",
+            "type": "text"
+          },
+          {
+            "id": "sha",
+            "label": "Commit",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "branch",
+        "title": "New branch here",
+        "description": "A branch from this commit or branch, switched to.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text"
+          },
+          {
+            "id": "sha",
+            "label": "Commit",
+            "type": "text"
+          },
+          {
+            "id": "ref",
+            "label": "Branch",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "merge",
+        "title": "Merge into…",
+        "description": "The branch into another one (a drop on a branch does it).",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text"
+          },
+          {
+            "id": "source",
+            "label": "Branch",
+            "type": "text"
+          },
+          {
+            "id": "target",
+            "label": "Into",
+            "type": "text"
+          },
+          {
+            "id": "ref",
+            "label": "Branch",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "rebase",
+        "title": "Rebase onto…",
+        "description": "Its commits replayed on another branch (never pushed by force).",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text"
+          },
+          {
+            "id": "source",
+            "label": "Branch",
+            "type": "text"
+          },
+          {
+            "id": "ref",
+            "label": "Branch",
+            "type": "text"
+          },
+          {
+            "id": "onto",
+            "label": "Onto",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "cherry-pick",
+        "title": "Copy onto the current branch",
+        "description": "Cherry-pick of this commit.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text"
+          },
+          {
+            "id": "sha",
+            "label": "Commit",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "revert",
+        "title": "Undo this commit",
+        "description": "A new commit reversing it.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text"
+          },
+          {
+            "id": "sha",
+            "label": "Commit",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "tag",
+        "title": "Tag this commit",
+        "description": "An annotated tag (a version).",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text"
+          },
+          {
+            "id": "sha",
+            "label": "Commit",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "publish",
+        "title": "Publish the branch",
+        "description": "git push --set-upstream origin.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text"
+          },
+          {
+            "id": "ref",
+            "label": "Branch",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "delete",
+        "title": "Delete the branch",
+        "description": "Local branch, merged or not (asked).",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text"
+          },
+          {
+            "id": "ref",
+            "label": "Branch",
+            "type": "text"
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "bo-switch",
+        "slot": "branches.commit",
+        "command": "switch",
+        "title": "Switch to it"
+      },
+      {
+        "id": "bo-branch",
+        "slot": "branches.commit",
+        "command": "branch",
+        "title": "New branch here"
+      },
+      {
+        "id": "bo-cherry-pick",
+        "slot": "branches.commit",
+        "command": "cherry-pick",
+        "title": "Copy onto the current branch"
+      },
+      {
+        "id": "bo-revert",
+        "slot": "branches.commit",
+        "command": "revert",
+        "title": "Undo this commit"
+      },
+      {
+        "id": "bo-tag",
+        "slot": "branches.commit",
+        "command": "tag",
+        "title": "Tag this commit"
+      },
+      {
+        "id": "bo-ref-switch",
+        "slot": "branches.ref",
+        "command": "switch",
+        "title": "Switch to it"
+      },
+      {
+        "id": "bo-ref-branch",
+        "slot": "branches.ref",
+        "command": "branch",
+        "title": "New branch here"
+      },
+      {
+        "id": "bo-ref-merge",
+        "slot": "branches.ref",
+        "command": "merge",
+        "title": "Merge into…"
+      },
+      {
+        "id": "bo-ref-rebase",
+        "slot": "branches.ref",
+        "command": "rebase",
+        "title": "Rebase onto…"
+      },
+      {
+        "id": "bo-ref-publish",
+        "slot": "branches.ref",
+        "command": "publish",
+        "title": "Publish the branch"
+      },
+      {
+        "id": "bo-ref-delete",
+        "slot": "branches.ref",
+        "command": "delete",
+        "title": "Delete the branch"
+      },
+      {
+        "id": "bo-drop",
+        "slot": "branches.drop",
+        "command": "merge",
+        "title": "Merge"
+      }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Opérations sur les branches",
+      "description": "Des opérations git sur le graphe des branches : depuis le menu d’un commit ou d’une branche (activer, nouvelle branche, fusionner, rebaser, cherry-pick, annuler, étiqueter, publier, supprimer) et en glissant une branche sur une autre pour la fusionner. Chaque opération est décrite et confirmée ; un conflit l’arrête, rien n’est forcé.",
+      "commands": {
+        "switch": {
+          "title": "Activer",
+          "description": "La branche, ou le commit (détaché).",
+          "args": {
+            "repo": "Dépôt",
+            "ref": "Branche",
+            "sha": "Commit"
+          }
+        },
+        "branch": {
+          "title": "Nouvelle branche ici",
+          "description": "Une branche depuis ce commit ou cette branche, activée.",
+          "args": {
+            "repo": "Dépôt",
+            "sha": "Commit",
+            "ref": "Branche"
+          }
+        },
+        "merge": {
+          "title": "Fusionner dans…",
+          "description": "La branche dans une autre (un dépôt sur une branche le fait).",
+          "args": {
+            "repo": "Dépôt",
+            "source": "Branche",
+            "target": "Dans",
+            "ref": "Branche"
+          }
+        },
+        "rebase": {
+          "title": "Rebaser sur…",
+          "description": "Ses commits rejoués sur une autre branche (jamais poussé de force).",
+          "args": {
+            "repo": "Dépôt",
+            "source": "Branche",
+            "ref": "Branche",
+            "onto": "Sur"
+          }
+        },
+        "cherry-pick": {
+          "title": "Copier sur la branche courante",
+          "description": "Cherry-pick de ce commit.",
+          "args": {
+            "repo": "Dépôt",
+            "sha": "Commit"
+          }
+        },
+        "revert": {
+          "title": "Annuler ce commit",
+          "description": "Un nouveau commit qui l’inverse.",
+          "args": {
+            "repo": "Dépôt",
+            "sha": "Commit"
+          }
+        },
+        "tag": {
+          "title": "Étiqueter ce commit",
+          "description": "Un tag annoté (une version).",
+          "args": {
+            "repo": "Dépôt",
+            "sha": "Commit"
+          }
+        },
+        "publish": {
+          "title": "Publier la branche",
+          "description": "git push --set-upstream origin.",
+          "args": {
+            "repo": "Dépôt",
+            "ref": "Branche"
+          }
+        },
+        "delete": {
+          "title": "Supprimer la branche",
+          "description": "Branche locale, fusionnée ou non (demandé).",
+          "args": {
+            "repo": "Dépôt",
+            "ref": "Branche"
+          }
+        }
+      },
+      "actions": {
+        "bo-switch": "Activer",
+        "bo-branch": "Nouvelle branche ici",
+        "bo-cherry-pick": "Copier sur la branche courante",
+        "bo-revert": "Annuler ce commit",
+        "bo-tag": "Étiqueter ce commit",
+        "bo-ref-switch": "Activer",
+        "bo-ref-merge": "Fusionner dans…",
+        "bo-ref-rebase": "Rebaser sur…",
+        "bo-ref-publish": "Publier la branche",
+        "bo-ref-delete": "Supprimer la branche",
+        "bo-ref-branch": "Nouvelle branche ici",
+        "bo-drop": "Fusionner"
+      }
+    }
+  }
+}

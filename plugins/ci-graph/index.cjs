@@ -68,7 +68,7 @@ async function view(repo, corral, model, extra = {}) {
   const r = await corral.ci(repo);
   const base = { kind: 'graph', title: repo + ' · ci/ci.yml', repo, file: r.file, nodes: [], edges: [], groups: [], notes: [], editor: { plugin: 'ci-graph', preview: 'preview', apply: 'apply', state: 'layout' }, steps: r.steps, libs: r.libs || [], pos: (await corral.storage.get('pos:' + repo)) || {} };
   if (!r.file && !model) return { view: { ...base, notes: ['No ci/ci.yml in ' + repo + ': `corral ci init --repo ' + repo + '` writes one.'] } };
-  if (!r.contract && !model) return { view: { ...base, problems: r.problems.map(String), notes: ['ci/ci.yml has problems: fix them in the file first.'] } };
+  if (!r.contract && !model) return { view: { ...base, problems: r.problems.map(String), legacyVersion: r.legacy || null, notes: [r.legacy ? 'ci/ci.yml is in version ' + r.legacy + ': upgrade it to version 3 to draw and edit it.' : 'ci/ci.yml has problems: fix them in the file first.'] } };
   const m = model || modelOf(r.contract);
   const g = build(m, r.steps);
   const notes = [];
@@ -99,6 +99,11 @@ module.exports = {
     if (!r.written) return view(repo, corral, m, { dirty: true, problems: r.problems });
     await corral.out(repo + ': ci/ci.yml written. Generate the pipeline to apply it.', 'ok');
     return view(repo, corral, null, { saved: true });
+  },
+  /** ci/ci.yml of version 1 or 2 rewritten in version 3 (Corral shows the change and asks), then drawn. */
+  async upgrade({ repo }, corral) {
+    const r = await corral.ciUpgrade(repo);
+    return view(repo, corral, null, r.written ? { saved: true } : {});
   },
   async layout({ repo, pos }, corral) { await corral.storage.set('pos:' + repo, pos ? JSON.parse(pos) : null); return null; },
   build, modelOf,

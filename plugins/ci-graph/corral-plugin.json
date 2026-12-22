@@ -1,7 +1,7 @@
 {
   "id": "ci-graph",
   "name": "Pipeline graph",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -85,6 +85,20 @@
           }
         ],
         "hidden": true
+      },
+      {
+        "id": "upgrade",
+        "title": "Upgrade ci/ci.yml to version 3",
+        "description": "Used by the graph: version 1 and 2 are no longer read.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          }
+        ],
+        "hidden": true
       }
     ],
     "actions": [
@@ -125,6 +139,10 @@
         "layout": {
           "title": "Garder les positions",
           "description": "Utilisé par le graphe."
+        },
+        "upgrade": {
+          "title": "Passer ci/ci.yml en version 3",
+          "description": "Utilisé par le graphe : les versions 1 et 2 ne sont plus lues."
         }
       },
       "actions": {
