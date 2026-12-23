@@ -1,8 +1,8 @@
 {
   "id": "release-flow",
   "name": "Release flow of the ecosystem",
-  "version": "1.1.1",
-  "description": "The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), a channel (latest, rc, beta, alpha) and a kind of version (advised per repository, patch, minor, major, next) as in the releases of Corral, and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one.",
+  "version": "1.2.0",
+  "description": "The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), a channel (latest, rc, beta, alpha) and a kind of version (advised per repository, patch, minor, major, next) as in the releases of Corral, and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one. Before each release, a review of the variables and secrets of each repository for the environment of the channel (what the vault holds, what GitHub has, what is missing), with a fill or a publish per gap and the choice to release complete or not, and its Stripe catalogue (supabase/stripe/catalog.json) to check or inject.",
   "author": "Flipova",
   "main": "index.cjs",
   "engines": {
@@ -10,7 +10,9 @@
   },
   "permissions": [
     "process",
-    "files"
+    "files",
+    "vault",
+    "corral"
   ],
   "contributes": {
     "commands": [
@@ -80,6 +82,29 @@
         ]
       },
       {
+        "id": "review",
+        "title": "Variables and secrets",
+        "description": "The review before a release: for each repository, the keys of the environment of the channel, in the vault and on GitHub.",
+        "args": [
+          {
+            "id": "target",
+            "label": "Repository (empty: the release in progress)",
+            "type": "text"
+          },
+          {
+            "id": "channel",
+            "label": "Channel",
+            "type": "select",
+            "options": [
+              "latest",
+              "rc",
+              "beta",
+              "alpha"
+            ]
+          }
+        ]
+      },
+      {
         "id": "release",
         "title": "Release one repository",
         "description": "Dispatches the pipeline of one repository with its advised version.",
@@ -125,6 +150,24 @@
         "title": "Forget the run in progress",
         "description": "The next run starts again from the first wave.",
         "args": []
+      },
+      {
+        "id": "fill",
+        "title": "Fill a key",
+        "description": "One value of the review, written into the vault.",
+        "hidden": true
+      },
+      {
+        "id": "publish",
+        "title": "Publish a repository and an environment",
+        "description": "Publish of Corral, with its review.",
+        "hidden": true
+      },
+      {
+        "id": "stripe",
+        "title": "Stripe catalogue",
+        "description": "What Stripe lacks, or injects it (scripts/stripe-sync.mjs with the vault of the environment).",
+        "hidden": true
       }
     ],
     "actions": [
@@ -145,7 +188,7 @@
   "l10n": {
     "fr": {
       "name": "Flow de release de l’écosystème",
-      "description": "Les releases de tout l’écosystème en flow, dans l’ordre des dépendances (repos.deps.txt) : une colonne par vague, ce que chaque dépôt publierait (sa dernière version, les commits depuis, la prochaine version conseillée), un canal (latest, rc, beta, alpha) et un type de version (conseillé par dépôt, patch, minor, major, next) comme pour les releases de Corral, et un lancement qui publie vague par vague par le pipeline de chaque dépôt, en attendant qu’une vague soit livrée avant de lancer la suivante.",
+      "description": "Les releases de tout l’écosystème en flow, dans l’ordre des dépendances (repos.deps.txt) : une colonne par vague, ce que chaque dépôt publierait (sa dernière version, les commits depuis, la prochaine version conseillée), un canal (latest, rc, beta, alpha) et un type de version (conseillé par dépôt, patch, minor, major, next) comme pour les releases de Corral, et un lancement qui publie vague par vague par le pipeline de chaque dépôt, en attendant qu’une vague soit livrée avant de lancer la suivante. Avant chaque release, une revue des variables et secrets de chaque dépôt pour l’environnement du canal (ce que tient le coffre, ce qu’a GitHub, ce qui manque), avec un remplissage ou une publication par manque et le choix de publier complet ou non, et son catalogue Stripe (supabase/stripe/catalog.json) à vérifier ou injecter.",
       "commands": {
         "flow": {
           "title": "Flow de release",
@@ -177,6 +220,26 @@
         "reset": {
           "title": "Oublier le lancement en cours",
           "description": "Le prochain lancement repart de la première vague."
+        },
+        "review": {
+          "title": "Variables et secrets",
+          "description": "La revue avant une release : pour chaque dépôt, les clés de l’environnement du canal, dans le coffre et sur GitHub.",
+          "args": {
+            "target": "Dépôt (vide : la release en cours)",
+            "channel": "Canal"
+          }
+        },
+        "fill": {
+          "title": "Remplir une clé",
+          "description": "Une valeur de la revue, écrite dans le coffre."
+        },
+        "publish": {
+          "title": "Publier un dépôt et un environnement",
+          "description": "La publication de Corral, avec sa revue."
+        },
+        "stripe": {
+          "title": "Catalogue Stripe",
+          "description": "Ce qui manque dans Stripe, ou l’y injecte (scripts/stripe-sync.mjs avec le coffre de l’environnement)."
         }
       },
       "actions": {

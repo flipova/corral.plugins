@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-23T17:55:23.500Z",
+  "updated": "2026-12-23T23:30:30.104Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -259,22 +259,24 @@
     {
       "id": "release-flow",
       "name": "Release flow of the ecosystem",
-      "version": "1.1.1",
-      "description": "The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), a channel (latest, rc, beta, alpha) and a kind of version (advised per repository, patch, minor, major, next) as in the releases of Corral, and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one.",
+      "version": "1.2.0",
+      "description": "The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), a channel (latest, rc, beta, alpha) and a kind of version (advised per repository, patch, minor, major, next) as in the releases of Corral, and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one. Before each release, a review of the variables and secrets of each repository for the environment of the channel (what the vault holds, what GitHub has, what is missing), with a fill or a publish per gap and the choice to release complete or not, and its Stripe catalogue (supabase/stripe/catalog.json) to check or inject.",
       "author": "Flipova",
       "engines": {
         "corral": ">=3.0.0"
       },
       "permissions": [
         "process",
-        "files"
+        "files",
+        "vault",
+        "corral"
       ],
       "slots": [
         "releases",
         "fleet"
       ],
       "path": "plugins/release-flow",
-      "integrity": "sha256-wZqZ16ZPgAU51Lf8BIUCnjnjAwfUuCXFxbshenqK1hE=",
+      "integrity": "sha256-NKA5cHdlevzxpAa06jNxZZsJ4yz/k+NvDslkCcSmhX8=",
       "builtin": true,
       "versions": [
         {
@@ -290,6 +292,11 @@
         {
           "version": "1.1.1",
           "integrity": "sha256-wZqZ16ZPgAU51Lf8BIUCnjnjAwfUuCXFxbshenqK1hE=",
+          "date": "2026-12-23"
+        },
+        {
+          "version": "1.2.0",
+          "integrity": "sha256-NKA5cHdlevzxpAa06jNxZZsJ4yz/k+NvDslkCcSmhX8=",
           "date": "2026-12-23"
         }
       ]

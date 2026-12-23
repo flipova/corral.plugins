@@ -8,7 +8,14 @@
  * with the advised bump and the channel), then waits until every run of the wave is finished (the run on the branch,
  * then the one on the new tag, which delivers) before starting the next wave. A wave that fails stops the flow. The
  * progress is kept: a run cut short (time limit, closed window) resumes where it stopped.
+ *
+ * Before a release, the review (review.cjs): for each repository, the variables and secrets of the environment of
+ * the channel, what the vault holds and what GitHub has, and its Stripe catalogue when it has one. Each gap can be
+ * filled (straight into the vault, through Corral) or published from there; the release goes on when the reader
+ * chooses, complete or not.
  */
+const { review: reviewOf } = require('./review.cjs');
+
 const WORKFLOW = 'release.yml';
 const BUDGET_MS = 8 * 60 * 1000; // a command of a plugin has ten minutes: the flow stops before, and resumes
 
@@ -129,7 +136,10 @@ function view(p, state, { repo, channel, kind }) {
         how: [`Needs: ${r.deps.join(', ') || 'nothing in the ecosystem'}`, `Needed by: ${r.dependents.join(', ') || 'nothing'}`, r.next ? `Next: ${r.next} (${r.bump}${r.advised && r.advised !== r.bump ? `, advised ${r.advised}` : ''}, ${r.commits} commit(s) since ${r.latest || 'the start'})` : 'Nothing to release', `Pipeline: ${WORKFLOW}, dispatched with release=${r.bump || r.advised || 'patch'} channel=${channel}`].join('\n'),
         url: r.url || undefined,
       },
-      actions: r.cloned ? [{ label: r.next ? `Release ${r.next}` : 'Release…', command: 'release', args: { target: r.name }, fields: fields(channel, r.bump || r.advised || 'patch', { exact: true }), confirm: `Dispatch the pipeline of ${r.name} (${WORKFLOW}).` }] : [],
+      actions: r.cloned ? [
+        { label: r.next ? `Release ${r.next}` : 'Release…', command: 'release', args: { target: r.name }, fields: fields(channel, r.bump || r.advised || 'patch', { exact: true }), confirm: `First the review of the variables and secrets of ${r.name}, then its pipeline (${WORKFLOW}).` },
+        { label: 'Variables and secrets', command: 'review', args: { target: r.name, channel } },
+      ] : [],
     });
     if (r.wave === 0) edges.push(['start', r.name]);
     for (const d of keep[r.name]) edges.push([d, r.name]);
@@ -175,18 +185,145 @@ async function runsSince(corral, row, since) {
   };
 }
 
+const VAULT = { set: 'in the vault', to_fill: 'to fill', missing: 'not in the vault' };
+const GITHUB = { published: 'published', missing: 'missing on GitHub', not_read: 'not read by the pipeline', unknown: 'GitHub unreadable' };
+
+/** The review as a table: each line its gap and what to do about it, then the release itself (complete or not). */
+function reviewView(results, ctx) {
+  const rows = [];
+  for (const r of results) {
+    for (const x of r.rows) {
+      const fill = x.vault !== 'set'
+        ? [{ label: 'Fill', icon: 'edit', command: 'fill', args: { repo: r.repo, scope: x.scope, key: x.key, env: r.env.vault, secret: x.kind === 'secret' ? '1' : '', note: x.note, url: x.url }, confirm: `${x.key} · ${x.scope} · ${r.env.vault}${x.note ? ` · ${x.note}` : ''}`, fields: [{ id: 'value', label: `${x.key} (${r.env.vault})`, type: x.kind === 'secret' ? 'password' : 'text', placeholder: 'empty: added as "to fill"' }] }]
+        : [];
+      const publish = x.vault === 'set' && x.github === 'missing' ? [{ label: 'Publish', icon: 'upload', command: 'publish', args: { repo: r.repo, env: r.env.vault } }] : [];
+      rows.push({
+        id: `${r.repo}|${x.key}`,
+        tone: x.blocking ? 'bad' : x.vault !== 'set' || x.github === 'missing' ? 'warn' : 'ok',
+        url: x.url || undefined, urlTitle: x.url ? `Where to find it: ${x.url}` : undefined,
+        facets: { state: [x.blocking ? 'blocking' : x.vault !== 'set' || x.github === 'missing' ? 'optional' : 'ready'], repo: r.repo },
+        actions: [...fill, ...publish],
+        cells: {
+          key: { text: x.key, kind: 'code', sub: x.note || '' },
+          repo: r.repo,
+          env: `${r.env.vault} (${r.env.github})`,
+          kind: { text: x.kind === 'secret' ? 'Secret' : 'Plain', kind: 'tag' },
+          vault: x.vault === 'set' ? { text: '••••••', kind: 'dots' } : { text: VAULT[x.vault], tone: x.optional ? 'warn' : 'bad' },
+          github: { text: GITHUB[x.github], tone: x.github === 'missing' ? (x.optional ? 'warn' : 'bad') : x.github === 'published' ? 'ok' : '' },
+        },
+      });
+    }
+    if (r.stripe) {
+      const key = r.rows.find((x) => x.key === 'STRIPE_API_KEY');
+      rows.push({
+        id: `${r.repo}|stripe`,
+        tone: r.stripe.error ? 'bad' : key && key.vault !== 'set' ? 'warn' : 'info',
+        facets: { state: [r.stripe.error ? 'blocking' : 'ready'], repo: r.repo },
+        actions: r.stripe.error ? [] : [
+          { label: 'What Stripe lacks', icon: 'search', command: 'stripe', args: { repo: r.repo, env: r.env.vault, apply: '' } },
+          { label: 'Inject into Stripe', icon: 'upload', command: 'stripe', args: { repo: r.repo, env: r.env.vault, apply: '1' }, confirm: `Create or update in Stripe (${r.env.vault}) the products, prices and webhook of supabase/stripe/catalog.json of ${r.repo}. The pipeline also does it on delivery.` },
+        ],
+        cells: {
+          key: { text: 'Stripe catalogue', kind: 'code', sub: r.stripe.error || `${r.stripe.products} products, ${r.stripe.prices} prices, ${r.stripe.events} webhook events (supabase/stripe/catalog.json)` },
+          repo: r.repo, env: `${r.env.vault} (${r.env.github})`, kind: { text: 'Stripe', kind: 'tag' },
+          vault: key ? (key.vault === 'set' ? 'STRIPE_API_KEY in the vault' : { text: 'STRIPE_API_KEY not in the vault', tone: 'warn' }) : '·',
+          github: 'injected on delivery',
+        },
+      });
+    }
+  }
+  const all = results.flatMap((r) => r.rows);
+  const blocking = all.filter((x) => x.blocking).length;
+  const optionalGaps = all.filter((x) => !x.blocking && (x.vault !== 'set' || x.github === 'missing')).length;
+  const unread = results.filter((r) => !r.github).map((r) => `${r.repo}: GitHub could not be read (gh signed in? the repository on GitHub?), only the vault is reviewed`);
+  return {
+    view: {
+      kind: 'table', title: 'Review before the release', icon: 'lock',
+      notes: [
+        `${results.length} ${results.length === 1 ? 'repository' : 'repositories'} · channel ${ctx.channel}`,
+        blocking ? `${blocking} to complete` : 'nothing missing',
+        optionalGaps ? `${optionalGaps} optional not set` : '',
+        `${all.length - blocking - optionalGaps} ready`,
+      ].filter(Boolean),
+      filters: [
+        { id: 'state', label: 'State', options: [{ value: 'blocking', label: 'to complete' }, { value: 'optional', label: 'optional, not set' }, { value: 'ready', label: 'ready' }] },
+        { id: 'repo', label: 'Repository', options: results.map((r) => ({ value: r.repo, label: r.repo })) },
+      ],
+      columns: [{ id: 'key', label: 'Key', mono: true }, { id: 'repo', label: 'Repository' }, { id: 'env', label: 'Environment' }, { id: 'kind', label: 'Kind' }, { id: 'vault', label: 'Vault', state: true }, { id: 'github', label: 'GitHub', state: true }],
+      rows,
+      problems: unread.slice(0, 6),
+      empty: 'Nothing to review: these repositories need no variable nor secret.',
+      actions: [
+        { label: blocking ? `${ctx.label} anyway` : ctx.label, command: ctx.command, kind: blocking ? undefined : 'primary', icon: 'rocket', args: { ...ctx.args, reviewed: '1' }, confirm: blocking ? `${blocking} key(s) are still missing: the pipeline may fail or deliver without them. Release anyway?` : undefined },
+        { label: 'Read again', command: 'review', icon: 'refresh', args: {} },
+        { label: 'Back to the flow', command: 'flow', icon: 'arrow-left', args: { channel: ctx.channel } },
+      ],
+      foot: 'Names and states only: no value reaches this plugin. Fill writes into the vault through Corral (it asks first); Publish sends the vault to GitHub with the review of Corral. A key whose note says "optional" does not block.',
+    },
+  };
+}
+
+/** Reviews the repositories of a release and keeps the context, so that a fill or a publish shows the review again. */
+async function showReview(corral, ctx) {
+  const saved = { repos: ctx.repos.map((r) => ({ name: r.name, dir: r.dir })), channel: ctx.channel, command: ctx.command, args: ctx.args, label: ctx.label };
+  await corral.storage.set('review', saved);
+  return reviewView(await reviewOf(corral, saved.repos, ctx.channel), saved);
+}
+
 module.exports = {
+  reviewView,
+
+  /** The review again (after a fill or a publish), or the review of one repository named. */
+  async review({ target = '', channel = '' }, corral) {
+    const saved = await corral.storage.get('review');
+    if (target) {
+      const r = (await corral.fleet()).find((x) => x.name === target);
+      if (!r) throw new Error(`${target} is not in the fleet`);
+      const ch = channel || saved?.channel || 'latest';
+      return showReview(corral, { repos: [r], channel: ch, command: 'release', args: { target, channel: ch, kind: 'advised' }, label: `Release ${target}` });
+    }
+    if (!saved) throw new Error('No release to review: open the flow and choose a release.');
+    return reviewView(await reviewOf(corral, saved.repos, saved.channel), saved);
+  },
+
+  /** One value typed in the review, written into the vault by Corral (which asks first); empty: declared "to fill". */
+  async fill({ repo, scope, key, env, value = '', secret = '', note = '', url = '' }, corral) {
+    if (!key || !env) throw new Error('A key and an environment.');
+    const r = await corral.vault.fill([{ scope: scope || repo, key, env, value: String(value).trim(), secret: secret === '1', note, url }]);
+    await corral.out(`${key} · ${env}: ${r.set?.length ? 'written to the vault' : r.pending?.length ? 'declared, to fill' : 'already in the vault (kept)'}`, 'ok');
+    return module.exports.review({}, corral);
+  },
+
+  /** Publish of Corral (with its review) for one repository and one environment, then the review again. */
+  async publish({ repo, env }, corral) {
+    if (!repo || !['dev', 'staging', 'prod'].includes(env)) throw new Error('A repository and an environment.');
+    await corral.run(`vault publish --repo ${repo} --env ${env}`);
+    return module.exports.review({}, corral);
+  },
+
+  /** The Stripe catalogue of a repository, in a terminal with the vault of the environment: what Stripe lacks, or written. */
+  async stripe({ repo, env, apply = '' }, corral) {
+    if (!repo || !['dev', 'staging', 'prod'].includes(env)) throw new Error('A repository and an environment.');
+    await corral.run(`vault run --env ${env} --repo ${repo} -- node scripts/stripe-sync.mjs${apply === '1' ? ' --apply' : ''}`);
+    await corral.out(`Stripe (${env}): ${apply === '1' ? 'written, see the terminal' : 'what it lacks, see the terminal'}`, 'info');
+    return module.exports.review({}, corral);
+  },
+
   async flow({ repo = '', channel = 'latest', kind = 'advised' }, corral) {
     const p = await plan(corral, channel, kind);
     return view(p, await corral.storage.get('run'), { repo, channel, kind });
   },
 
-  async release({ target, channel = 'latest', kind = 'patch', version = '', repo = '' }, corral) {
+  async release({ target, channel = 'latest', kind = 'patch', version = '', repo = '', reviewed = '' }, corral) {
     if (version && !/^\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?$/.test(version)) throw new Error(`version ${version}: x.y.z or x.y.z-rc.N`);
     const p = await plan(corral, channel, kind === 'advised' ? 'advised' : kind);
     const row = p.rows.find((r) => r.name === target);
     if (!row) throw new Error(`${target} is not in the flow`);
     if (!row.cloned) throw new Error(`${target} is not cloned`);
+    if (reviewed !== '1') {
+      const next = version || predict(row.latest, kind === 'advised' ? row.advised || 'patch' : kind, channel);
+      return showReview(corral, { repos: [row], channel, command: 'release', args: { target, channel, kind, version, repo }, label: `Release ${target} ${next}` });
+    }
     row.bump = kind === 'advised' ? row.advised || 'patch' : kind;
     await dispatch(corral, row, channel, version);
     corral.out(`${target}: pipeline dispatched (${version || predict(row.latest, row.bump, channel)}, release=${row.bump}, channel=${channel})`, 'ok');
@@ -198,12 +335,17 @@ module.exports = {
     return view(await plan(corral, channel, kind), null, { repo, channel, kind });
   },
 
-  async run({ channel = 'latest', kind = 'advised', only = '', repo = '' }, corral) {
+  async run({ channel = 'latest', kind = 'advised', only = '', repo = '', reviewed = '' }, corral) {
     const started = Date.now();
     const saved = await corral.storage.get('run');
     if (saved) { channel = saved.channel; kind = saved.kind || 'advised'; } // a run resumes with what it started with
     const p = await plan(corral, channel, kind);
     const wanted = only ? new Set(only.split(',').map((x) => x.trim()).filter(Boolean)) : null;
+    // a new run starts with the review of every repository it would release (a resumed run was reviewed already)
+    if (!saved && reviewed !== '1') {
+      const repos = p.rows.filter((r) => r.cloned && r.enabled && r.next && (!wanted || wanted.has(r.name)));
+      return showReview(corral, { repos, channel, command: 'run', args: { channel, kind, only, repo }, label: `Release the ecosystem (${repos.length} repositories)` });
+    }
     const state = saved || { wave: 0, done: [], versions: {}, dispatched: {}, channel, kind };
     for (; state.wave < p.waves.length; state.wave++) {
       const rows = p.rows.filter((r) => r.wave === state.wave && r.cloned && r.enabled && r.next && !state.done.includes(r.name) && (!wanted || wanted.has(r.name)));

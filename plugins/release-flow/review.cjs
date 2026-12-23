@@ -1,0 +1,134 @@
+'use strict';
+/**
+ * The review of a release: for each repository about to be released, the variables and secrets its environment needs
+ * (from the vault template, and from what its workflows read), whether the vault holds a value there, and whether
+ * GitHub has it where the pipeline reads it. Names and states only: no value ever reaches the plugin (a value typed in
+ * the review goes straight to the vault through Corral, which asks before writing).
+ *
+ *   vault   set · to fill (declared, no value) · missing (not in the vault)
+ *   github  published · missing (the pipeline will not see it) · not read by the pipeline · unknown (GitHub unreadable)
+ *
+ * A line blocks unless it is optional (its note says so): the review says so, and the release can still go on.
+ */
+const path = require('path');
+
+const TEMPLATE = 'corral.vault-template.json';
+const STRIPE_CATALOG = path.join('supabase', 'stripe', 'catalog.json');
+
+/** The GitHub environment of a channel, from the `environments:` map of ci/ci.yml (default latest → production). */
+function environmentOf(channel, ciYaml = '') {
+  const block = /^environments:\s*\n((?:[ \t]+[a-z]+:\s*[A-Za-z0-9_-]+\s*\n?)+)/m.exec(ciYaml)?.[1] || '';
+  const map = Object.fromEntries([...block.matchAll(/([a-z]+):\s*([A-Za-z0-9_-]+)/g)].map((m) => [m[1], m[2]]));
+  const github = map[channel] || (channel === 'latest' ? 'production' : 'staging');
+  return { github, vault: github === 'production' ? 'prod' : github === 'staging' ? 'staging' : 'dev' };
+}
+
+const optional = (note = '') => /(^|\W)optional\b|facultati/i.test(note);
+
+/** The state of one key of the vault in one environment, from the inventory (names only). */
+function vaultState(inventory, scopes, key, env) {
+  for (const scope of scopes) {
+    const k = inventory.find((s) => s.scope === scope)?.keys?.find((x) => x.key === key);
+    if (k?.envs?.includes(env)) return { state: 'set', scope };
+    if (k?.pending?.includes(env)) return { state: 'to_fill', scope };
+  }
+  return { state: 'missing', scope: scopes[0] };
+}
+
+/**
+ * The lines of the review of one repository: [{ key, kind, scope, vault, github, optional, blocking, note, url, why }].
+ * `targets` is what Corral would publish (corral.vault.targets): its entries (in the vault, read by the pipeline) and
+ * its missing (read by the pipeline, absent from the vault). `found` is what GitHub holds ('environment:<env>:KEY',
+ * 'repository::KEY', 'organization::KEY'), or null when GitHub could not be read.
+ */
+function reviewRows({ repo, env, githubEnv, template, inventory, targets, found }) {
+  const rows = new Map();
+  const add = (key, info) => rows.set(key, { ...(rows.get(key) || {}), ...info, key });
+  for (const [key, e] of Object.entries(template?.repos?.[repo] || {}))
+    if (!e.envs?.length || e.envs.includes(env)) add(key, { kind: e.secret ? 'secret' : 'variable', note: e.note || '', url: e.url || '', why: 'template' });
+  for (const e of targets?.entries || []) {
+    const t = template?.shared?.[e.key] || template?.repos?.[repo]?.[e.key];
+    add(e.key, { kind: e.secret ? 'secret' : 'variable', level: e.level, environment: e.environment, note: rows.get(e.key)?.note || t?.note || '', url: rows.get(e.key)?.url || t?.url || '', why: rows.has(e.key) ? 'template, pipeline' : 'pipeline' });
+  }
+  for (const m of targets?.missing || []) {
+    const t = template?.shared?.[m.key] || template?.repos?.[repo]?.[m.key];
+    add(m.key, { kind: m.kind || (t?.secret ? 'secret' : 'variable'), level: 'pipeline', note: t?.note || rows.get(m.key)?.note || '', url: t?.url || rows.get(m.key)?.url || '', why: 'pipeline' });
+  }
+  return [...rows.values()].map((r) => {
+    const v = vaultState(inventory || [], template?.shared?.[r.key] && !template?.repos?.[repo]?.[r.key] ? ['shared', repo] : [repo, 'shared'], r.key, env);
+    const read = r.why.includes('pipeline');
+    let github = 'not_read';
+    if (read) {
+      if (!found) github = 'unknown';
+      else github = found[`environment:${githubEnv}:${r.key}`] || found[`repository::${r.key}`] || found[`organization::${r.key}`] ? 'published' : 'missing';
+    }
+    const opt = optional(r.note);
+    return { ...r, scope: v.scope, vault: v.state, github, optional: opt, blocking: !opt && (v.state !== 'set' || github === 'missing') };
+  }).sort((a, b) => Number(b.blocking) - Number(a.blocking) || a.key.localeCompare(b.key));
+}
+
+/** The names GitHub holds for one repository and one environment (secrets and variables), or null if unreadable. */
+async function published(corral, dir, githubEnv) {
+  const o = (await corral.exec('git', ['remote', 'get-url', 'origin'], { cwd: dir, timeout: 15000 })).stdout?.trim() || '';
+  const slug = /github\.com[:/](.+?)(?:\.git)?\/?$/.exec(o)?.[1];
+  if (!slug) return null;
+  const found = {};
+  let read = 0;
+  const list = async (api, field, level, env) => {
+    const r = await corral.exec('gh', ['api', '--paginate', api, '--jq', `.${field}[].name`], { timeout: 60000 });
+    if (r.code) return;
+    read++;
+    for (const name of String(r.stdout || '').split('\n').map((x) => x.trim()).filter(Boolean)) found[`${level}:${env}:${name}`] = true;
+  };
+  const e = encodeURIComponent(githubEnv);
+  await list(`repos/${slug}/environments/${e}/secrets?per_page=100`, 'secrets', 'environment', githubEnv);
+  await list(`repos/${slug}/environments/${e}/variables?per_page=30`, 'variables', 'environment', githubEnv);
+  await list(`repos/${slug}/actions/secrets?per_page=100`, 'secrets', 'repository', '');
+  await list(`repos/${slug}/actions/variables?per_page=30`, 'variables', 'repository', '');
+  await list(`repos/${slug}/actions/organization-secrets?per_page=100`, 'secrets', 'organization', '');
+  await list(`repos/${slug}/actions/organization-variables?per_page=30`, 'variables', 'organization', '');
+  return read ? { slug, found } : null;
+}
+
+/** The vault template of the workspace (the starter folder holds it beside repos.txt), or an empty one. */
+async function readTemplate(corral) {
+  const top = await corral.list('.').catch(() => []);
+  const dirs = top.includes('repos.txt') ? ['.'] : [];
+  for (const name of top) if (!dirs.length && (await corral.list(name).catch(() => [])).includes('repos.txt')) dirs.push(name);
+  for (const dir of dirs) {
+    const text = await corral.readFile(dir === '.' ? TEMPLATE : `${dir}/${TEMPLATE}`).catch(() => null);
+    if (text) try { const t = JSON.parse(text); return { shared: t.shared || {}, repos: t.repos || {} }; } catch { /* unreadable: empty */ }
+  }
+  return { shared: {}, repos: {} };
+}
+
+/** The Stripe catalogue of a repository (supabase/stripe/catalog.json), summed up, or null. */
+async function stripeOf(corral, dir) {
+  const text = await corral.readFile(path.join(dir, STRIPE_CATALOG)).catch(() => null);
+  if (!text) return null;
+  try {
+    const c = JSON.parse(text);
+    const prices = (c.products || []).filter((p) => p.stripe !== false).flatMap((p) => p.prices || []);
+    return { products: (c.products || []).filter((p) => p.stripe !== false).length, prices: prices.length, events: (c.webhook?.events || []).length };
+  } catch {
+    return { error: 'supabase/stripe/catalog.json is not valid JSON' };
+  }
+}
+
+/** The whole review: one entry per repository, its environment, its lines, its Stripe catalogue. */
+async function review(corral, repos, channel) {
+  const template = await readTemplate(corral);
+  const inventory = await corral.vault.inventory().catch(() => []);
+  const out = [];
+  for (const r of repos) {
+    const ci = await corral.readFile(path.join(r.dir, 'ci', 'ci.yml')).catch(() => '');
+    const env = environmentOf(channel, ci);
+    const targets = await corral.vault.targets(r.name, env.vault).catch(() => null);
+    const gh = await published(corral, r.dir, env.github).catch(() => null);
+    const rows = reviewRows({ repo: r.name, env: env.vault, githubEnv: env.github, template, inventory, targets, found: gh?.found || null });
+    out.push({ repo: r.name, dir: r.dir, env, slug: gh?.slug || '', github: !!gh, rows, stripe: await stripeOf(corral, r.dir) });
+  }
+  return out;
+}
+
+module.exports = { environmentOf, reviewRows, review, published, readTemplate, stripeOf, optional, STRIPE_CATALOG };
