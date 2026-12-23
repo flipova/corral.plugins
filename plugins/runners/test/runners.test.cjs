@@ -33,3 +33,8 @@ test('runners: the organization switch is for private repositories only, and a p
   await plugin.use({ target: 'org', mode: 'hosted' }, corral);
   assert.ok(corral.calls.some((c) => c.line === 'gh variable delete CORRAL_RUNS_ON --org example'));
 });
+
+test('runners: from the pipelines of a repository, the switch of that repository is offered', async () => {
+  const { view } = await plugin.status({ repo: 'app' }, base());
+  assert.deepEqual(view.actions.slice(0, 2).map((a) => a.args), [{ target: 'app', mode: 'local' }, { target: 'app', mode: 'hosted' }]);
+});

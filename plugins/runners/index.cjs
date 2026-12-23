@@ -67,7 +67,7 @@ async function assetOf(corral) {
 module.exports = {
   LOCAL, describe,
 
-  async status(_args, corral) {
+  async status({ repo = '' } = {}, corral) {
     const o = await orgOf(corral);
     const sw = await switchOf(corral, o);
     const list = json(await api(corral, o, `orgs/${o.org}/actions/runners?per_page=100`));
@@ -83,12 +83,16 @@ module.exports = {
     ];
     return {
       view: {
-        kind: 'table', icon: 'server', title: 'CI runners', repo: '',
+        kind: 'table', icon: 'server', title: 'CI runners', repo,
         notes: [`${online.length} runner(s) "corral" online`, local ? 'private repositories on your runners' : 'on GitHub machines'],
         columns: [{ id: 'what', label: 'What' }, { id: 'state', label: 'State', state: true }, { id: 'detail', label: 'Detail' }],
         rows,
         problems: list ? [] : [`The runners of ${o.org} cannot be read: gh auth refresh -s admin:org`],
         actions: [
+          ...(repo ? [
+            { label: `${repo}: my runners`, icon: 'server', command: 'use', args: { target: repo, mode: 'local' }, confirm: `Run the jobs of ${repo} on your runners labelled "corral"?` },
+            { label: `${repo}: GitHub machines`, icon: 'globe', command: 'use', args: { target: repo, mode: 'hosted' } },
+          ] : []),
           local
             ? { label: 'Back to GitHub machines', icon: 'globe', command: 'use', args: { target: 'org', mode: 'hosted' }, confirm: 'Run the private repositories on GitHub machines again (minutes counted)?' }
             : { label: 'Use my runners', icon: 'server', command: 'use', args: { target: 'org', mode: 'local' }, kind: 'primary', confirm: online.length ? 'Run the jobs of the private repositories on your runners labelled "corral"? Public repositories stay on GitHub machines.' : 'No runner "corral" is online: the jobs will wait until one starts. Switch anyway?' },
@@ -120,7 +124,7 @@ module.exports = {
     }
     if (r.code !== 0 && !/not found|404/i.test(why(r))) throw new Error(`gh: ${why(r)}`);
     await corral.out(`${target === 'org' ? `${o.org} (private repositories)` : target}: ${mode === 'inherit' ? 'follows the organization' : mode === 'local' ? 'your runners' : 'GitHub machines'}`, 'ok');
-    return module.exports.status({}, corral);
+    return module.exports.status({ repo: target === 'org' ? '' : target }, corral);
   },
 
   /** Installs the official runner on this computer and registers it for the organization (label corral). */
