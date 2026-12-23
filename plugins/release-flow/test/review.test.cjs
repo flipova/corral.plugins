@@ -89,3 +89,34 @@ test('release-flow: a value typed in the review goes to the vault, the review co
   await plugin.stripe({ repo: 'flipova.backend', env: 'prod', apply: '1' }, corral);
   assert.ok(corral.calls.some((c) => c.run === 'vault run --env prod --repo flipova.backend -- node scripts/stripe-sync.mjs --apply'));
 });
+
+test('release-flow: a tag that only the clone holds is not the latest version', async () => {
+  const eco = { problems: [], isolated: [], waves: [['corral']], nodes: [{ name: 'corral', dir: '/w/corral', cloned: true, enabled: true, deps: [], dependents: [], wave: 0 }] };
+  const tags = ['v4.0.0', 'v3.2.7', 'v3.2.6'].map((name) => ({ name, series: true }));
+  const corral = fakeCorral({
+    ecosystem: eco,
+    release: { corral: { latest: 'v4.0.0', commits: 61, bump: 'minor', tags } },
+    exec: {
+      'git ls-remote': { stdout: 'a\trefs/tags/v3.2.6\nb\trefs/tags/v3.2.7\n' },
+      'git rev-list --count --no-merges v3.2.7..HEAD': { stdout: '4\n' },
+    },
+  });
+  const flow = await plugin.flow({ channel: 'latest', kind: 'advised' }, corral);
+  const node = flow.view.nodes.find((n) => n.id === 'corral');
+  assert.equal(node.sub, 'v3.2.7 → v3.3.0 · 4 commit(s)');
+  assert.match(node.detail.how, /Only in this clone, never pushed: v4\.0\.0/);
+  const drop = node.actions.find((a) => a.command === 'droptags');
+  assert.ok(drop?.confirm.includes('Nothing changes on the forge'));
+  await plugin.droptags({ target: 'corral' }, corral);
+  assert.ok(corral.calls.some((c) => c.line === 'git tag -d v4.0.0'));
+});
+
+test('review: a closed vault is said, not waited for in silence', async () => {
+  const corral = fakeCorral({ files: { '/w/site/ci/ci.yml': CI } });
+  corral.list = async () => [];
+  corral.vault.inventory = async () => { throw new Error('The vault is locked.'); };
+  await corral.storage.set('review', { repos: [{ name: 'site', dir: '/w/site' }], channel: 'latest', command: 'release', args: {}, label: 'Release site' });
+  const r = await plugin.review({}, corral);
+  assert.match(r.view.problems[0], /vault: The vault is locked\. · open the vault/);
+  assert.ok(corral.lines.some((l) => /reading the vault/.test(l.text)));
+});

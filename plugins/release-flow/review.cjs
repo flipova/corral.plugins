@@ -75,18 +75,20 @@ async function published(corral, dir, githubEnv) {
   const found = {};
   let read = 0;
   const list = async (api, field, level, env) => {
-    const r = await corral.exec('gh', ['api', '--paginate', api, '--jq', `.${field}[].name`], { timeout: 60000 });
+    const r = await corral.exec('gh', ['api', '--paginate', api, '--jq', `.${field}[].name`], { timeout: 25000 });
     if (r.code) return;
     read++;
     for (const name of String(r.stdout || '').split('\n').map((x) => x.trim()).filter(Boolean)) found[`${level}:${env}:${name}`] = true;
   };
   const e = encodeURIComponent(githubEnv);
-  await list(`repos/${slug}/environments/${e}/secrets?per_page=100`, 'secrets', 'environment', githubEnv);
-  await list(`repos/${slug}/environments/${e}/variables?per_page=30`, 'variables', 'environment', githubEnv);
-  await list(`repos/${slug}/actions/secrets?per_page=100`, 'secrets', 'repository', '');
-  await list(`repos/${slug}/actions/variables?per_page=30`, 'variables', 'repository', '');
-  await list(`repos/${slug}/actions/organization-secrets?per_page=100`, 'secrets', 'organization', '');
-  await list(`repos/${slug}/actions/organization-variables?per_page=30`, 'variables', 'organization', '');
+  await Promise.all([
+    list(`repos/${slug}/environments/${e}/secrets?per_page=100`, 'secrets', 'environment', githubEnv),
+    list(`repos/${slug}/environments/${e}/variables?per_page=30`, 'variables', 'environment', githubEnv),
+    list(`repos/${slug}/actions/secrets?per_page=100`, 'secrets', 'repository', ''),
+    list(`repos/${slug}/actions/variables?per_page=30`, 'variables', 'repository', ''),
+    list(`repos/${slug}/actions/organization-secrets?per_page=100`, 'secrets', 'organization', ''),
+    list(`repos/${slug}/actions/organization-variables?per_page=30`, 'variables', 'organization', ''),
+  ]);
   return read ? { slug, found } : null;
 }
 
@@ -117,19 +119,32 @@ async function stripeOf(corral, dir) {
   return { products: products.size, prices: lines.length };
 }
 
-/** The whole review: one entry per repository, its environment, its lines, its Stripe catalogue. */
+/** A promise that gives up after `ms` (null), so that a slow forge never holds the review. */
+const within = (promise, ms) => Promise.race([promise, new Promise((r) => setTimeout(() => r(null), ms))]);
+
+/**
+ * The whole review: one entry per repository, its environment, its lines, its Stripe catalogue. It says what it reads
+ * as it goes; the vault comes first (Corral asks its passphrase, at the top of the window, when it is closed), then
+ * GitHub for every repository at once, each read given at most 30 seconds.
+ */
 async function review(corral, repos, channel) {
+  const problems = [];
+  await corral.out('Review: reading the vault (if it is closed, Corral asks its passphrase at the top of the window)…', 'info');
   const template = await readTemplate(corral);
-  const inventory = await corral.vault.inventory().catch(() => []);
-  const out = [];
-  for (const r of repos) {
+  const inventory = await corral.vault.inventory().catch((e) => { problems.push(`vault: ${e.message}`); return []; });
+  const prepared = await Promise.all(repos.map(async (r) => {
     const ci = await corral.readFile(path.join(r.dir, 'ci', 'ci.yml')).catch(() => '');
     const env = environmentOf(channel, ci);
-    const targets = await corral.vault.targets(r.name, env.vault).catch(() => null);
-    const gh = await published(corral, r.dir, env.github).catch(() => null);
+    const targets = inventory.length ? await corral.vault.targets(r.name, env.vault).catch(() => null) : null;
+    return { r, env, targets };
+  }));
+  await corral.out(`Review: reading GitHub for ${repos.length} ${repos.length === 1 ? 'repository' : 'repositories'}…`, 'info');
+  const out = await Promise.all(prepared.map(async ({ r, env, targets }) => {
+    const gh = await within(published(corral, r.dir, env.github).catch(() => null), 30000);
     const rows = reviewRows({ repo: r.name, env: env.vault, githubEnv: env.github, template, inventory, targets, found: gh?.found || null });
-    out.push({ repo: r.name, dir: r.dir, env, slug: gh?.slug || '', github: !!gh, rows, stripe: await stripeOf(corral, r.dir) });
-  }
+    return { repo: r.name, dir: r.dir, env, slug: gh?.slug || '', github: !!gh, rows, stripe: await stripeOf(corral, r.dir) };
+  }));
+  out.problems = problems;
   return out;
 }
 

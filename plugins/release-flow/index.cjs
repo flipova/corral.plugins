@@ -58,14 +58,47 @@ async function plan(corral, channel = 'latest', kind = 'advised') {
     if (!n.cloned || !n.enabled) continue;
     try { infos[n.name] = await corral.release(n.name); } catch (e) { infos[n.name] = { error: e.message }; }
   }
+  // a tag that exists only in this clone (never pushed) is not a release: the version goes on from the forge's
+  await Promise.all(linked.filter((n) => infos[n.name] && !infos[n.name].error).map(async (n) => {
+    const fixed = await onForge(corral, n.dir, infos[n.name]).catch(() => null);
+    if (fixed) infos[n.name] = fixed;
+  }));
   const rows = linked.map((n) => {
     const info = infos[n.name];
     const advised = advisedOf(info);
     // advised: only what changed is released; a kind chosen for all releases each repository that has commits since its last version
     const bump = kind === 'advised' ? advised : info?.commits || !info?.latest ? kind : '';
-    return { ...n, latest: info?.latest || '', commits: info?.commits || 0, advised, bump, next: bump && info ? predict(info.latest, bump, channel) : '', error: info?.error || '' };
+    return { ...n, latest: info?.latest || '', commits: info?.commits || 0, advised, bump, next: bump && info ? predict(info.latest, bump, channel) : '', error: info?.error || '', localOnly: info?.localOnly || [] };
   });
   return { eco, rows, waves: eco.waves };
+}
+
+/** x.y.z(-pre.n) compared as versions, whatever the prefix (v, @scope/name@). */
+function compareTags(a, b) {
+  const p = (t) => { const m = /(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$/.exec(t) || []; return [+m[1] || 0, +m[2] || 0, +m[3] || 0, m[4] ? ['alpha', 'beta', 'rc'].indexOf(m[4]) : 9, +m[5] || 0]; };
+  const x = p(a), y = p(b);
+  for (let i = 0; i < 5; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
+
+/**
+ * The release information with only the tags the forge has: when the latest tag of the clone was never pushed, the
+ * latest is the forge's, the commits are counted since it, and the tags of the clone alone are named (localOnly).
+ * Unchanged when the forge cannot be read (offline: the clone is all there is).
+ */
+async function onForge(corral, dir, info) {
+  if (!info?.latest) return null;
+  const r = await corral.exec('git', ['ls-remote', '--tags', '--refs', 'origin'], { cwd: dir, timeout: 20000 });
+  if (r.code !== 0) return null;
+  const remote = new Set(String(r.stdout || '').split('\n').map((l) => l.split('\t')[1]?.replace(/^refs\/tags\//, '')).filter(Boolean));
+  const series = (info.tags || []).filter((t) => t.series).map((t) => t.name);
+  const localOnly = series.filter((t) => !remote.has(t));
+  if (!localOnly.includes(info.latest)) return localOnly.length ? { ...info, localOnly } : null;
+  const latest = series.filter((t) => remote.has(t)).sort(compareTags).at(-1) || '';
+  const range = latest ? `${latest}..HEAD` : 'HEAD';
+  const c = await corral.exec('git', ['rev-list', '--count', '--no-merges', range], { cwd: dir, timeout: 20000 });
+  const commits = c.code === 0 ? Number(String(c.stdout).trim()) || 0 : info.commits;
+  return { ...info, latest, commits, localOnly };
 }
 
 /**
@@ -126,6 +159,7 @@ function view(p, state, { repo, channel, kind }) {
     const done = state?.done?.includes(r.name);
     const failed = state?.failed === r.name;
     const sub = !r.cloned ? 'not cloned' : r.error ? r.error.slice(0, 40) : r.next ? `${r.latest || 'no version'} → ${r.next} · ${r.commits} commit(s)` : `${r.latest || 'no version'} · nothing new`;
+    const local = r.localOnly?.length ? `Only in this clone, never pushed: ${r.localOnly.join(', ')} (not counted; the version goes on from the forge)` : '';
     nodes.push({
       id: r.name, label: r.name, group: `w${r.wave}`,
       kind: r.next && r.cloned ? 'step' : 'skip',
@@ -133,12 +167,13 @@ function view(p, state, { repo, channel, kind }) {
       sub: done ? `released ${state.versions?.[r.name] || ''}`.trim() : failed ? 'failed: see its pipeline' : sub,
       detail: {
         what: [r.kind !== 'other' ? r.kind : '', r.note].filter(Boolean).join(' · ') || r.name,
-        how: [`Needs: ${r.deps.join(', ') || 'nothing in the ecosystem'}`, `Needed by: ${r.dependents.join(', ') || 'nothing'}`, r.next ? `Next: ${r.next} (${r.bump}${r.advised && r.advised !== r.bump ? `, advised ${r.advised}` : ''}, ${r.commits} commit(s) since ${r.latest || 'the start'})` : 'Nothing to release', `Pipeline: ${WORKFLOW}, dispatched with release=${r.bump || r.advised || 'patch'} channel=${channel}`].join('\n'),
+        how: [...(local ? [local] : []), `Needs: ${r.deps.join(', ') || 'nothing in the ecosystem'}`, `Needed by: ${r.dependents.join(', ') || 'nothing'}`, r.next ? `Next: ${r.next} (${r.bump}${r.advised && r.advised !== r.bump ? `, advised ${r.advised}` : ''}, ${r.commits} commit(s) since ${r.latest || 'the start'})` : 'Nothing to release', `Pipeline: ${WORKFLOW}, dispatched with release=${r.bump || r.advised || 'patch'} channel=${channel}`].join('\n'),
         url: r.url || undefined,
       },
       actions: r.cloned ? [
         { label: r.next ? `Release ${r.next}` : 'Release…', command: 'release', args: { target: r.name }, fields: fields(channel, r.bump || r.advised || 'patch', { exact: true }), confirm: `First the review of the variables and secrets of ${r.name}, then its pipeline (${WORKFLOW}).` },
         { label: 'Variables and secrets', command: 'review', args: { target: r.name, channel } },
+        ...(r.localOnly?.length ? [{ label: `Delete the local tag${r.localOnly.length > 1 ? 's' : ''} ${r.localOnly.join(', ')}`, command: 'droptags', args: { target: r.name, channel }, confirm: `Delete from this clone the tag(s) the forge does not have: ${r.localOnly.join(', ')}. Nothing changes on the forge.` }] : []),
       ] : [],
     });
     if (r.wave === 0) edges.push(['start', r.name]);
@@ -235,7 +270,7 @@ function reviewView(results, ctx) {
   const all = results.flatMap((r) => r.rows);
   const blocking = all.filter((x) => x.blocking).length;
   const optionalGaps = all.filter((x) => !x.blocking && (x.vault !== 'set' || x.github === 'missing')).length;
-  const unread = results.filter((r) => !r.github).map((r) => `${r.repo}: GitHub could not be read (gh signed in? the repository on GitHub?), only the vault is reviewed`);
+  const unread = [...(results.problems || []).map((p) => `${p} · open the vault (Vault screen) and read again`), ...results.filter((r) => !r.github).map((r) => `${r.repo}: GitHub could not be read (gh signed in? the repository on GitHub?), only the vault is reviewed`)];
   return {
     view: {
       kind: 'table', title: 'Review before the release', icon: 'lock',
@@ -272,6 +307,18 @@ async function showReview(corral, ctx) {
 
 module.exports = {
   reviewView,
+
+  /** Deletes from the clone the tags of its series that the forge does not have (never pushed), then the flow again. */
+  async droptags({ target, channel = 'latest', kind = 'advised', repo = '' }, corral) {
+    const p = await plan(corral, channel, kind);
+    const row = p.rows.find((r) => r.name === target);
+    if (!row?.localOnly?.length) throw new Error(`${target} has no tag that only this clone holds`);
+    for (const tag of row.localOnly) {
+      const r = await corral.exec('git', ['tag', '-d', tag], { cwd: row.dir, timeout: 15000 });
+      await corral.out(r.code === 0 ? `${target}: local tag ${tag} deleted` : `${target}: ${tag} ${(r.stderr || '').trim()}`, r.code === 0 ? 'ok' : 'bad');
+    }
+    return view(await plan(corral, channel, kind), await corral.storage.get('run'), { repo, channel, kind });
+  },
 
   /** The review again (after a fill or a publish), or the review of one repository named. */
   async review({ target = '', channel = '' }, corral) {
