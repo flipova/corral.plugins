@@ -46,3 +46,26 @@ test('runners: without the admin:org scope nor Docker, one click each', async ()
   await plugin.authorize({}, corral);
   assert.deepEqual(corral.calls.find((c) => c.terminal).lines, ['gh auth refresh -s admin:org']);
 });
+
+test('runners: the repositories are read once, then kept until asked again', async () => {
+  const corral = base();
+  await plugin.status({}, corral);
+  const reads = () => corral.calls.filter((c) => /repos\/example\/app(\/actions\/variables)?$/.test(c.line || '')).length;
+  const first = reads();
+  const again = await plugin.status({}, corral);
+  assert.equal(reads(), first);
+  assert.match(again.view.notes[2], /repositories read/);
+  await plugin.status({ fresh: 'yes' }, corral);
+  assert.ok(reads() > first);
+});
+
+test('runners: a runner of this computer starts in a floating window', async () => {
+  const corral = base();
+  await corral.storage.set('installed', [{ name: 'box', dir: '/w/.runners/box' }]);
+  const { view } = await plugin.status({}, corral);
+  const row = view.rows.find((r) => r.id === 'runner:1');
+  assert.equal(row.actions[0].label, 'Logs');
+  await plugin.start({ name: 'box' }, corral);
+  const t = corral.calls.find((c) => c.terminal);
+  assert.ok(t.lines[1] === './run.sh' || t.lines[1] === '.\\run.cmd');
+});

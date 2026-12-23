@@ -4,11 +4,12 @@ Where the pipelines run: GitHub's machines (minutes counted for private reposito
 
 | Command | What it does |
 |---|---|
-| CI runners | the switch for the organization and the repositories that set their own, the runners of the organization (online, busy, offline), and whether this computer has Docker |
+| CI runners | opens at once: the repositories are read from the forge once, then kept (Read the repositories again when something changed elsewhere); the switch for the organization and the repositories that set their own, the runners of the organization (online, busy, offline), and whether this computer has Docker |
 | Switch the runners | `local` (your runners labelled `corral`), `hosted` (GitHub machines) or `inherit` (setting removed: GitHub machines by default), for the private repositories (the default button), all of them, a selection of the table, or one repository (its own buttons on its line, or from its pipelines screen) |
 | Authorize the GitHub CLI | one click: a terminal runs `gh auth refresh -s admin:org`, you paste the code in the browser |
 | Install Docker | one click: Docker for this system (winget on Windows, Homebrew on macOS, the official script of Docker on Linux, with the service and the group of the user) |
-| Install a runner here | downloads the official runner of the latest `actions/runner` release, checks its SHA-256, registers it for the organization with the label `corral`, and starts it (as a service on Linux and macOS) |
+| Install a runner here | downloads the official runner of the latest `actions/runner` release, checks its SHA-256, registers it for the organization with the label `corral`, and starts it in a floating window |
+| Start / Logs (on the line of a runner of this computer) | starts it in a floating window: its log shows each job it receives, its steps and its result, while a release runs; closing the window stops it |
 
 - **The switch** is the variable `CORRAL_RUNS_ON` of each repository: the pipelines Corral generates read it, so nothing is regenerated. A variable of the organization would not reach private repositories on the free plan of GitHub, so each repository carries its own.
 - **Public repositories** can run on your runners too (asked first: their minutes are free on GitHub machines). A **pull request from a fork** always runs on GitHub machines, whatever the switch: the code of a stranger never reaches your computer.

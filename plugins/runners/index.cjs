@@ -39,16 +39,52 @@ async function orgOf(corral) {
 const api = (corral, o, route, { method = 'GET', body } = {}) => sh(corral, 'gh', ['api', ...o.h, '-X', method, ...(body ? ['--input', '-'] : []), route], body ? { input: JSON.stringify(body) } : {});
 
 /** The value of CORRAL_RUNS_ON for the organization and for each repository that sets its own. */
-async function switchOf(corral, o) {
+/** Runs `fn` on each item, a few at a time (the forge answers faster to parallel calls than to a queue). */
+async function pool(items, n, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } }));
+  return out;
+}
+
+/**
+ * The switch of each repository of the fleet. Reading it costs two calls per repository, so the answer is kept
+ * (storage) and read again only when asked (fresh) or when nothing is kept yet.
+ */
+async function switchOf(corral, o, { fresh = false } = {}) {
+  const kept = fresh ? null : await corral.storage.get('repos').catch(() => null);
+  if (kept?.list) return { repos: kept.list, at: kept.at, org: kept.org || null, cached: true };
   const orgVar = json(await api(corral, o, `orgs/${o.org}/actions/variables/${'CORRAL_RUNS_ON'}`));
-  const repos = [];
-  for (const r of await corral.fleet()) {
-    const info = json(await api(corral, o, `repos/${o.org}/${r.name}`));
-    if (!info) continue;
-    const v = json(await api(corral, o, `repos/${o.org}/${r.name}/actions/variables/CORRAL_RUNS_ON`));
-    repos.push({ name: r.name, private: !!info.private, value: v?.value || '' });
+  const fleet = await corral.fleet();
+  const list = (await pool(fleet, 6, async (r) => {
+    const [info, v] = await Promise.all([api(corral, o, `repos/${o.org}/${r.name}`), api(corral, o, `repos/${o.org}/${r.name}/actions/variables/CORRAL_RUNS_ON`)]);
+    const i = json(info);
+    return i ? { name: r.name, private: !!i.private, value: json(v)?.value || '' } : null;
+  })).filter(Boolean);
+  const at = new Date().toISOString();
+  await corral.storage.set('repos', { list, at, org: orgVar ? { value: orgVar.value } : null }).catch(() => {});
+  return { repos: list, at, org: orgVar ? { value: orgVar.value } : null, cached: false };
+}
+async function remember(corral, changes) {
+  const kept = await corral.storage.get('repos').catch(() => null);
+  if (!kept?.list) return;
+  for (const r of kept.list) if (r.name in changes) r.value = changes[r.name];
+  await corral.storage.set('repos', kept).catch(() => {});
+}
+const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+
+/** The runners installed on this computer: their folder (kept at install, or found in <workspace>/.runners). */
+async function installedHere(corral) {
+  const kept = (await corral.storage.get('installed').catch(() => null)) || [];
+  const fleet = await corral.fleet();
+  const base = fleet[0]?.dir ? path.join(path.dirname(fleet[0].dir), '.runners') : '';
+  if (base) for (const name of await corral.list(base).catch(() => [])) {
+    const dir = path.join(base, name);
+    const cfg = await corral.readFile(path.join(dir, '.runner')).catch(() => '');
+    const agent = (() => { try { return JSON.parse(cfg.replace(/^\uFEFF/, '')).agentName; } catch { return ''; } })();
+    if (agent && !kept.some((k) => k.name === agent)) kept.push({ name: agent, dir });
   }
-  return { org: orgVar ? { value: orgVar.value } : null, repos };
+  return kept;
 }
 const HOSTED = JSON.stringify('ubuntu-latest');
 const describe = (value) => {
@@ -104,9 +140,10 @@ module.exports = {
     await corral.out('Docker is being installed in the terminal; Refresh when it is done.', 'info');
   },
 
-  async status({ repo = '' } = {}, corral) {
+  async status({ repo = '', fresh = '' } = {}, corral) {
     const o = await orgOf(corral);
-    const sw = await switchOf(corral, o);
+    const sw = await switchOf(corral, o, { fresh: fresh === 'yes' });
+    const here = await installedHere(corral);
     const list = json(await api(corral, o, `orgs/${o.org}/actions/runners?per_page=100`));
     const runners = list?.runners || [];
     const online = runners.filter((r) => r.status === 'online' && r.labels?.some((l) => l.name === LABEL));
@@ -127,7 +164,14 @@ module.exports = {
     });
     const rows = [
       ...sw.repos.map(rowOf),
-      ...runners.map((r) => ({ id: `runner:${r.id}`, tone: r.status === 'online' ? (r.busy ? 'info' : 'ok') : 'warn', cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}` } })),
+      ...runners.map((r) => {
+        const mine = here.find((x) => x.name === r.name);
+        return {
+          id: `runner:${r.id}`, tone: r.status === 'online' ? (r.busy ? 'info' : 'ok') : 'warn',
+          cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}${mine ? ' · on this computer' : ''}` },
+          actions: mine ? [{ label: r.status === 'online' ? 'Logs' : 'Start', text: true, icon: r.status === 'online' ? 'terminal' : 'play', command: 'start', args: { name: r.name } }] : [],
+        };
+      }),
       { id: 'system:gh', tone: admin ? 'ok' : 'warn', cells: { what: 'GitHub CLI', state: scopes === null ? 'not signed in' : admin ? 'can manage the runners' : 'missing the admin:org scope', detail: admin ? '' : 'one click: Authorize, then follow the terminal' }, actions: admin ? [] : [{ label: 'Authorize', text: true, icon: 'key', command: 'authorize' }] },
       { id: 'system:here', tone: docker ? 'ok' : 'warn', cells: { what: 'This computer', state: docker ? 'Docker ready' : 'no Docker', detail: docker ? `${corral.os.platform} ${corral.os.arch}` : 'the jobs that run in an image or start Supabase need Docker on the runner' }, actions: docker ? [] : [{ label: 'Install Docker', text: true, icon: 'download', command: 'docker' }] },
     ];
@@ -135,7 +179,7 @@ module.exports = {
     return {
       view: {
         kind: 'table', icon: 'server', title: 'CI runners', repo, select: true,
-        notes: [`${online.length} runner(s) "corral" online`, `${onLocal.length} of ${sw.repos.length} repositories on your runners`],
+        notes: [`${online.length} runner(s) "corral" online`, `${onLocal.length} of ${sw.repos.length} repositories on your runners`, sw.cached ? `repositories read ${ago(sw.at)}` : 'repositories read now'],
         columns: [{ id: 'what', label: 'Repository or machine' }, { id: 'state', label: 'Runs on', state: true }, { id: 'detail', label: 'Detail' }],
         rows,
         problems: list ? [] : [scopes === null ? 'The GitHub CLI is not signed in: gh auth login, then Authorize' : `The runners of ${o.org} cannot be read: Authorize (admin:org), with an account that administers ${o.org}`],
@@ -149,6 +193,7 @@ module.exports = {
           ...(docker ? [] : [{ label: 'Install Docker', icon: 'download', command: 'docker' }]),
           { label: 'Install a runner here', icon: 'download', command: 'install' },
           { label: 'Refresh', icon: 'refresh', command: 'status' },
+          { label: 'Read the repositories again', icon: 'sync', command: 'status', args: { fresh: 'yes' }, title: 'Two calls to the forge per repository: only when something changed elsewhere' },
         ],
         foot: 'The switch is the variable CORRAL_RUNS_ON of each repository, read by the pipelines Corral generates: nothing to regenerate. Default: the private repositories. A pull request from a fork always runs on GitHub machines.',
       },
@@ -182,9 +227,19 @@ module.exports = {
     }
     // a variable of the organization reaches no private repository on the free plan: the repositories carry the switch
     if (sw.org) await sh(corral, 'gh', ['variable', 'delete', 'CORRAL_RUNS_ON', '--org', o.org]);
+    await remember(corral, Object.fromEntries(done.map((n) => [n, mode === 'inherit' ? '' : mode === 'local' ? LOCAL : HOSTED])));
     if (failed.length) await corral.out(`not changed: ${failed.join(', ')}`, 'warn');
     await corral.out(`${done.join(', ')}: ${mode === 'local' ? 'your runners' : 'GitHub machines'}`, 'ok');
     return module.exports.status({ repo: named.length === 1 ? named[0] : '' }, corral);
+  },
+
+  /** Starts a runner of this computer in a floating window: its log (each job received, its steps, its result) stays in view. */
+  async start({ name = '', dir = '' }, corral) {
+    const r = dir ? { name, dir } : (await installedHere(corral)).find((x) => x.name === name);
+    if (!r) throw new Error(`${name}: not installed on this computer.`);
+    const win = corral.os.platform === 'win32';
+    await corral.terminal(`runner ${r.name}`, [`cd "${r.dir}"`, win ? '.\\run.cmd' : './run.sh'], { window: true });
+    await corral.out(`${r.name}: started in its window (closing the window stops it).`, 'info');
   },
 
   /** Installs the official runner on this computer and registers it for the organization (label corral). */
@@ -227,9 +282,10 @@ module.exports = {
     // the token goes to the configuration program as an argument of a process, never into a terminal or a file
     const cfg = await sh(corral, win ? path.join(dir, 'config.cmd') : path.join(dir, 'config.sh'), ['--unattended', '--url', `https://${o.host}/${o.org}`, '--token', token, '--name', name, '--labels', LABEL, '--work', '_work', '--replace'], { cwd: dir, timeout: 300000 });
     if (cfg.code) throw new Error(`registration: ${why(cfg)}`);
-    const start = win ? ['.\\run.cmd'] : corral.os.platform === 'linux' ? ['sudo ./svc.sh install', 'sudo ./svc.sh start'] : ['./svc.sh install', './svc.sh start'];
-    await corral.terminal(`runner ${name}`, [`cd "${dir}"`, ...start]);
-    await corral.out(`Runner ${name} registered for ${o.org} (label ${LABEL}). It starts in the terminal (as a service on Linux and macOS: it runs after a restart).`, 'ok');
+    const installed = ((await corral.storage.get('installed').catch(() => null)) || []).filter((x) => x.name !== name);
+    await corral.storage.set('installed', [...installed, { name, dir }]).catch(() => {});
+    await module.exports.start({ name, dir }, corral);
+    await corral.out(`Runner ${name} registered for ${o.org} (label ${LABEL}) and started in its window: keep it open while it works.`, 'ok');
     return module.exports.status({}, corral);
   },
 };

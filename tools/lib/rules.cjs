@@ -40,7 +40,7 @@ const API = [
   ['corral.pick(items, options), corral.input(prompt), corral.confirm(message)', '', 'ask something in VS Code'],
   ['corral.storage.get(key), corral.storage.set(key, value)', '', 'the small state of the plugin (kept between runs)'],
   ['corral.exec(program, args, { cwd, input, timeout })', 'process', 'run a program (no shell); a secret value goes through input'],
-  ['corral.terminal(name, lines)', 'process', 'show commands in a VS Code terminal'],
+  ['corral.terminal(name, lines, { window })', 'process', 'show commands in a VS Code terminal; window: true opens it in a floating window of its own (a log to watch)'],
   ['corral.fetchJson(url), corral.fetchRaw(url, init)', 'network', 'call an API'],
   ['corral.readFile(path), corral.list(dir), corral.writeFile(path, text)', 'files', 'read and write in the starter folder or a repository'],
   ['corral.ci(repo), corral.ciRender(repo, model), corral.ciWrite(repo, model)', 'files', 'read, preview and write ci/ci.yml of a repository'],
