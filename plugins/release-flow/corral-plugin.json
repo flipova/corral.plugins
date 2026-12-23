@@ -1,0 +1,67 @@
+{
+  "id": "release-flow",
+  "name": "Release flow of the ecosystem",
+  "version": "1.0.0",
+  "description": "The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "process",
+    "files"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "flow",
+        "title": "Release flow",
+        "description": "The waves of the ecosystem and what each repository would release.",
+        "args": [
+          { "id": "repo", "label": "Repository (unused: the flow covers the ecosystem)", "type": "text" }
+        ]
+      },
+      {
+        "id": "run",
+        "title": "Release the ecosystem",
+        "description": "Wave by wave: dispatches the pipeline of each repository with its advised version, waits until the wave is delivered, then goes on. Stopped runs resume where they stopped.",
+        "args": [
+          { "id": "channel", "label": "Channel", "type": "select", "options": ["latest", "rc", "beta", "alpha"] },
+          { "id": "only", "label": "Only these repositories (comma-separated, empty: all)", "type": "text" }
+        ]
+      },
+      {
+        "id": "release",
+        "title": "Release one repository",
+        "description": "Dispatches the pipeline of one repository with its advised version.",
+        "args": [
+          { "id": "target", "label": "Repository", "type": "text", "required": true },
+          { "id": "channel", "label": "Channel", "type": "select", "options": ["latest", "rc", "beta", "alpha"] }
+        ]
+      },
+      {
+        "id": "reset",
+        "title": "Forget the run in progress",
+        "description": "The next run starts again from the first wave."
+      }
+    ],
+    "actions": [
+      { "id": "rf-releases", "slot": "releases", "command": "flow", "title": "Ecosystem flow" },
+      { "id": "rf-fleet", "slot": "fleet", "command": "flow", "title": "Release flow" }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Flow de release de l’écosystème",
+      "description": "Les releases de tout l’écosystème en flow, dans l’ordre des dépendances (repos.deps.txt) : une colonne par vague, ce que chaque dépôt publierait (sa dernière version, les commits depuis, la prochaine version conseillée), et un lancement qui publie vague par vague par le pipeline de chaque dépôt, en attendant qu’une vague soit livrée avant de lancer la suivante.",
+      "commands": {
+        "flow": { "title": "Flow de release", "description": "Les vagues de l’écosystème et ce que chaque dépôt publierait.", "args": { "repo": "Dépôt (inutilisé : le flow couvre l’écosystème)" } },
+        "run": { "title": "Publier l’écosystème", "description": "Vague par vague : lance le pipeline de chaque dépôt avec sa version conseillée, attend que la vague soit livrée, puis continue. Un lancement interrompu reprend où il s’est arrêté.", "args": { "channel": "Canal", "only": "Seulement ces dépôts (séparés par des virgules, vide : tous)" } },
+        "release": { "title": "Publier un dépôt", "description": "Lance le pipeline d’un dépôt avec sa version conseillée.", "args": { "target": "Dépôt", "channel": "Canal" } },
+        "reset": { "title": "Oublier le lancement en cours", "description": "Le prochain lancement repart de la première vague." }
+      },
+      "actions": { "rf-releases": "Flow de l’écosystème", "rf-fleet": "Flow de release" }
+    }
+  }
+}

@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-22T17:29:04.859Z",
+  "updated": "2026-12-23T07:23:48.034Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -155,6 +155,34 @@
           "version": "1.0.0",
           "integrity": "sha256-QbiD9byLb3MhFxbvxaXS1fxCKoKdeToxsqkamNK/Gmw=",
           "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "release-flow",
+      "name": "Release flow of the ecosystem",
+      "version": "1.0.0",
+      "description": "The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "process",
+        "files"
+      ],
+      "slots": [
+        "releases",
+        "fleet"
+      ],
+      "path": "plugins/release-flow",
+      "integrity": "sha256-7+W9SE5rHeZBkI8XkANExwsFwq6XnKLOWy1jNCsPy58=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-7+W9SE5rHeZBkI8XkANExwsFwq6XnKLOWy1jNCsPy58=",
+          "date": "2026-12-23"
         }
       ]
     },
