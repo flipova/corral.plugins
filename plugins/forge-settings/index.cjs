@@ -160,6 +160,25 @@ async function applyChecks(corral, repo, ids, args = {}) {
   return { done, failed };
 }
 
+/** The choice of the repositories to check: nothing is asked of the forge yet. */
+function pickView(fleet, last) {
+  const known = last.filter((x) => fleet.includes(x));
+  return {
+    view: {
+      kind: 'table', icon: 'shield', title: 'Forge settings of the fleet', repo: '', select: true,
+      notes: [`${fleet.length} repositories`, 'choose the ones to check: each takes a dozen calls to the forge'],
+      columns: [{ id: 'repo', label: 'Repository' }, { id: 'state', label: 'State', state: true }],
+      rows: fleet.map((name) => ({ id: name, tone: '', cells: { repo: name, state: known.includes(name) ? 'checked last time' : 'not checked' }, actions: [{ label: 'Check', icon: 'search', command: 'fleet', args: { names: name } }] })),
+      actions: [
+        { label: 'Check the selection', icon: 'search', command: 'fleet', selection: true, kind: 'primary' },
+        ...(known.length ? [{ label: `Check the last ones (${known.length})`, icon: 'refresh', command: 'fleet', args: { names: known.join(',') } }] : []),
+        { label: 'Check all', icon: 'shield', command: 'fleet', args: { all: 'yes' }, confirm: `Check the ${fleet.length} repositories? It can take a few minutes.` },
+      ],
+      foot: 'Selected repositories in the Repositories screen are checked at once from its menu.',
+    },
+  };
+}
+
 module.exports = {
   async check({ repo }, corral) {
     const { w, list, skipped } = await checksOf(corral, repo);
@@ -181,9 +200,16 @@ module.exports = {
     return module.exports.fleet({ names: args.names || '' }, corral);
   },
 
-  async fleet({ names = '' }, corral) {
-    const all = (await corral.fleet()).filter((r) => r.cloned && r.enabled).map((r) => r.name);
-    const list = names ? names.split(',').map((x) => x.trim()).filter(Boolean) : all;
+  /**
+   * The fleet: checking a repository takes a dozen calls to the forge, so nothing is checked until repositories are
+   * chosen (the selection of the Repositories screen, the selection of this table, or the last ones checked).
+   */
+  async fleet({ names = '', ids = '', all = '' }, corral) {
+    const fleet = (await corral.fleet()).filter((r) => r.cloned && r.enabled).map((r) => r.name);
+    const asked = String(ids || names || '').split(',').map((x) => x.trim()).filter((x) => fleet.includes(x));
+    const list = all === 'yes' ? fleet : asked;
+    if (!list.length) return pickView(fleet, (await corral.storage.get('last').catch(() => null)) || []);
+    await corral.storage.set('last', list).catch(() => {});
     const rows = [];
     for (const name of list) {
       try {
@@ -203,6 +229,7 @@ module.exports = {
         actions: [
           { label: 'Apply', icon: 'check', command: 'apply', selection: true, kind: 'primary', args: { names: list.join(',') }, confirm: 'Apply every setting to fix on the {n} selected repositories? Each change is made on the forge.' },
           { label: 'Refresh', icon: 'refresh', command: 'fleet', args: { names: list.join(',') } },
+          { label: 'Other repositories', icon: 'list', command: 'fleet', args: { names: '' } },
         ],
         foot: 'Detail opens the settings of one repository, to apply them one by one.',
       },

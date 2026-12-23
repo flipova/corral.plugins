@@ -38,7 +38,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`ci-graph`](#ci-graph) | Pipeline graph | 1.2.0 | files | Pipelines of a repository, contract tab; Tools of a repository |
 | [`devenv`](#devenv) | Work environments | 1.1.0 | process, network, files | Home, quick actions; Tools of a repository |
 | [`env-switch`](#env-switch) | Staging or production | 1.0.1 | files, vault, corral | Tools of a repository |
-| [`forge-settings`](#forge-settings) | Forge settings | 1.0.0 | process | Security of a repository, Protection card; Repositories, toolbar menu |
+| [`forge-settings`](#forge-settings) | Forge settings | 1.1.0 | process | Security of a repository, Protection card; Repositories, toolbar menu |
 | [`github-forge`](#github-forge) | GitHub forge | 1.0.0 | process, vault | Vault, next to Publish |
 | [`oss-tools`](#oss-tools) | Open source tools | 1.0.0 | network, secrets | Tools of a repository; Repositories, toolbar menu; Versions, header |
 | [`release-flow`](#release-flow) | Release flow of the ecosystem | 1.1.0 | process, files | Versions, header; Repositories, toolbar menu |
@@ -151,7 +151,7 @@ Runs the scripts of a repository against the development, staging or production 
 </details>
 
 <a id="forge-settings"></a>
-### Forge settings (`forge-settings` 1.0.0)
+### Forge settings (`forge-settings` 1.1.0)
 
 Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab.
 
@@ -162,7 +162,7 @@ Checks and applies the settings of the forge that Corral's conformity does not s
 <details><summary>Commands</summary>
 
 - `check` **Forge settings**: The settings of the forge of a repository, compared to the policy, to apply one by one or by selection.
-- `fleet` **Forge settings of the fleet**: What each repository has to fix on the forge, and every fix applied at once on a selection.
+- `fleet` **Forge settings of the fleet**: What each chosen repository has to fix on the forge, and every fix applied at once on a selection.
 
 </details>
 
@@ -491,7 +491,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `ci-graph` | Pipeline graph | 1.2.0 | files | Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept. |
 | `devenv` | Work environments | 1.1.0 | process, network, files | Checks and installs what a kind of project needs on this computer (Node, React Native, Python, Java, C and C++, Go, Rust, .NET, PHP, Ruby, Flutter, Docker…), for the system detected, with the latest versions. |
 | `env-switch` | Staging or production | 1.0.1 | files, vault, corral | Runs the scripts of a repository against the development, staging or production values of the vault, in one click: the same code, plugged into the chosen database. |
-| `forge-settings` | Forge settings | 1.0.0 | process | Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab. |
+| `forge-settings` | Forge settings | 1.1.0 | process | Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab. |
 | `github-forge` | GitHub forge | 1.0.0 | process, vault | Publishes the vault (the Publish button of the Vault screen, when this plugin is enabled) to GitHub through the GitHub CLI without mixing the levels: repository (what every job reads, checks and installs included), environment (what only the deliveries read), organization (offered where GitHub allows it), and Dependabot for the secrets its updates need. Lists, changes and deletes the variables and secrets already on GitHub, and cleans up those neither the vault nor the pipeline knows. |
 | `oss-tools` | Open source tools | 1.0.0 | network, secrets | Reads the open source tools of the team for the repositories of the fleet: open errors (GlitchTip or Sentry), availability (Uptime Kuma status page), quality gate (SonarQube), last pipeline (Woodpecker CI). Declares a release in GlitchTip or Sentry. |
 | `release-flow` | Release flow of the ecosystem | 1.1.0 | process, files | The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), a channel (latest, rc, beta, alpha) and a kind of version (advised per repository, patch, minor, major, next) as in the releases of Corral, and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one. |

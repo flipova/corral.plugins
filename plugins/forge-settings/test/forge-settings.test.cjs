@@ -37,3 +37,14 @@ test('forge-settings: applying the selected settings writes only those that are 
   assert.ok(writes.some((l) => l.includes('-X PATCH') && l.endsWith('repos/example/demo')));
   assert.ok(writes.some((l) => l.includes('-X POST') && l.endsWith('repos/example/demo/rulesets')));
 });
+
+test('forge-settings: the fleet asks nothing of the forge until repositories are chosen', async () => {
+  const corral = fakeCorral({ fleet: [{ name: 'demo', dir: '/w/demo', cloned: true, enabled: true }, { name: 'other', dir: '/w/other', cloned: true, enabled: true }], exec: answers([]) });
+  const pick = await plugin.fleet({}, corral);
+  assert.equal(corral.calls.filter((c) => c.line?.startsWith('gh')).length, 0);
+  assert.deepEqual(pick.view.rows.map((r) => r.cells.state), ['not checked', 'not checked']);
+  const done = await plugin.fleet({ ids: 'demo' }, corral);
+  assert.deepEqual(done.view.rows.map((r) => r.id), ['demo']);
+  const again = await plugin.fleet({}, corral);
+  assert.match(again.view.actions.map((a) => a.label).join(' '), /Check the last ones \(1\)/);
+});

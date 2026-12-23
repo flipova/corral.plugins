@@ -1,7 +1,7 @@
 {
   "id": "forge-settings",
   "name": "Forge settings",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -29,8 +29,14 @@
       {
         "id": "fleet",
         "title": "Forge settings of the fleet",
-        "description": "What each repository has to fix on the forge, and every fix applied at once on a selection.",
-        "args": []
+        "description": "What each chosen repository has to fix on the forge, and every fix applied at once on a selection.",
+        "args": [
+          {
+            "id": "names",
+            "label": "Repositories (comma-separated; empty: choose them in a table)",
+            "type": "text"
+          }
+        ]
       },
       {
         "id": "apply",
@@ -69,7 +75,10 @@
         },
         "fleet": {
           "title": "Réglages de la forge de la flotte",
-          "description": "Ce que chaque dépôt doit corriger sur la forge, et toutes les corrections appliquées d’un coup sur une sélection."
+          "description": "Ce que chaque dépôt choisi doit corriger sur la forge, et toutes les corrections appliquées d’un coup sur une sélection.",
+          "args": {
+            "names": "Dépôts (séparés par des virgules ; vide : les choisir dans un tableau)"
+          }
         },
         "apply": {
           "title": "Appliquer des réglages",
