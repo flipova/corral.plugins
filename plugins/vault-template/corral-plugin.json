@@ -1,7 +1,7 @@
 {
   "id": "vault-template",
   "name": "Vault template",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value.",
   "author": "Flipova",
   "main": "index.cjs",

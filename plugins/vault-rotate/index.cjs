@@ -16,7 +16,7 @@ const ENVS = ['dev', 'staging', 'prod'];
 const KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
-const empty = () => ({ $comment: 'Where each key of the vault comes from, to bring rolled keys back (vault-rotate plugin). No value here: the tokens of the sources stay in VS Code.', sources: {}, map: [] });
+const empty = () => ({ $plugin: 'vault-rotate', $comment: 'Where each key of the vault comes from, to bring rolled keys back (vault-rotate plugin). No value here: the tokens of the sources stay in VS Code.', sources: {}, map: [] });
 
 async function starterOf(corral) {
   for (const name of await corral.list('.')) if ((await corral.list(name).catch(() => [])).includes('repos.txt')) return name;

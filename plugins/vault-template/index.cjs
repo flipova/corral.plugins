@@ -23,7 +23,7 @@ const SHARED = new Set(['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'ORG_RE
 /** settings of the pipeline, not values to keep in the vault */
 const IGNORED = new Set(['CORRAL_KEEP_VERSIONS', 'GITHUB_TOKEN', 'CORRAL_APPLY_FIXES']);
 
-const empty = () => ({ $comment: 'The keys each repository needs, per environment, without any value (vault-template plugin). Fill the values in the Vault screen of Corral.', shared: {}, repos: {} });
+const empty = () => ({ $plugin: 'vault-template', $comment: 'The keys each repository needs, per environment, without any value (vault-template plugin). Fill the values in the Vault screen of Corral.', shared: {}, repos: {} });
 
 /** Where to find a key: the note and the link of sources.json (exact name, then prefix rules like *_SUPABASE_URL). */
 function sourceOf(key) {

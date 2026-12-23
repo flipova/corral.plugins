@@ -1,37 +1,107 @@
 {
   "id": "vault-rotate",
   "name": "Rolled keys",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Brings keys rolled on their provider back into the vault: a table of mappings (corral.vault-rotation.json, no value) says where each key comes from (Supabase, an https JSON address, a command); a check compares them with the vault and offers to update what changed.",
   "author": "Flipova",
   "main": "index.cjs",
-  "engines": { "corral": ">=3.0.0" },
-  "permissions": ["files", "vault", "network", "secrets", "process"],
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "files",
+    "vault",
+    "network",
+    "secrets",
+    "process"
+  ],
   "contributes": {
     "commands": [
-      { "id": "check", "title": "Rolled keys", "description": "Every source read and compared with the vault: up to date, rolled, not in the vault yet." },
-      { "id": "update", "title": "Update the vault", "description": "The keys that changed on their source, written into the vault after the confirmation of Corral.", "hidden": true },
-      { "id": "source", "title": "Add a source", "description": "Supabase, an https JSON address or a command, and its token (kept by VS Code).", "hidden": true },
-      { "id": "suggest", "title": "Suggest mappings", "description": "For a Supabase source: the keys of the vault whose name says what they hold.", "hidden": true },
-      { "id": "map", "title": "Add a mapping", "description": "A key of the vault and the field of a source it comes from.", "hidden": true },
-      { "id": "unmap", "title": "Remove mappings", "description": "No longer followed; the vault is not changed.", "hidden": true }
+      {
+        "id": "check",
+        "title": "Rolled keys",
+        "description": "Every source read and compared with the vault: up to date, rolled, not in the vault yet."
+      },
+      {
+        "id": "update",
+        "title": "Update the vault",
+        "description": "The keys that changed on their source, written into the vault after the confirmation of Corral.",
+        "hidden": true
+      },
+      {
+        "id": "source",
+        "title": "Add a source",
+        "description": "Supabase, an https JSON address or a command, and its token (kept by VS Code).",
+        "hidden": true
+      },
+      {
+        "id": "suggest",
+        "title": "Suggest mappings",
+        "description": "For a Supabase source: the keys of the vault whose name says what they hold.",
+        "hidden": true
+      },
+      {
+        "id": "map",
+        "title": "Add a mapping",
+        "description": "A key of the vault and the field of a source it comes from.",
+        "hidden": true
+      },
+      {
+        "id": "unmap",
+        "title": "Remove mappings",
+        "description": "No longer followed; the vault is not changed.",
+        "hidden": true
+      }
     ],
     "actions": [
-      { "id": "rotate-vault", "slot": "vault.publish", "command": "check", "title": "Rolled keys" },
-      { "id": "rotate-home", "slot": "home", "command": "check", "title": "Rolled keys" }
+      {
+        "id": "rotate-vault",
+        "slot": "vault.publish",
+        "command": "check",
+        "title": "Rolled keys"
+      },
+      {
+        "id": "rotate-home",
+        "slot": "home",
+        "command": "check",
+        "title": "Rolled keys"
+      }
     ]
   },
-  "l10n": { "fr": {
-    "name": "Clés renouvelées",
-    "description": "Ramène dans le coffre les clés renouvelées chez leur fournisseur : une table de correspondance (corral.vault-rotation.json, sans valeur) dit d’où vient chaque clé (Supabase, une adresse JSON https, une commande) ; une vérification les compare au coffre et propose de mettre à jour ce qui a changé.",
-    "commands": {
-      "check": { "title": "Clés renouvelées", "description": "Chaque source lue et comparée au coffre : à jour, renouvelée, pas encore dans le coffre." },
-      "update": { "title": "Mettre à jour le coffre", "description": "Les clés qui ont changé chez leur source, écrites dans le coffre après la confirmation de Corral." },
-      "source": { "title": "Ajouter une source", "description": "Supabase, une adresse JSON https ou une commande, et son jeton (gardé par VS Code)." },
-      "suggest": { "title": "Proposer les correspondances", "description": "Pour une source Supabase : les clés du coffre dont le nom dit ce qu’elles contiennent." },
-      "map": { "title": "Ajouter une correspondance", "description": "Une clé du coffre et le champ de la source d’où elle vient." },
-      "unmap": { "title": "Retirer des correspondances", "description": "Plus suivies ; le coffre n’est pas modifié." }
-    },
-    "actions": { "rotate-vault": "Clés renouvelées", "rotate-home": "Clés renouvelées" }
-  } }
+  "l10n": {
+    "fr": {
+      "name": "Clés renouvelées",
+      "description": "Ramène dans le coffre les clés renouvelées chez leur fournisseur : une table de correspondance (corral.vault-rotation.json, sans valeur) dit d’où vient chaque clé (Supabase, une adresse JSON https, une commande) ; une vérification les compare au coffre et propose de mettre à jour ce qui a changé.",
+      "commands": {
+        "check": {
+          "title": "Clés renouvelées",
+          "description": "Chaque source lue et comparée au coffre : à jour, renouvelée, pas encore dans le coffre."
+        },
+        "update": {
+          "title": "Mettre à jour le coffre",
+          "description": "Les clés qui ont changé chez leur source, écrites dans le coffre après la confirmation de Corral."
+        },
+        "source": {
+          "title": "Ajouter une source",
+          "description": "Supabase, une adresse JSON https ou une commande, et son jeton (gardé par VS Code)."
+        },
+        "suggest": {
+          "title": "Proposer les correspondances",
+          "description": "Pour une source Supabase : les clés du coffre dont le nom dit ce qu’elles contiennent."
+        },
+        "map": {
+          "title": "Ajouter une correspondance",
+          "description": "Une clé du coffre et le champ de la source d’où elle vient."
+        },
+        "unmap": {
+          "title": "Retirer des correspondances",
+          "description": "Plus suivies ; le coffre n’est pas modifié."
+        }
+      },
+      "actions": {
+        "rotate-vault": "Clés renouvelées",
+        "rotate-home": "Clés renouvelées"
+      }
+    }
+  }
 }
