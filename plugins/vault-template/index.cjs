@@ -111,8 +111,33 @@ function stateOf(entry, inventory) {
   return { filled, pending, missing };
 }
 
+/** The entries of the vault that have a value: [{ scope, key, env }] (names only, the values stay in the vault). */
+function filledOf(inventory) {
+  const out = [];
+  for (const s of inventory || []) for (const k of s.keys || []) for (const env of k.envs || []) out.push({ scope: s.scope, key: k.key, env });
+  return out;
+}
+/** What a fill did, in one line. */
+async function report(corral, what, r) {
+  const copied = (r.copied || []).length;
+  await corral.out(`${what}: ${r.set.length} value(s) written${copied ? ` (${copied} copied)` : ''}, ${r.pending.length} to fill${r.kept.length ? `, ${r.kept.length} kept` : ''}`, 'ok');
+  if ((r.missing || []).length) await corral.out(`${r.missing.length} environment(s) had nothing to copy (the source has no value there): left to fill`, 'warn');
+}
+
+const ref = (x) => `${x.scope}|${x.env}|${x.key}`;
+const parseRef = (v) => { const [scope, env, ...rest] = String(v || '').split('|'); const key = rest.join('|'); return scope && env && key ? { scope, env, key } : null; };
+const refKey = (v) => { const [scope, ...rest] = String(v || '').split('|'); const key = rest.join('|'); return scope && key ? { scope, key } : null; };
+
+/** The values a line can be copied from: the same key elsewhere first, then every other filled entry. */
+function sourcesFor(e, env, filled) {
+  const others = filled.filter((x) => !(x.scope === e.scope && x.key === e.key && x.env === env));
+  const rank = (x) => (x.key === e.key ? (x.env === env ? 0 : 1) : 2);
+  return others.sort((a, b) => rank(a) - rank(b) || a.key.localeCompare(b.key) || a.scope.localeCompare(b.scope) || a.env.localeCompare(b.env))
+    .map((x) => ({ value: ref(x), label: `${x.key} · ${x.scope} · ${x.env}` }));
+}
+
 module.exports = {
-  parseEnvironmentDoc, parseCi, merge, entriesOf, sourceOf, stateOf, FILE,
+  parseEnvironmentDoc, filledOf, sourcesFor, parseRef, parseCi, merge, entriesOf, sourceOf, stateOf, FILE,
 
   /** Reads the fleet and completes the template. */
   async scan(_args, corral) {
@@ -138,6 +163,7 @@ module.exports = {
     const { file, template, exists } = await readTemplate(corral);
     const inventory = await corral.vault.inventory().catch(() => []);
     const list = entriesOf(template);
+    const filled = filledOf(inventory);
     const rows = list.map((e) => {
       const s = stateOf(e, inventory);
       const tone = s.missing.length ? 'warn' : s.pending.length ? 'info' : 'ok';
@@ -149,8 +175,15 @@ module.exports = {
         actions: [{
           label: 'Fill', text: true, icon: 'edit', command: 'fill',
           confirm: `${e.key} · ${e.scope}${e.note ? ` · ${e.note}` : ''}`,
-          fields: e.envs.map((env) => ({ id: env, label: `${env}${s.filled.includes(env) ? ' (already in the vault: kept)' : ''}`, type: e.secret ? 'password' : 'text', placeholder: s.filled.includes(env) ? 'already filled' : 'empty: added as "to fill", filled later' })),
+          // per environment: a value typed, or one copied from another entry of the vault (read inside the vault)
+          fields: e.envs.flatMap((env) => (s.filled.includes(env)
+            ? [{ id: env, label: `${env} (already in the vault: kept)`, type: e.secret ? 'password' : 'text', placeholder: 'already filled' }]
+            : [
+              ...(filled.length ? [{ id: `from_${env}`, label: `${env}: copy from the vault`, type: 'select', value: '', options: [{ value: '', label: 'Type the value below' }, ...sourcesFor(e, env, filled)] }] : []),
+              { id: env, label: `${env}: value`, type: e.secret ? 'password' : 'text', placeholder: 'empty: added as "to fill", filled later (ignored when copied)' },
+            ])),
         }],
+        facets: { state: [...(s.missing.length ? ['missing'] : []), ...(s.pending.length ? ['pending'] : []), ...(!s.missing.length && !s.pending.length ? ['filled'] : []), ...(s.filled.length && (s.missing.length || s.pending.length) ? ['partly'] : [])], scope: e.scope },
         cells: {
           key: e.key,
           scope: e.scope,
@@ -161,18 +194,27 @@ module.exports = {
         },
       };
     });
+    const scopes = [...new Set(list.map((e) => e.scope))].sort((a, b) => (a === 'shared' ? -1 : b === 'shared' ? 1 : a.localeCompare(b)));
+    const keyed = [...new Map(filled.map((x) => [`${x.scope}|${x.key}`, x])).values()].sort((a, b) => a.key.localeCompare(b.key) || a.scope.localeCompare(b.scope));
     const missing = rows.filter((r) => r.tone === 'warn').length;
     const pending = rows.filter((r) => r.tone === 'info').length;
     return {
       view: {
         kind: 'table', title: 'Vault template', icon: 'lock', select: true,
         notes: [exists ? file : `${file} (not written yet: Scan the fleet)`, `${rows.length} key(s)`, `${missing} not in the vault, ${pending} to fill`],
+        filters: [
+          { id: 'state', label: 'State', options: [{ value: 'filled', label: 'Filled' }, { value: 'pending', label: 'To fill' }, { value: 'missing', label: 'Not in the vault' }, { value: 'partly', label: 'Partly filled' }] },
+          { id: 'scope', label: 'Repository', options: scopes.map((x) => ({ value: x, label: x })) },
+        ],
         columns: [{ id: 'key', label: 'Key', mono: true }, { id: 'scope', label: 'Scope' }, { id: 'envs', label: 'Environments' }, { id: 'state', label: 'In the vault', state: true }, { id: 'kind', label: 'Kind' }, { id: 'note', label: 'Where to find it' }],
         rows,
         empty: 'The template is empty: Scan the fleet to fill it from the repositories.',
         actions: [
           { label: 'Add to the vault', icon: 'plus', command: 'sync', kind: 'primary', title: 'Every key of the template not in the vault yet, as "to fill" (no value)' },
           { label: 'Add the selection', icon: 'plus', command: 'sync', selection: true },
+          ...(keyed.length ? [{ label: 'Copy into the selection', icon: 'copy', command: 'copy', selection: true, title: 'The value of one key of the vault, environment by environment, into every selected line that has none',
+            confirm: 'Each selected line takes, in each of its environments, the value of the chosen key in the same environment. A value already there is kept.',
+            fields: [{ id: 'source', label: 'Copy from', type: 'select', value: keyed[0] ? `${keyed[0].scope}|${keyed[0].key}` : '', options: keyed.map((x) => ({ value: `${x.scope}|${x.key}`, label: `${x.key} · ${x.scope}` })) }] }] : []),
           { label: 'Scan the fleet', icon: 'refresh', command: 'scan' },
         ],
         foot: 'Nothing here holds a value. A key added to the vault waits as "to fill" in the Vault screen, with its link; a value already there is never replaced.',
@@ -186,9 +228,26 @@ module.exports = {
     const id = String(args.ids || '').split(',')[0];
     const e = entriesOf(template).find((x) => `${x.scope}|${x.key}` === id);
     if (!e) throw new Error(`Not in the template: ${id}`);
-    const entries = e.envs.map((env) => ({ scope: e.scope, key: e.key, env, value: typeof args[env] === 'string' ? args[env].trim() : '', secret: !!e.secret, note: e.note || '', url: e.url || '' }));
+    const entries = e.envs.map((env) => {
+      const from = parseRef(args[`from_${env}`]);
+      return { scope: e.scope, key: e.key, env, value: from ? '' : typeof args[env] === 'string' ? args[env].trim() : '', ...(from ? { from } : {}), secret: !!e.secret, note: e.note || '', url: e.url || '' };
+    });
     const r = await corral.vault.fill(entries);
-    await corral.out(`${e.key}: ${r.set.length} value(s) written, ${r.pending.length} to fill${r.kept.length ? `, ${r.kept.length} kept` : ''}`, 'ok');
+    await report(corral, e.key, r);
+    return module.exports.open({}, corral);
+  },
+
+  /** The value of one key of the vault, environment by environment, into the selected lines that have none. */
+  async copy(args, corral) {
+    const { template } = await readTemplate(corral);
+    const source = refKey(args.source);
+    if (!source) throw new Error('Choose the key to copy from.');
+    const wanted = new Set(String(args.ids || '').split(',').filter(Boolean));
+    const list = entriesOf(template).filter((e) => wanted.has(`${e.scope}|${e.key}`) && !(e.scope === source.scope && e.key === source.key));
+    if (!list.length) throw new Error('Select the lines to fill first.');
+    const entries = list.flatMap((e) => e.envs.map((env) => ({ scope: e.scope, key: e.key, env, value: '', from: { scope: source.scope, key: source.key, env }, secret: !!e.secret, note: e.note || '', url: e.url || '' })));
+    const r = await corral.vault.fill(entries);
+    await report(corral, `${source.key} · ${source.scope}`, r);
     return module.exports.open({}, corral);
   },
 

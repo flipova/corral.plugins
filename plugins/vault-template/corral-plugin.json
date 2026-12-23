@@ -1,7 +1,7 @@
 {
   "id": "vault-template",
   "name": "Vault template",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -33,6 +33,12 @@
         "id": "fill",
         "title": "Fill a key",
         "description": "The values of one key per environment, typed in a form: written where the vault has none; an empty one waits as to fill.",
+        "hidden": true
+      },
+      {
+        "id": "copy",
+        "title": "Copy a key into the selection",
+        "description": "The value of one key of the vault, environment by environment, into the selected lines that have none (copied inside the vault).",
         "hidden": true
       }
     ],
@@ -71,6 +77,10 @@
         "fill": {
           "title": "Remplir une clé",
           "description": "Les valeurs d'une clé par environnement, saisies dans un formulaire : écrites là où le coffre n'en a pas ; une valeur vide attend « à remplir »."
+        },
+        "copy": {
+          "title": "Copier une clé dans la sélection",
+          "description": "La valeur d'une clé du coffre, environnement par environnement, dans les lignes sélectionnées qui n'en ont pas (copiée dans le coffre)."
         }
       },
       "actions": {

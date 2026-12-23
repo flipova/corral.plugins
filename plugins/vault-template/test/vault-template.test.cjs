@@ -52,7 +52,31 @@ test('vault-template: Fill writes the values typed, an empty one waits as to fil
   corral.vault.fill = async (entries) => { filled.push(...entries); return { set: entries.filter((e) => e.value), pending: entries.filter((e) => !e.value), kept: [] }; };
   const { view } = await plugin.scan({}, corral);
   const row = view.rows.find((r) => r.id === 'shared|CLOUDFLARE_API_TOKEN');
-  assert.deepEqual(row.actions[0].fields.map((f) => [f.id, f.type]), [['staging', 'password'], ['prod', 'password']]);
+  assert.deepEqual(row.actions[0].fields.map((f) => [f.id, f.type]), [['from_staging', 'select'], ['staging', 'password'], ['from_prod', 'select'], ['prod', 'password']]);
   await plugin.fill({ ids: row.id, staging: ' tok ', prod: '' }, corral);
   assert.deepEqual(filled.map((e) => [e.env, e.value]), [['staging', 'tok'], ['prod', '']]);
+});
+
+test('vault-template: filters by state and repository, and fills a line from another value of the vault', async () => {
+  const corral = corralFor({});
+  await plugin.scan({}, corral);
+  const filled = [];
+  corral.vault.fill = async (entries) => { filled.push(...entries); return { set: entries.filter((e) => e.from || e.value), pending: entries.filter((e) => !e.from && !e.value), kept: [], copied: entries.filter((e) => e.from), missing: [] }; };
+  const { view } = await plugin.open({}, corral);
+  assert.deepEqual(view.filters.map((f) => f.id), ['state', 'scope']);
+  const row = view.rows.find((r) => r.id === 'site|VITE_SUPABASE_URL');
+  assert.deepEqual(row.facets, { state: ['missing', 'partly'], scope: 'site' });
+  // an environment already filled has no copy list; the others offer the same key first
+  const fields = row.actions[0].fields;
+  assert.ok(!fields.some((f) => f.id === 'from_prod'));
+  const from = fields.find((f) => f.id === 'from_dev');
+  assert.equal(from.options[1].value, 'site|prod|VITE_SUPABASE_URL');
+  await plugin.fill({ ids: 'site|VITE_SUPABASE_URL', from_dev: 'site|prod|VITE_SUPABASE_URL', staging: 'https://staging' }, corral);
+  assert.deepEqual(filled.find((e) => e.env === 'dev').from, { scope: 'site', env: 'prod', key: 'VITE_SUPABASE_URL' });
+  assert.equal(filled.find((e) => e.env === 'dev').value, '');
+  assert.equal(filled.find((e) => e.env === 'staging').value, 'https://staging');
+  // copy into a selection: each environment from the same environment of the source
+  filled.length = 0;
+  await plugin.copy({ ids: 'shared|CLOUDFLARE_API_TOKEN', source: 'site|VITE_SUPABASE_URL' }, corral);
+  assert.deepEqual(filled.map((e) => `${e.env}<-${e.from.env}`), ['staging<-staging', 'prod<-prod']);
 });
