@@ -1,7 +1,7 @@
 {
   "id": "runners",
   "name": "CI runners",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "The switch between GitHub's hosted runners and your own machines for the private repositories of the organization (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer.",
   "author": "Flipova",
   "main": "index.cjs",
