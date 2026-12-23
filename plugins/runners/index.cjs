@@ -110,7 +110,7 @@ const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 600
 
 /** The runners installed on this computer: their folder (kept at install, or found in <workspace>/.runners). */
 async function installedHere(corral) {
-  const kept = (await corral.storage.get('installed').catch(() => null)) || [];
+  const kept = ((await corral.storage.get('installed').catch(() => null)) || []).filter((k) => !k.container);
   const fleet = await corral.fleet();
   const base = fleet[0]?.dir ? path.join(path.dirname(fleet[0].dir), '.runners') : '';
   if (base) for (const name of await corral.list(base).catch(() => [])) {
@@ -120,8 +120,7 @@ async function installedHere(corral) {
     if (agent && !kept.some((k) => k.name === agent)) kept.push({ name: agent, dir });
   }
   // the Linux runners of this computer that live in a container (Windows, macOS)
-  const ps = await corral.exec('docker', ['ps', '-a', '--filter', 'label=corral.runner=1', '--format', '{{.Names}}\t{{.State}}'], { timeout: 15000 }).catch(() => ({ code: 1, stdout: '' }));
-  if (ps.code === 0) for (const line of ps.stdout.split('\n').filter(Boolean)) { const [name, state] = line.split('\t'); if (!kept.some((k) => k.name === name)) kept.push({ name, container: true, state }); }
+  for (const c of await containersHere(corral)) if (!kept.some((k) => k.name === c.name)) kept.push({ name: c.name, container: true, state: c.state });
   // a runner named for this computer (corral-<system>-<host>, as the install names it) is in its usual folder
   const host = ((await corral.exec('hostname', [], { timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout || '').trim().replace(/[^A-Za-z0-9.-]/g, '').slice(0, 30);
   const mine = host ? `corral-${corral.os.platform}-${host}`.slice(0, 60) : '';
@@ -162,6 +161,34 @@ async function dockerPlan(corral) {
   if (corral.os.platform === 'darwin') return (await has('brew')) ? ['brew install --cask docker', 'open -a Docker', 'echo When the whale icon is steady, Refresh in Corral'] : ['echo Install Homebrew first: https://brew.sh, or Docker Desktop: https://docs.docker.com/desktop/setup/install/mac-install/'];
   // Linux: the official convenience script of Docker, then the service and the group of the user (the runner runs as this user)
   return ['curl -fsSL https://get.docker.com -o /tmp/get-docker.sh', 'sudo sh /tmp/get-docker.sh', 'sudo systemctl enable --now docker', 'sudo usermod -aG docker "$USER"', 'echo Docker installed: log out and in again (or restart the runner service) so the group applies, then Refresh in Corral'];
+}
+
+const IMAGES = 'corral-runner-images';
+
+/** The name of the runner of this computer: drawn once, then kept (it says nothing about the computer). */
+async function nameOf(corral) {
+  const kept = await corral.storage.get('name').catch(() => null);
+  if (kept) return kept;
+  const name = `corral-runner-${crypto.randomBytes(3).toString('hex')}`;
+  await corral.storage.set('name', name).catch(() => {});
+  return name;
+}
+
+/** The runner containers of this computer: [{ name, state }]. */
+async function containersHere(corral) {
+  const ps = await corral.exec('docker', ['ps', '-a', '--filter', 'label=corral.runner=1', '--format', '{{.Names}}\t{{.State}}'], { timeout: 15000 }).catch(() => ({ code: 1, stdout: '' }));
+  return ps.code ? [] : ps.stdout.split('\n').filter(Boolean).map((l) => { const [name, state] = l.split('\t'); return { name, state }; });
+}
+
+/** A runner container gone for good: stopped gently, removed with its volume, and its runner removed from the organization. */
+async function dropContainer(corral, o, name) {
+  await sh(corral, 'docker', ['stop', '-t', '30', name], { timeout: 60000 });
+  await sh(corral, 'docker', ['rm', '-f', name]);
+  await sh(corral, 'docker', ['volume', 'rm', `${name}-runner`]);
+  // the images volume of an install older than the shared one
+  await sh(corral, 'docker', ['volume', 'rm', `${name}-docker`]);
+  const list = json(await api(corral, o, `orgs/${o.org}/actions/runners?per_page=100`))?.runners || [];
+  for (const r of list.filter((x) => x.name.toLowerCase() === name.toLowerCase())) await api(corral, o, `orgs/${o.org}/actions/runners/${r.id}`, { method: 'DELETE' });
 }
 
 module.exports = {
@@ -215,11 +242,20 @@ module.exports = {
           cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}${mine ? (mine.container ? ' · in a container on this computer' : ' · on this computer') : ''}${linux ? '' : ' · not Linux: the pipelines cannot run there'}` },
           actions: [
             ...(mine && linux ? [{ label: r.status === 'online' ? 'Logs' : 'Start', text: true, icon: r.status === 'online' ? 'terminal' : 'play', command: 'start', args: { name: r.name } }] : []),
-            ...(mine?.container ? [{ label: 'Update', text: true, icon: 'refresh', command: 'container', confirm: `Rebuild the image of ${r.name} and restart it? Its registration and its Docker images are kept.` }] : []),
+            ...(mine?.container ? [
+              { label: 'Update', text: true, icon: 'refresh', command: 'container', confirm: `Rebuild the image of ${r.name} and restart it? Its registration and its Docker images are kept.` },
+              ...(mine.state === 'running' ? [{ label: 'Stop', text: true, icon: 'stop', command: 'stop', args: { name: r.name } }] : []),
+              { label: 'Remove', text: true, icon: 'trash', command: 'drop', args: { name: r.name }, danger: true, confirm: `Remove ${r.name}: its container, its volume and its registration in ${o.org}? The Docker images stay for the next runner.` },
+            ] : []),
             ...(!linux ? [{ label: 'Remove', text: true, icon: 'trash', command: 'remove', args: { id: String(r.id), name: r.name }, danger: true, confirm: `Remove the runner ${r.name} from ${o.org}? The pipelines are written for Linux: install the Linux runner (in a container on this computer) instead.` }] : []),
           ],
         };
       }),
+      ...here.filter((x) => x.container && !runners.some((r) => r.name.toLowerCase() === x.name.toLowerCase())).map((x) => ({
+        id: `container:${x.name}`, tone: 'warn',
+        cells: { what: `Container ${x.name}`, state: x.state || 'unknown', detail: 'on this computer, not registered in the organization' },
+        actions: [{ label: 'Logs', text: true, icon: 'terminal', command: 'start', args: { name: x.name } }, { label: 'Remove', text: true, icon: 'trash', command: 'drop', args: { name: x.name }, danger: true, confirm: `Remove the container ${x.name} and its volume?` }],
+      })),
       { id: 'system:gh', tone: admin ? 'ok' : 'warn', cells: { what: 'GitHub CLI', state: scopes === null ? 'not signed in' : admin ? 'can manage the runners' : 'missing the admin:org scope', detail: admin ? '' : 'one click: Authorize, then follow the terminal' }, actions: admin ? [] : [{ label: 'Authorize', text: true, icon: 'key', command: 'authorize' }] },
       { id: 'system:here', tone: docker ? 'ok' : 'warn', cells: { what: 'This computer', state: docker ? 'Docker ready' : 'no Docker', detail: docker ? `${corral.os.platform} ${corral.os.arch}` : 'the jobs that run in an image or start Supabase need Docker on the runner' }, actions: docker ? [] : [{ label: 'Install Docker', text: true, icon: 'download', command: 'docker' }] },
     ];
@@ -305,13 +341,14 @@ module.exports = {
    * into the container through its standard input, never an environment variable.
    */
   async container(args = {}, corral) {
-    args.confirmed = args.confirmed || (await corral.exec('docker', ['inspect', '--format', '{{.Name}}', `corral-linux-${((await corral.exec('hostname', [], { timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout || 'host').trim().replace(/[^A-Za-z0-9.-]/g, '').slice(0, 30).toLowerCase() || 'host'}`], { timeout: 15000 }).catch(() => ({ code: 1 }))).code === 0;
     const o = await orgOf(corral);
     const docker = await corral.exec('docker', ['info', '--format', '{{.OSType}}'], { timeout: 20000 }).catch(() => ({ code: 1, stdout: '' }));
     if (docker.code || !/linux/i.test(docker.stdout)) { await corral.out('Docker (with Linux containers) is needed: Install Docker, start it, then Install a runner here again.', 'warn'); return module.exports.status({}, corral); }
-    const host = ((await corral.exec('hostname', [], { timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout || 'host').trim().replace(/[^A-Za-z0-9.-]/g, '').slice(0, 30).toLowerCase() || 'host';
-    const name = `corral-linux-${host}`.slice(0, 60);
-    if (!args.confirmed && !await corral.confirm(`Install the Linux runner of ${o.org} in a container on this computer (${name})?`, 'The pipelines are written for Linux, so on this computer the runner lives in a Linux container of Docker, with its own Docker daemon for the jobs that need one (privileged container) and its images kept between runs. The official runner is downloaded inside it and checked against its SHA-256. It executes the jobs of your repositories: use a computer you trust.')) return module.exports.status({}, corral);
+    const name = await nameOf(corral);
+    const existing = await containersHere(corral);
+    const others = existing.filter((c) => c.name !== name);
+    const update = existing.some((c) => c.name === name);
+    if (!update && !await corral.confirm(`Install the Linux runner of ${o.org} in a container on this computer (${name})?`, `The pipelines are written for Linux, so on this computer the runner lives in a Linux container of Docker, with its own Docker daemon for the jobs that need one (privileged container) and its images kept between runs. The official runner is downloaded inside it and checked against its SHA-256. It executes the jobs of your repositories: use a computer you trust.${others.length ? `\n\nReplaced and removed (container and runner): ${others.map((c) => c.name).join(', ')}` : ''}`)) return module.exports.status({}, corral);
     const token = json(await api(corral, o, `orgs/${o.org}/actions/runners/registration-token`, { method: 'POST' }))?.token;
     if (!token) { await corral.out('No registration token: Authorize gh (admin:org) first.', 'warn'); return module.exports.status({}, corral); }
     await corral.out('Building the image of the runner (a few minutes the first time)…', 'info');
@@ -319,20 +356,38 @@ module.exports = {
     const IMAGE = imageOf(tools);
     const b = await sh(corral, 'docker', ['build', '-t', IMAGE, '--build-arg', `TOOLSETS=${tools.toolsets.join(' ')}`, '--build-arg', `EXTRA_APT=${tools.apt || ''}`, path.join(__dirname, 'docker')], { timeout: 1800000 });
     if (b.code) throw new Error(`docker build: ${why(b)}`);
-    // stopped first, gently: the runner closes its session with GitHub (killed, it would leave a session that blocks the next one for a few minutes)
-    await sh(corral, 'docker', ['stop', '-t', '30', name], { timeout: 60000 });
-    await sh(corral, 'docker', ['rm', '-f', name]);
+    // the older runners of this computer (another name, from an earlier install) go: container, volume, registration
+    for (const c of others) await dropContainer(corral, o, c.name);
+    // the same one is replaced: stopped gently (the runner closes its session with GitHub), its registration kept
+    if (update) { await sh(corral, 'docker', ['stop', '-t', '30', name], { timeout: 60000 }); await sh(corral, 'docker', ['rm', '-f', name]); }
     const r = await sh(corral, 'docker', ['run', '-d', '--name', name, '--restart', 'unless-stopped', '--privileged', '--label', 'corral.runner=1',
       '-e', `CORRAL_URL=https://${o.host}/${o.org}`, '-e', `CORRAL_NAME=${name}`, '-e', `CORRAL_LABELS=${LABEL},linux`,
-      '-v', `${name}-runner:/runner`, '-v', `${name}-docker:/var/lib/docker`, IMAGE]);
+      '-v', `${name}-runner:/runner`, '-v', `${IMAGES}:/var/lib/docker`, IMAGE]);
     if (r.code) throw new Error(`docker run: ${why(r)}`);
     const t = await sh(corral, 'docker', ['exec', '-i', name, 'sh', '-c', 'cat > /runner/.token'], { input: token });
     if (t.code) throw new Error(`token: ${why(t)}`);
-    const installed = ((await corral.storage.get('installed').catch(() => null)) || []).filter((x) => x.name !== name);
-    await corral.storage.set('installed', [...installed, { name, container: true }]).catch(() => {});
     await corral.terminal(`runner ${name}`, [`docker logs -f --tail 80 ${name}`], { window: true });
-    await corral.out(`${name}: started in its container; its log is in the window (closing it does not stop the runner).`, 'ok');
-    return module.exports.status({ fresh: '' }, corral);
+    await corral.out(`${name}: ${update ? 'rebuilt and restarted' : 'started'} in its container; its log is in the window (closing it does not stop the runner).`, 'ok');
+    return module.exports.status({}, corral);
+  },
+
+  /** Stops a runner container of this computer (Docker no longer restarts it). */
+  async stop({ name = '' }, corral) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name)) throw new Error('Choose a container.');
+    const r = await sh(corral, 'docker', ['stop', '-t', '30', name], { timeout: 60000 });
+    if (r.code) throw new Error(`docker stop: ${why(r)}`);
+    await corral.out(`${name}: stopped`, 'ok');
+    return module.exports.status({}, corral);
+  },
+
+  /** Removes a runner container of this computer: the container, its volume, and its registration in the organization. */
+  async drop({ name = '' }, corral) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name)) throw new Error('Choose a container.');
+    const o = await orgOf(corral);
+    await dropContainer(corral, o, name);
+    if ((await corral.storage.get('name').catch(() => null)) === name) await corral.storage.set('name', null).catch(() => {});
+    await corral.out(`${name}: container, volume and runner removed (the Docker images stay for the next one)`, 'ok');
+    return module.exports.status({}, corral);
   },
 
   /** The toolchains of the image of the runner: chosen, suggested by the fleet, or available. */

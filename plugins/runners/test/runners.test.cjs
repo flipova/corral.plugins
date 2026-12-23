@@ -91,3 +91,20 @@ test('runners: the tools of the image, suggested by the fleet', async () => {
   ({ view } = await plugin.apt({ apt: 'ffmpeg $(x) sqlite3 a;b' }, corral));
   assert.match(view.notes[1], /apt: ffmpeg sqlite3/);
 });
+
+test('runners: a name drawn once and kept; an install replaces the older containers', async () => {
+  const corral = base({
+    'docker info': { code: 0, stdout: 'linux' },
+    'docker ps -a --filter label=corral.runner=1': { code: 0, stdout: 'corral-linux-pcelvet2\trunning\n' },
+    'gh api -X POST orgs/example/actions/runners/registration-token': { stdout: '{"token":"T"}' },
+  });
+  await plugin.container({}, corral);
+  const name = await corral.storage.get('name');
+  assert.match(name, /^corral-runner-[0-9a-f]{6}$/);
+  const lines = corral.calls.map((c) => c.line || '');
+  assert.ok(lines.includes('docker rm -f corral-linux-pcelvet2'));
+  assert.ok(lines.includes('docker volume rm corral-linux-pcelvet2-runner'));
+  assert.ok(lines.some((l) => l.startsWith(`docker run -d --name ${name} `) && l.includes('-v corral-runner-images:/var/lib/docker')));
+  await plugin.container({}, corral);
+  assert.equal(await corral.storage.get('name'), name);
+});

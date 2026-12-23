@@ -1,7 +1,7 @@
 {
   "id": "runners",
   "name": "CI runners",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -131,6 +131,34 @@
             "type": "text"
           }
         ]
+      },
+      {
+        "id": "stop",
+        "title": "Stop a runner container",
+        "description": "Docker no longer restarts it.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "name",
+            "label": "Container",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "drop",
+        "title": "Remove a runner container",
+        "description": "Its container, its volume and its registration in the organization.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "name",
+            "label": "Container",
+            "type": "text",
+            "required": true
+          }
+        ]
       }
     ],
     "actions": [
@@ -212,6 +240,20 @@
           "description": "Ajoutés à l'image du runner.",
           "args": {
             "apt": "Paquets"
+          }
+        },
+        "stop": {
+          "title": "Arrêter un conteneur de runner",
+          "description": "Docker ne le relance plus.",
+          "args": {
+            "name": "Conteneur"
+          }
+        },
+        "drop": {
+          "title": "Retirer un conteneur de runner",
+          "description": "Son conteneur, son volume et son enregistrement dans l'organisation.",
+          "args": {
+            "name": "Conteneur"
           }
         }
       },
