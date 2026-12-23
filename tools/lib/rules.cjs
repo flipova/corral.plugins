@@ -23,6 +23,7 @@ const SLOTS = {
   fleet: { en: 'Repositories, toolbar menu', fr: 'Dépôts, menu de la barre d’outils', args: 'names (the selected repositories)' },
   'repo.tools': { en: 'Tools of a repository', fr: 'Outils d’un dépôt', args: 'repo' },
   'repo.ci': { en: 'Pipelines of a repository, contract tab', fr: 'Pipelines d’un dépôt, onglet contrat', args: 'repo' },
+  'repo.runners': { en: 'Pipelines of a repository, Runners tab', fr: 'Pipelines d’un dépôt, onglet Runners', args: 'repo' },
   'branches.commit': { en: 'Branches, graph: menu of a commit', fr: 'Branches, graphe : menu d’un commit', args: 'repo, sha, ref' },
   'branches.ref': { en: 'Branches, graph: menu of a branch', fr: 'Branches, graphe : menu d’une branche', args: 'repo, ref' },
   'branches.drop': { en: 'Branches, graph: a branch dropped on another one', fr: 'Branches, graphe : une branche déposée sur une autre', args: 'repo, source, target' },

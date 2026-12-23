@@ -41,9 +41,9 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`forge-settings`](#forge-settings) | Forge settings | 1.1.1 | process | Security of a repository, Protection card; Repositories, toolbar menu |
 | [`github-forge`](#github-forge) | GitHub forge | 1.0.0 | process, vault | Vault, next to Publish |
 | [`oss-tools`](#oss-tools) | Open source tools | 1.0.0 | network, secrets | Tools of a repository; Repositories, toolbar menu; Versions, header |
-| [`release-flow`](#release-flow) | Release flow of the ecosystem | 1.1.0 | process, files | Versions, header; Repositories, toolbar menu |
+| [`release-flow`](#release-flow) | Release flow of the ecosystem | 1.1.1 | process, files | Versions, header; Repositories, toolbar menu |
 | [`release-graph`](#release-graph) | Versions graph | 1.0.0 | process | Versions, header |
-| [`runners`](#runners) | CI runners | 1.4.0 | process, network | Home, quick actions; Pipelines of a repository, contract tab |
+| [`runners`](#runners) | CI runners | 1.4.1 | process, network | Home, quick actions; Pipelines of a repository, Runners tab |
 | [`vault-cloud`](#vault-cloud) | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Vault, next to Publish |
 | [`vault-targets`](#vault-targets) | Vault destinations | 1.0.0 | network, vault, secrets | Vault, next to Publish |
 | [`vault-template`](#vault-template) | Vault template | 1.1.0 | files, vault | Vault, next to Publish; Home, quick actions |
@@ -206,7 +206,7 @@ Reads the open source tools of the team for the repositories of the fleet: open 
 </details>
 
 <a id="release-flow"></a>
-### Release flow of the ecosystem (`release-flow` 1.1.0)
+### Release flow of the ecosystem (`release-flow` 1.1.1)
 
 The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), a channel (latest, rc, beta, alpha) and a kind of version (advised per repository, patch, minor, major, next) as in the releases of Corral, and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one.
 
@@ -239,12 +239,12 @@ The versions of a repository as a graph: one lane per channel (stable, rc, beta,
 </details>
 
 <a id="runners"></a>
-### CI runners (`runners` 1.4.0)
+### CI runners (`runners` 1.4.1)
 
 The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer.
 
 - **Permissions**: `process` (run programs and open terminals), `network` (reach the network).
-- **Where**: **CI runners** in Home, quick actions; **CI runners** in Pipelines of a repository, contract tab.
+- **Where**: **CI runners** in Home, quick actions; **CI runners** in Pipelines of a repository, Runners tab.
 - **Files**: [plugins/runners](plugins/runners) · [README](plugins/runners/README.md)
 
 <details><summary>Commands</summary>
@@ -387,6 +387,7 @@ plugins/my-plugin/
 | `fleet` | Repositories, toolbar menu | names (the selected repositories) |
 | `repo.tools` | Tools of a repository | repo |
 | `repo.ci` | Pipelines of a repository, contract tab | repo |
+| `repo.runners` | Pipelines of a repository, Runners tab | repo |
 | `branches.commit` | Branches, graph: menu of a commit | repo, sha, ref |
 | `branches.ref` | Branches, graph: menu of a branch | repo, ref |
 | `branches.drop` | Branches, graph: a branch dropped on another one | repo, source, target |
@@ -514,9 +515,9 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `forge-settings` | Forge settings | 1.1.1 | process | Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab. |
 | `github-forge` | GitHub forge | 1.0.0 | process, vault | Publishes the vault (the Publish button of the Vault screen, when this plugin is enabled) to GitHub through the GitHub CLI without mixing the levels: repository (what every job reads, checks and installs included), environment (what only the deliveries read), organization (offered where GitHub allows it), and Dependabot for the secrets its updates need. Lists, changes and deletes the variables and secrets already on GitHub, and cleans up those neither the vault nor the pipeline knows. |
 | `oss-tools` | Open source tools | 1.0.0 | network, secrets | Reads the open source tools of the team for the repositories of the fleet: open errors (GlitchTip or Sentry), availability (Uptime Kuma status page), quality gate (SonarQube), last pipeline (Woodpecker CI). Declares a release in GlitchTip or Sentry. |
-| `release-flow` | Release flow of the ecosystem | 1.1.0 | process, files | The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), a channel (latest, rc, beta, alpha) and a kind of version (advised per repository, patch, minor, major, next) as in the releases of Corral, and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one. |
+| `release-flow` | Release flow of the ecosystem | 1.1.1 | process, files | The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), a channel (latest, rc, beta, alpha) and a kind of version (advised per repository, patch, minor, major, next) as in the releases of Corral, and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one. |
 | `release-graph` | Versions graph | 1.0.0 | process | The versions of a repository as a graph: one lane per channel (stable, rc, beta, alpha), a wire to the next version and from a prerelease to the stable version it became; a click shows the date, the author and the commits since the version before. |
-| `runners` | CI runners | 1.4.0 | process, network | The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer. |
+| `runners` | CI runners | 1.4.1 | process, network | The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer. |
 | `vault-cloud` | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers and Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku through their APIs, Expo (EAS) through its CLI, installed if missing. Adds a destination next to Publish in the Vault screen. |
 | `vault-targets` | Vault destinations | 1.0.0 | network, vault, secrets | Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen. |
 | `vault-template` | Vault template | 1.1.0 | files, vault | Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value. |

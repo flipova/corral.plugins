@@ -1,7 +1,7 @@
 {
   "id": "release-flow",
   "name": "Release flow of the ecosystem",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), a channel (latest, rc, beta, alpha) and a kind of version (advised per repository, patch, minor, major, next) as in the releases of Corral, and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -19,11 +19,6 @@
         "title": "Release flow",
         "description": "The waves of the ecosystem and what each repository would release.",
         "args": [
-          {
-            "id": "repo",
-            "label": "Repository (unused: the flow covers the ecosystem)",
-            "type": "text"
-          },
           {
             "id": "channel",
             "label": "Channel",
@@ -128,7 +123,8 @@
       {
         "id": "reset",
         "title": "Forget the run in progress",
-        "description": "The next run starts again from the first wave."
+        "description": "The next run starts again from the first wave.",
+        "args": []
       }
     ],
     "actions": [
@@ -155,7 +151,6 @@
           "title": "Flow de release",
           "description": "Les vagues de l’écosystème et ce que chaque dépôt publierait.",
           "args": {
-            "repo": "Dépôt (inutilisé : le flow couvre l’écosystème)",
             "channel": "Canal",
             "kind": "Type de version"
           }
