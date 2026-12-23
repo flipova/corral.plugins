@@ -1,0 +1,17 @@
+{
+  "name": "corral.plugins",
+  "private": true,
+  "description": "The library of plugins of Corral, and the tools to create, check and contribute them.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "new": "node tools/plugins.cjs new",
+    "check": "node tools/plugins.cjs check",
+    "sync": "node tools/plugins.cjs sync",
+    "contribute": "node tools/plugins.cjs contribute",
+    "list": "node tools/plugins.cjs list",
+    "test": "node --test \"test/*.test.cjs\" \"plugins/*/test/*.test.cjs\""
+  }
+}

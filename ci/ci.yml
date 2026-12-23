@@ -1,0 +1,24 @@
+# CI contract: how THIS project does each standard step. The workflow (.github/workflows/release.yml) is generated from it:
+# after editing, run `corral ci sync`. One of run | script | use | skip per step; the tracks run one after the other, the lanes of a track side by side. See `corral help ci`.
+#
+# The library of plugins: every plugin is checked as Corral checks it (manifest, code, commands, tests, version raised
+# when its files changed, against the catalog of the base branch in a pull request). catalog.json and README.md are
+# written by tools/plugins.cjs from plugins/: when they are out of date, the codegen step writes them and proposes the
+# change in a pull request. Nothing to deliver: Corral reads the library from git.
+version: 3
+kind: generic
+runtimes: [22]
+tracks:
+  main:
+    steps:
+      install:
+        skip: "no dependency: the tools are plain Node"
+      test:
+        run: "node tools/plugins.cjs check --no-generated\n"
+      codegen:
+        run: "node tools/plugins.cjs sync --check\n"
+        fix: "node tools/plugins.cjs sync\n"
+      secrets:
+        use: ci/lib/secrets
+      deliver:
+        skip: Corral reads the library from git (catalog.json and plugins/)

@@ -1,0 +1,48 @@
+'use strict';
+/**
+ * A stand-in for the `corral` object a command receives, for the tests of a plugin: what it writes goes to `lines`,
+ * `exec` answers from the table given (program and arguments joined by spaces, a string or a RegExp), the fleet and the
+ * settings come from the options, and storage stays in memory.
+ *
+ *   const { fakeCorral } = require('../../../tools/fake-corral.cjs');
+ *   const corral = fakeCorral({ fleet: [{ name: 'app', dir: '/tmp/app', cloned: true, enabled: true }],
+ *     exec: { 'gh run list': { stdout: '[]' } } });
+ *   const result = await plugin.mycommand({ repo: 'app' }, corral);
+ */
+function fakeCorral({ fleet = [], env = {}, exec = {}, answers = {}, files = {}, ecosystem = null, release = {} } = {}) {
+  const lines = [];
+  const calls = [];
+  const store = new Map();
+  const match = (line) => {
+    for (const [key, value] of Object.entries(exec)) {
+      const re = key.startsWith('/') && key.lastIndexOf('/') > 0 ? new RegExp(key.slice(1, key.lastIndexOf('/'))) : null;
+      if (re ? re.test(line) : line.startsWith(key)) return typeof value === 'function' ? value(line) : value;
+    }
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  return {
+    lines, calls,
+    plugin: 'test',
+    os: { platform: process.platform, arch: process.arch, release: 'test' },
+    out: async (text, tone = '') => { lines.push({ text: String(text), tone }); },
+    fleet: async () => fleet,
+    env: async (key) => env[key] ?? '',
+    pick: async (items) => answers.pick ?? items[0],
+    input: async () => answers.input ?? '',
+    confirm: async () => answers.confirm ?? true,
+    exec: async (program, args = [], options = {}) => { const line = [program, ...args].join(' '); calls.push({ line, options }); return { code: 0, stdout: '', stderr: '', ...match(line) }; },
+    terminal: async (name, list) => { calls.push({ terminal: name, lines: list }); },
+    fetchJson: async (url) => { throw new Error('no network in tests: ' + url); },
+    readFile: async (file) => { if (!(file in files)) throw new Error('no file ' + file); return files[file]; },
+    list: async (dir) => Object.keys(files).filter((f) => f.startsWith(dir)),
+    writeFile: async (file, text) => { files[file] = text; },
+    run: async (line) => { calls.push({ run: line }); return ''; },
+    ecosystem: async () => ecosystem,
+    release: async (repo) => release[repo] ?? null,
+    connector: async () => null,
+    vault: { resolve: async () => ({}), plan: async () => [], keys: async () => [] },
+    secrets: { get: async (k) => store.get('secret:' + k) ?? '', set: async (k, v) => { store.set('secret:' + k, v); } },
+    storage: { get: async (k) => store.get(k) ?? null, set: async (k, v) => { store.set(k, v); } },
+  };
+}
+module.exports = { fakeCorral };

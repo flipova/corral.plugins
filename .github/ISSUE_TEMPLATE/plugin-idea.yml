@@ -1,0 +1,21 @@
+name: Idée de plugin
+description: Proposer un plugin pour Corral
+labels: ["plugin"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Ce qu'il ferait
+      description: Le besoin, et où il apparaîtrait dans Corral (Versions, Pipelines, Dépôts, Coffre…).
+    validations:
+      required: true
+  - type: textarea
+    id: needs
+    attributes:
+      label: Ce dont il aurait besoin
+      description: Programmes (gh, glab…), API, comptes ou jetons ; les permissions probables.
+  - type: dropdown
+    id: build
+    attributes:
+      label: Vous comptez l'écrire ?
+      options: ["Oui", "Avec de l'aide", "Non, c'est une idée"]

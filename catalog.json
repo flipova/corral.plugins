@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-23T08:13:19.643Z",
+  "updated": "2026-12-23T08:46:00.236Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -277,7 +277,7 @@
     {
       "id": "workflow-runs",
       "name": "Runs on the forge",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. GitHub through gh, GitLab through glab, from the origin of each repository. A run in progress is never deleted.",
       "author": "Flipova",
       "engines": {
@@ -292,12 +292,17 @@
         "fleet"
       ],
       "path": "plugins/workflow-runs",
-      "integrity": "sha256-HyQHJg6TG9QaaZGoThs4OWm4DS0tcT377XRx7bZNCvU=",
+      "integrity": "sha256-MHzexHF5XcvyhSD47uDMt+eBLjSi8h9/2fvz3B+BnWU=",
       "builtin": true,
       "versions": [
         {
           "version": "1.0.0",
           "integrity": "sha256-HyQHJg6TG9QaaZGoThs4OWm4DS0tcT377XRx7bZNCvU=",
+          "date": "2026-12-23"
+        },
+        {
+          "version": "1.0.1",
+          "integrity": "sha256-MHzexHF5XcvyhSD47uDMt+eBLjSi8h9/2fvz3B+BnWU=",
           "date": "2026-12-23"
         }
       ]

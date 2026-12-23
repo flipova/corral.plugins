@@ -1,0 +1,398 @@
+# corral-pipeline v4 kind:generic ci:1852839ff692a920 sha256:d3df7d49e4e1e75d
+# Managed by Corral. Do not edit by hand: `corral release doctor --fix` rewrites this file.
+#
+# One pipeline per kind of project (generic here), identical in every repository of that kind, with no logic of its own.
+# What is specific to a repository lives in the repository, as an OVERRIDE of a default:
+#   verify   the steps of `ci/ci.yml` (edit it, then `corral ci sync`)
+#   deliver  nothing published: the tag and the GitHub release are the delivery (deliver: skip in `ci/ci.yml`)
+#
+# The version is the git tag. Nothing is committed: `deliver` stamps the tag's version into the build inside the runner.
+# A tag is the only thing that publishes. The FILE is called release.yml on purpose (registries bind trusted publishers to it).
+name: pipeline
+run-name: >-
+  ${{ github.event_name == 'pull_request'
+  && format('pull_request · {0} <- {1}', github.base_ref, github.head_ref)
+  || github.event_name == 'workflow_dispatch' && inputs.release != 'checks only' && !startsWith(github.ref, 'refs/tags/')
+  && format('new version · {0} · {1}', inputs.release, inputs.channel)
+  || format('{0} · {1}', github.event_name, github.ref_name) }}
+on:
+  pull_request:
+    branches: [main]
+  push:
+    tags: ["v*", "@**"]
+  # Actions > pipeline > Run workflow: a new version from the branch (tag, then this pipeline on the tag), or the checks
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "New version: patch, minor, major, next (the next pre-release, or its stable version on latest), or checks only"
+        type: choice
+        options: ["checks only", "patch", "minor", "major", "next"]
+        default: "checks only"
+      channel:
+        description: "Channel: latest (stable), rc, beta, alpha"
+        type: choice
+        options: ["latest", "rc", "beta", "alpha"]
+        default: "latest"
+      version:
+        description: "Exact version instead (1.4.0, 2.0.0-rc.1): empty to compute it"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  # Run workflow with a new version: the next version of the series of tags, tagged on this commit, then this
+  # pipeline started on the tag (a tag pushed with the workflow token starts no workflow by itself; a dispatch does).
+  release:
+    name: new version
+    if: github.event_name == 'workflow_dispatch' && inputs.release != 'checks only' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ${{ fromJSON(vars.CORRAL_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: the next version
+        id: next
+        env:
+          BUMP: ${{ inputs.release }}
+          CHANNEL: ${{ inputs.channel }}
+          EXACT: ${{ inputs.version }}
+          REPO: ${{ github.event.repository.name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          node - <<'JS'
+          const fs = require('fs'); const { execFileSync } = require('child_process');
+          const { BUMP, CHANNEL, EXACT, REPO, OWNER } = process.env;
+          const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$/;
+          const tags = execFileSync('git', ['tag', '--list'], { encoding: 'utf8' }).split('\n').filter(Boolean);
+          const parse = t => { const m = /^(.*?)(\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)$/.exec(t); const v = m && SEMVER.exec(m[2]); return v ? { tag: t, prefix: m[1], core: [+v[1], +v[2], +v[3]], ch: v[4] || '', n: +(v[5] || 0) } : null; };
+          const all = tags.map(parse).filter(Boolean);
+          let declared = null;
+          try { declared = JSON.parse(fs.readFileSync('corral.release.json', 'utf8')).tagPrefix ?? null; } catch {}
+          const named = '@' + OWNER + '/' + REPO + '@';
+          const prefix = declared ?? (all.some(t => t.prefix === named) ? named : all.length ? all[all.length - 1].prefix : named);
+          const rank = { alpha: 1, beta: 2, rc: 3, '': 4 };
+          const cmp = (a, b) => a.core[0] - b.core[0] || a.core[1] - b.core[1] || a.core[2] - b.core[2] || rank[a.ch] - rank[b.ch] || a.n - b.n;
+          const series = all.filter(t => t.prefix === prefix || ((t.prefix === 'v' || t.prefix === '') && prefix !== 'v' && prefix !== '')).sort(cmp);
+          const cur = series[series.length - 1] || { core: [0, 0, 0], ch: '', n: 0 };
+          let version;
+          if (EXACT) { if (!SEMVER.test(EXACT)) { console.log('::error::version ' + EXACT + ': x.y.z or x.y.z-rc.N'); process.exit(1); } version = EXACT; }
+          else {
+            let core = [...cur.core];
+            const next = BUMP === 'next' && cur.ch;
+            if (!next) { if (BUMP === 'major') core = [core[0] + 1, 0, 0]; else if (BUMP === 'minor') core = [core[0], core[1] + 1, 0]; else core = [core[0], core[1], core[2] + 1]; }
+            const base = core.join('.');
+            if (CHANNEL === 'latest') version = base;
+            else if (next && cur.ch === CHANNEL) version = base + '-' + CHANNEL + '.' + (cur.n + 1);
+            else version = base + '-' + CHANNEL + '.1';
+          }
+          const tag = prefix + version;
+          if (tags.includes(tag)) { console.log('::error::' + tag + ' exists already: choose another version'); process.exit(1); }
+          console.log('current ' + (cur.tag || 'none') + ' -> ' + tag);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'tag=' + tag + '\nversion=' + version + '\n');
+          JS
+      - name: tag this commit and run the pipeline on the tag
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          gh workflow run release.yml --ref "$TAG" -f release="checks only"
+          echo "### new version \`$TAG\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Tagged on \`${GITHUB_SHA::7}\` of \`$GITHUB_REF_NAME\`; the pipeline runs on the tag: Actions > pipeline > $TAG." >> "$GITHUB_STEP_SUMMARY"
+
+  integrity:
+    name: model integrity
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release != 'checks only' && !startsWith(github.ref, 'refs/tags/')) }}
+    runs-on: ${{ fromJSON(vars.CORRAL_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: this file is the Corral model, unedited
+        run: |
+          f=.github/workflows/release.yml
+          declared=$(head -n 1 "$f" | sed -n 's/.*sha256:\([0-9a-f]*\).*/\1/p')
+          actual=$(tail -n +2 "$f" | tr -d '\r' | sha256sum | cut -c1-16)
+          echo "declared=$declared actual=$actual"
+          if [ -z "$declared" ] || [ "$declared" != "$actual" ]; then
+            echo "::error::$f was edited (by hand or by a bot such as Dependabot). Do not edit it: run 'corral release doctor --fix' to restore the model."
+            exit 1
+          fi
+      - name: ci/ci.yml is the one this file was generated from
+        run: |
+          f=.github/workflows/release.yml
+          declared=$(head -n 1 "$f" | sed -n 's/.* ci:\([0-9a-f]*\) .*/\1/p')
+          actual=$(tr -d '\r' < ci/ci.yml | sha256sum | cut -c1-16)
+          echo "declared=$declared actual=$actual"
+          if [ "$declared" != "$actual" ]; then
+            echo "::error::ci/ci.yml changed since $f was generated from it. Run 'corral ci sync' and commit both files."
+            exit 1
+          fi
+
+  verify:
+    name: verify
+    needs: integrity
+    runs-on: ${{ fromJSON(vars.CORRAL_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 40
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+      # install: skipped: no dependency: the tools are plain Node
+      - name: codegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          corral_d=$(mktemp -d)
+          cat > "$corral_d/check.sh" <<'CORRAL_CODEGEN_CHECK'
+          node tools/plugins.cjs sync --check
+          CORRAL_CODEGEN_CHECK
+          cat > "$corral_d/fix.sh" <<'CORRAL_CODEGEN_FIX'
+          node tools/plugins.cjs sync
+          CORRAL_CODEGEN_FIX
+          cat > "$corral_d/apply.sh" <<'CORRAL_CODEGEN_APPLY'
+          id=codegen; corral_d=$1
+          manual() { echo "::warning title=$id::repaired in the runner only ($1): apply it in your branch (corral code fix) and commit"; exit 0; }
+          [ -n "${GITHUB_ACTIONS:-}" ] || manual "not on GitHub Actions"
+          [ "${CORRAL_APPLY_FIXES:-true}" != "false" ] || manual "CORRAL_APPLY_FIXES=false"
+          git status --porcelain --untracked-files=all | sort > "$corral_d/after"
+          files=$(comm -13 "$corral_d/before" "$corral_d/after" | cut -c4- | sed 's/^"//;s/"$//' | sed 's/.* -> //' | sort -u)
+          [ -n "$files" ] || exit 0
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base="$GITHUB_HEAD_REF"; [ "$(jq -r .pull_request.head.repo.full_name "$GITHUB_EVENT_PATH")" = "$GITHUB_REPOSITORY" ] || manual "pull request from a fork" ;;
+            push|workflow_dispatch|schedule) case "$GITHUB_REF" in refs/heads/*) base="$GITHUB_REF_NAME" ;; *) manual "on a tag" ;; esac ;;
+            *) manual "event $GITHUB_EVENT_NAME" ;;
+          esac
+          case "$GITHUB_ACTOR" in dependabot*) manual "Dependabot run" ;; esac
+          case "$base" in corral/fix/*) manual "already a branch of repairs" ;; esac
+          branch="corral/fix/$base"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          printf '%s\n' "$files" | while IFS= read -r f; do git add -A -- "$f"; done
+          git diff --cached --quiet && exit 0
+          git commit -q -m "fix($id): applied by the pipeline" -m "The step $id failed on ${GITHUB_SHA::7}; its fix (ci/ci.yml) repaired it and the check passed again. Files: $(printf '%s ' $files)"
+          if ! git push -q -f origin "HEAD:refs/heads/$branch" 2>"$corral_d/push.err"; then echo "::warning title=$id::repaired, but the branch $branch could not be pushed ($(head -n1 "$corral_d/push.err")): give the job contents: write, or apply it by hand"; exit 0; fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$base...$branch"
+          if [ -n "${GH_TOKEN:-}" ] && gh pr view "$branch" --json url -q .url >/dev/null 2>&1; then
+            echo "::notice title=$id::repair added to the pull request $(gh pr view "$branch" --json url -q .url)"
+          elif [ -n "${GH_TOKEN:-}" ] && pr=$(gh pr create --base "$base" --head "$branch" --title "fix: repairs of the pipeline on $base" --body "The pipeline repaired what its checks found (format, lint, audit...) with the fix of each step in ci/ci.yml; each commit says which step and which files. Review and merge to apply them to $base." 2>"$corral_d/pr.err"); then
+            echo "::notice title=$id::repair proposed: $pr"
+          else
+            echo "::warning title=$id::repaired and pushed to $branch; open the pull request: $url ($(head -n1 "$corral_d/pr.err" 2>/dev/null))"
+          fi
+          echo "- **$id** repaired: \`$branch\` ([compare]($url))" >> "$GITHUB_STEP_SUMMARY"
+          CORRAL_CODEGEN_APPLY
+          if ! bash -e "$corral_d/check.sh"; then
+            echo "::warning title=codegen::the check failed: applying the fix, then checking again"
+            git status --porcelain --untracked-files=all | sort > "$corral_d/before"
+            bash -e "$corral_d/fix.sh"
+            git --no-pager diff --stat || true
+            bash -e "$corral_d/check.sh"
+            bash "$corral_d/apply.sh" "$corral_d" || true
+          fi
+      - name: test
+        run: |
+          node tools/plugins.cjs check --no-generated
+  security:
+    name: security
+    needs: verify
+    # not for Dependabot PRs: a dependency bump gets verify; the security steps of ci/ci.yml run on every other PR and on every tag
+    if: (github.event_name == 'pull_request' && github.actor != 'dependabot[bot]') || startsWith(github.ref, 'refs/tags/')
+    runs-on: ${{ fromJSON(vars.CORRAL_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - name: secrets
+        uses: ./ci/lib/secrets
+  deliver:
+    name: deliver (production)
+    needs: security
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ${{ fromJSON(vars.CORRAL_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: the version is the tag
+        run: |
+          version="${GITHUB_REF_NAME##*@}"
+          version="${version#v}"
+          case "$version" in
+            *-alpha*) channel=alpha ;;
+            *-beta*)  channel=beta ;;
+            *-rc*)    channel=rc ;;
+            *)        channel=latest ;;
+          esac
+          echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
+          echo "RELEASE_CHANNEL=$channel" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+      - name: deliver (not published)
+        run: |
+          echo "Nothing deployed (Corral reads the library from git (catalog.json and plugins/)). The tag and the GitHub release are the delivery."
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+            *-alpha*|*-beta*|*-rc*) flag="--prerelease" ;;
+            *) flag="" ;;
+          esac
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes $flag
+          fi
+          # files a step of the delivery left in $RUNNER_TEMP/release-assets (a .vsix, an archive...): attached, with SHA256SUMS
+          a="$RUNNER_TEMP/release-assets"
+          if [ -d "$a" ] && [ -n "$(ls -A "$a")" ]; then
+            (cd "$a" && rm -f SHA256SUMS && sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS" && mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS)
+            gh release upload "$GITHUB_REF_NAME" "$a"/* --clobber
+            echo "Attached: $(ls "$a" | tr '\n' ' ')"
+          fi
+
+  summary:
+    name: summary
+    if: always()
+    needs: [integrity, verify, security, deliver]
+    runs-on: ${{ fromJSON(vars.CORRAL_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    steps:
+      - name: what this run meant
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          # The whole picture of the run, read from the run itself (jobs, steps, annotations, artifacts). It never fails the run.
+          set -uo pipefail
+          # GitHub starts `run` scripts with -e: a jq error here would fail the run, and this job only reports
+          set +e
+          out="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+          work="$(mktemp -d)"
+          api() { gh api -H "Accept: application/vnd.github+json" "$@" 2>/dev/null; }
+          icon='def icon: if . == null then "⏳" else ({"success":"✅","failure":"❌","timed_out":"⏱️","cancelled":"🚫","skipped":"⏭️","neutral":"➖"}[.] // "⏳") end;'
+          fmt='def fmt: if . == null then "-" elif . < 60 then "\(.)s" else "\((. / 60) | floor)m \(. % 60)s" end;'
+          secs='def secs: try (((.completed_at | fromdate) - (.started_at | fromdate)) | if . < 0 then 0 else . end) catch null;'
+          cell='def cell: gsub("\\|"; "\\|") | gsub("[\\r\\n]+"; " ") | if length > 160 then .[0:157] + "..." else . end;'
+          api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/${GITHUB_RUN_ATTEMPT:-1}/jobs?per_page=100" | jq -s '[.[].jobs[] | select(.name != "summary")]' > "$work/jobs.json" 2>/dev/null || echo '[]' > "$work/jobs.json"
+          if [ "$(jq 'length' "$work/jobs.json")" = "0" ]; then
+            {
+              echo "### pipeline · \`${GITHUB_REF_NAME}\` · ${GITHUB_EVENT_NAME}"
+              echo ""
+              echo "The details of the run could not be read; the result of each job:"
+              echo ""
+              echo "| job | result |"
+              echo "| --- | --- |"
+              echo "$NEEDS" | jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"'
+            } >> "$out"
+            exit 0
+          fi
+          api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$work/run.json" || echo '{}' > "$work/run.json"
+          # annotations (warnings and errors of every job: the secret scan's reports, linters, ::warning:: lines)
+          : > "$work/ann.ndjson"
+          for id in $(jq -r '.[] | select(.conclusion != "skipped") | .id' "$work/jobs.json"); do
+            api "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations?per_page=100" | jq -c --argjson id "$id" '.[]? | select(.annotation_level != "notice") | select((.message // "") | test("^Process completed with exit code") | not) | {id: $id, level: .annotation_level, path: (.path // ""), line: (.start_line // 0), message: (.message // "")}' >> "$work/ann.ndjson" 2>/dev/null || true
+          done
+          jq -s '.' "$work/ann.ndjson" > "$work/ann.json" 2>/dev/null || echo '[]' > "$work/ann.json"
+          started="$(jq -r '.run_started_at // empty' "$work/run.json")"
+          wall=""
+          if [ -n "$started" ]; then wall=$(( $(date +%s) - $(date -d "$started" +%s) )); fi
+          {
+            jq -r --argjson wall "${wall:-null}" --slurpfile run "$work/run.json" --slurpfile ann "$work/ann.json" "$icon $fmt $secs $cell"'
+              ($run[0]) as $r
+              | ($ann[0]) as $a
+              | [.[] | select(.conclusion == "failure" or .conclusion == "timed_out")] as $bad
+              | [.[] | select(.conclusion == "cancelled")] as $cut
+              | [.[] | select(.conclusion == null)] as $open
+              | (if ($bad | length) > 0 then "❌ failed: " + ($bad | map(.name) | join(", "))
+                 elif ($cut | length) > 0 then "🚫 cancelled: " + ($cut | map(.name) | join(", "))
+                 elif ($open | length) > 0 then "⏳ still running: " + ($open | map(.name) | join(", "))
+                 else "✅ all green" end) as $verdict
+              | "### " + $verdict,
+                "",
+                "pipeline · `" + (env.GITHUB_REF_NAME // "") + "` · " + (env.GITHUB_EVENT_NAME // "") + (if ($r.run_number // null) != null then " · run #" + ($r.run_number | tostring) + (if (env.GITHUB_RUN_ATTEMPT // "1") != "1" then " (attempt " + env.GITHUB_RUN_ATTEMPT + ")" else "" end) else "" end),
+                "",
+                "| | |", "| --- | --- |",
+                "| commit | `" + (($r.head_sha // env.GITHUB_SHA // "")[0:7]) + "` " + ((($r.head_commit.message // "") | split("\n")[0]) | cell) + " |",
+                (if ($r.display_title // "") != "" and (env.GITHUB_EVENT_NAME == "pull_request") then "| pull request | " + ($r.display_title | cell) + " |" else empty end),
+                "| by | " + (($r.triggering_actor.login // env.GITHUB_ACTOR // "-") | cell) + " |",
+                "| time | " + (if $wall != null then "**" + ($wall | fmt) + "** wall clock, " else "" end) + ((map(secs // 0) | add // 0) | fmt) + " of runner time over " + (length | tostring) + " job(s) |",
+                "| warnings | " + (([$a[] | select(.level == "warning")] | length) | tostring) + " warning(s), " + (([$a[] | select(.level == "failure")] | length) | tostring) + " error(s) |",
+                "",
+                "#### Jobs",
+                "",
+                "| job | result | time | steps | warnings |",
+                "| --- | --- | --- | --- | --- |",
+                (.[] | . as $j
+                  | (($j.steps // []) | map(select(.conclusion != null))) as $s
+                  | ([$a[] | select(.id == $j.id and .level == "warning")] | length) as $w
+                  | ([$a[] | select(.id == $j.id and .level == "failure")] | length) as $e
+                  | "| [" + ($j.name | cell) + "](" + $j.html_url + ") | " + ($j.conclusion | icon) + " " + ($j.conclusion // "running") + " | " + (($j | secs) | fmt) + " | "
+                    + (if ($j.conclusion == "skipped") then "-" else (([$s[] | select(.conclusion == "success")] | length | tostring) + "/" + (($j.steps // []) | map(select(.conclusion != "skipped")) | length | tostring)) end)
+                    + " | " + (if ($w + $e) == 0 then "-" else (if $e > 0 then "❌ " + ($e | tostring) + " " else "" end) + (if $w > 0 then "⚠️ " + ($w | tostring) else "" end) end) + " |")
+              ' "$work/jobs.json"
+
+            # what failed, step by step, with the link to the log
+            if [ "$(jq '[.[] | select(.conclusion == "failure" or .conclusion == "timed_out")] | length' "$work/jobs.json")" != "0" ]; then
+              echo ""
+              echo "#### What failed"
+              echo ""
+              jq -r '.[] | select(.conclusion == "failure" or .conclusion == "timed_out") | . as $j | ($j.steps // [])[] | select(.conclusion == "failure" or .conclusion == "timed_out") | "- **" + $j.name + "**: step `" + .name + "` · [open the log](" + $j.html_url + "#step:" + (.number | tostring) + ":1)"' "$work/jobs.json"
+            fi
+
+            # warnings and errors reported by the jobs (never a value: the messages are the ones already shown in the run)
+            if [ "$(jq 'length' "$work/ann.json")" != "0" ]; then
+              echo ""
+              echo "#### Reported by the jobs"
+              echo ""
+              echo "| job | | where | message |"
+              echo "| --- | --- | --- | --- |"
+              jq -r --slurpfile jobs "$work/jobs.json" "$cell"' sort_by(.level != "failure") | .[0:40][] | . as $x | ([$jobs[0][] | select(.id == $x.id) | .name] | first // "-") as $n | "| " + ($n | cell) + " | " + (if .level == "failure" then "❌" else "⚠️" end) + " | " + (if .path == "" then "-" else "`" + .path + (if .line > 0 then ":" + (.line | tostring) else "" end) + "`" end) + " | " + (.message | cell) + " |"' "$work/ann.json"
+              n="$(jq 'length' "$work/ann.json")"
+              [ "$n" -gt 40 ] && echo "" && echo "$((n - 40)) more in the logs of the jobs."
+            fi
+
+            # where the time went
+            echo ""
+            echo "#### Slowest steps"
+            echo ""
+            echo "| step | job | time |"
+            echo "| --- | --- | --- |"
+            jq -r "$fmt $secs $cell"' [.[] | . as $j | ($j.steps // [])[] | select(.conclusion != "skipped" and .conclusion != null) | select(.name | test("^(Set up job|Complete job|Post )") | not) | {job: $j.name, step: .name, t: secs}] | sort_by(-(.t // 0)) | .[0:5][] | "| " + (.step | cell) + " | " + (.job | cell) + " | " + (.t | fmt) + " |"' "$work/jobs.json"
+
+            # every step of every job, folded
+            echo ""
+            jq -r "$icon $fmt $secs"' .[] | select(.conclusion != "skipped") | . as $j | "<details><summary>" + ($j.conclusion | icon) + " " + $j.name + " · " + (($j | secs) | fmt) + "</summary>\n", (($j.steps // [])[] | select(.name | test("^(Set up job|Complete job)") | not) | "- " + (.conclusion | icon) + " " + .name + " · " + ((secs) | fmt)), "\n</details>\n"' "$work/jobs.json"
+
+            # artifacts
+            api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=50" | jq -r '(.artifacts // []) | if length == 0 then empty else "#### Artifacts\n", "| name | size |", "| --- | --- |", (.[] | "| " + .name + " | " + ((.size_in_bytes / 1024 | floor | tostring) + " KB") + " |") end' 2>/dev/null || true
+
+            # a tag is a delivery: where it went
+            case "${GITHUB_REF:-}" in
+              refs/tags/*)
+                echo ""
+                echo "#### Delivery"
+                echo ""
+                echo "tag \`${GITHUB_REF_NAME}\`"
+                api "repos/$GITHUB_REPOSITORY/releases/tags/${GITHUB_REF_NAME}" | jq -r '"- GitHub release: [" + .name + "](" + .html_url + ")" + (if .prerelease then " (pre-release)" else "" end) + (if (.assets | length) > 0 then " · " + (.assets | length | tostring) + " asset(s)" else "" end)' 2>/dev/null || echo "- no GitHub release yet (the deliver job creates it)"
+                ;;
+            esac
+          } >> "$out"
+          exit 0
