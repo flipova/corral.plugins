@@ -2,7 +2,7 @@
 
 <!-- README.md est écrit par `npm run sync` depuis tools/readme.template.md et plugins/ : modifier le modèle ou les manifestes, jamais README.md (la CI vérifie qu'il est à jour). -->
 
-La bibliothèque de plugins de **[Corral](https://github.com/flipova/corral)**, l'extension VS Code qui pilote une flotte de dépôts (coffre, pipelines, versions, documents). Un plugin ajoute des commandes et des boutons dans les écrans de Corral, sans toucher à l'extension : 10 plugins sont disponibles ici.
+La bibliothèque de plugins de **[Corral](https://github.com/flipova/corral)**, l'extension VS Code qui pilote une flotte de dépôts (coffre, pipelines, versions, documents). Un plugin ajoute des commandes et des boutons dans les écrans de Corral, sans toucher à l'extension : 11 plugins sont disponibles ici.
 
 - Extension : [flipova/corral](https://github.com/flipova/corral) · documentation : [flipova.github.io/corral](https://flipova.github.io/corral/)
 - Cette bibliothèque : chaque dossier `plugins/<id>` est un plugin, `catalog.json` donne leurs versions et leur empreinte SHA-256.
@@ -35,6 +35,7 @@ La bibliothèque de plugins de **[Corral](https://github.com/flipova/corral)**, 
 | [`branch-ops`](#branch-ops) | Opérations sur les branches | 1.0.0 | process | Branches, graphe : menu d’un commit ; Branches, graphe : menu d’une branche ; Branches, graphe : une branche déposée sur une autre |
 | [`ci-graph`](#ci-graph) | Graphe du pipeline | 1.2.0 | files | Pipelines d’un dépôt, onglet contrat ; Outils d’un dépôt |
 | [`devenv`](#devenv) | Environnements de travail | 1.1.0 | process, network, files | Accueil, actions rapides ; Outils d’un dépôt |
+| [`forge-settings`](#forge-settings) | Réglages de la forge | 1.0.0 | process | Sécurité d’un dépôt, carte Protection ; Dépôts, menu de la barre d’outils |
 | [`github-forge`](#github-forge) | Forge GitHub | 1.0.0 | process, vault | Coffre, à côté de Publier |
 | [`oss-tools`](#oss-tools) | Outils open source | 1.0.0 | network, secrets | Outils d’un dépôt ; Dépôts, menu de la barre d’outils ; Versions, en-tête |
 | [`release-flow`](#release-flow) | Flow de release de l’écosystème | 1.1.0 | process, files | Versions, en-tête ; Dépôts, menu de la barre d’outils |
@@ -57,6 +58,8 @@ La bibliothèque de plugins de **[Corral](https://github.com/flipova/corral)**, 
 | Une vue tableau (workflow-runs) | Une vue graphe (release-flow) |
 |---|---|
 | ![Tableau des runs](docs/screens/view-table.png) | ![Flow de release](docs/screens/view-graph.png) |
+
+![Réglages de la forge d'un dépôt (forge-settings), depuis l'écran Sécurité](docs/screens/forge-settings.png)
 
 En ligne de commande (panneau de Corral ou terminal *Corral*) :
 
@@ -124,6 +127,22 @@ Vérifie et installe ce dont un type de projet a besoin sur cet ordinateur (Node
 - `setup` **Mettre en place un environnement** : Installe ce qui manque, dans un terminal que vous suivez (après votre confirmation).
 - `detect` **Détecter les types de projet de la flotte** : Lit les fichiers de chaque dépôt cloné.
 - `stacks` **Types de projet pris en charge** : Et les outils de chacun.
+
+</details>
+
+<a id="forge-settings"></a>
+### Réglages de la forge (`forge-settings` 1.0.0)
+
+Vérifie et applique les réglages de la forge que la conformité de Corral ne voit pas dans les fichiers : une règle sur la branche par défaut (pull request et approbations), les tags de version protégés, les alertes et mises à jour de sécurité Dependabot, la détection de secrets et la protection des pushs, le signalement privé de vulnérabilités, un jeton des workflows en lecture seule qui peut ouvrir des pull requests, les réglages de fusion, le wiki, la description et les sujets. Depuis la carte Protection de l’écran Sécurité pour un dépôt, ou pour toute la flotte ; chaque changement est confirmé. GitHub par gh, GitLab par glab.
+
+- **Permissions** : `process` (lancer des programmes et ouvrir des terminaux).
+- **Où** : **Réglages de la forge** dans Sécurité d’un dépôt, carte Protection ; **Réglages de la forge** dans Dépôts, menu de la barre d’outils.
+- **Fichiers** : [plugins/forge-settings](plugins/forge-settings) · [README](plugins/forge-settings/README.md)
+
+<details><summary>Commandes</summary>
+
+- `check` **Réglages de la forge** : Les réglages de la forge d’un dépôt, comparés à la politique, à appliquer un par un ou par sélection.
+- `fleet` **Réglages de la forge de la flotte** : Ce que chaque dépôt doit corriger sur la forge, et toutes les corrections appliquées d’un coup sur une sélection.
 
 </details>
 
@@ -316,6 +335,7 @@ plugins/mon-plugin/
 | `branches.drop` | Branches, graphe : une branche déposée sur une autre | repo, source, target |
 | `docs` | Documents, barre d’outils | repo, version |
 | `releases` | Versions, en-tête | repo, tag |
+| `security` | Sécurité d’un dépôt, carte Protection | repo |
 | `home` | Accueil, actions rapides | aucun |
 
 ### Ce qu'une commande renvoie
@@ -432,6 +452,7 @@ Pas de dépendance : Node 20 ou plus suffit. La CI (`ci/ci.yml`, pipeline géné
 | `branch-ops` | Branch operations | 1.0.0 | process | Git operations on the graph of the branches: from the menu of a commit or a branch (switch, new branch, merge, rebase, cherry-pick, revert, tag, publish, delete) and by dragging a branch onto another one to merge it. Every operation is described and confirmed; a conflict stops it, nothing is forced. |
 | `ci-graph` | Pipeline graph | 1.2.0 | files | Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept. |
 | `devenv` | Work environments | 1.1.0 | process, network, files | Checks and installs what a kind of project needs on this computer (Node, React Native, Python, Java, C and C++, Go, Rust, .NET, PHP, Ruby, Flutter, Docker…), for the system detected, with the latest versions. |
+| `forge-settings` | Forge settings | 1.0.0 | process | Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab. |
 | `github-forge` | GitHub forge | 1.0.0 | process, vault | Publishes the vault (the Publish button of the Vault screen, when this plugin is enabled) to GitHub through the GitHub CLI without mixing the levels: repository (what every job reads, checks and installs included), environment (what only the deliveries read), organization (offered where GitHub allows it), and Dependabot for the secrets its updates need. Lists, changes and deletes the variables and secrets already on GitHub, and cleans up those neither the vault nor the pipeline knows. |
 | `oss-tools` | Open source tools | 1.0.0 | network, secrets | Reads the open source tools of the team for the repositories of the fleet: open errors (GlitchTip or Sentry), availability (Uptime Kuma status page), quality gate (SonarQube), last pipeline (Woodpecker CI). Declares a release in GlitchTip or Sentry. |
 | `release-flow` | Release flow of the ecosystem | 1.1.0 | process, files | The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), a channel (latest, rc, beta, alpha) and a kind of version (advised per repository, patch, minor, major, next) as in the releases of Corral, and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one. |

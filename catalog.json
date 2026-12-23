@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-23T08:46:00.236Z",
+  "updated": "2026-12-23T08:58:14.923Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -99,6 +99,33 @@
           "version": "1.1.0",
           "integrity": "sha256-unUNAW+QBu/42XkZEKb9crD8PzqwNy/t7lhJ7mAa4hY=",
           "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "forge-settings",
+      "name": "Forge settings",
+      "version": "1.0.0",
+      "description": "Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "process"
+      ],
+      "slots": [
+        "security",
+        "fleet"
+      ],
+      "path": "plugins/forge-settings",
+      "integrity": "sha256-U+A4FC9rRKWQmtML+JWo7xOy+9LpuMt0G72oh/0a8hw=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-U+A4FC9rRKWQmtML+JWo7xOy+9LpuMt0G72oh/0a8hw=",
+          "date": "2026-12-23"
         }
       ]
     },

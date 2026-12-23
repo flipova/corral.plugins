@@ -47,6 +47,8 @@ La bibliothèque de plugins de **[Corral](https://github.com/flipova/corral)**, 
 |---|---|
 | ![Tableau des runs](docs/screens/view-table.png) | ![Flow de release](docs/screens/view-graph.png) |
 
+![Réglages de la forge d'un dépôt (forge-settings), depuis l'écran Sécurité](docs/screens/forge-settings.png)
+
 En ligne de commande (panneau de Corral ou terminal *Corral*) :
 
 ```sh

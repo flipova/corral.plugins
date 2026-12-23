@@ -1,0 +1,85 @@
+{
+  "id": "forge-settings",
+  "name": "Forge settings",
+  "version": "1.0.0",
+  "description": "Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "process"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "check",
+        "title": "Forge settings",
+        "description": "The settings of the forge of a repository, compared to the policy, to apply one by one or by selection.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "fleet",
+        "title": "Forge settings of the fleet",
+        "description": "What each repository has to fix on the forge, and every fix applied at once on a selection.",
+        "args": []
+      },
+      {
+        "id": "apply",
+        "title": "Apply settings",
+        "description": "Applies the given settings (ids).",
+        "hidden": true,
+        "args": []
+      }
+    ],
+    "actions": [
+      {
+        "id": "fs-security",
+        "slot": "security",
+        "command": "check",
+        "title": "Forge settings"
+      },
+      {
+        "id": "fs-fleet",
+        "slot": "fleet",
+        "command": "fleet",
+        "title": "Forge settings"
+      }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Réglages de la forge",
+      "description": "Vérifie et applique les réglages de la forge que la conformité de Corral ne voit pas dans les fichiers : une règle sur la branche par défaut (pull request et approbations), les tags de version protégés, les alertes et mises à jour de sécurité Dependabot, la détection de secrets et la protection des pushs, le signalement privé de vulnérabilités, un jeton des workflows en lecture seule qui peut ouvrir des pull requests, les réglages de fusion, le wiki, la description et les sujets. Depuis la carte Protection de l’écran Sécurité pour un dépôt, ou pour toute la flotte ; chaque changement est confirmé. GitHub par gh, GitLab par glab.",
+      "commands": {
+        "check": {
+          "title": "Réglages de la forge",
+          "description": "Les réglages de la forge d’un dépôt, comparés à la politique, à appliquer un par un ou par sélection.",
+          "args": {
+            "repo": "Dépôt"
+          }
+        },
+        "fleet": {
+          "title": "Réglages de la forge de la flotte",
+          "description": "Ce que chaque dépôt doit corriger sur la forge, et toutes les corrections appliquées d’un coup sur une sélection."
+        },
+        "apply": {
+          "title": "Appliquer des réglages",
+          "description": "Applique les réglages donnés."
+        }
+      },
+      "actions": {
+        "fs-security": "Réglages de la forge",
+        "fs-fleet": "Réglages de la forge"
+      }
+    }
+  }
+}

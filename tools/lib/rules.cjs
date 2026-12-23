@@ -28,6 +28,7 @@ const SLOTS = {
   'branches.drop': { fr: 'Branches, graphe : une branche déposée sur une autre', args: 'repo, source, target' },
   docs: { fr: 'Documents, barre d’outils', args: 'repo, version' },
   releases: { fr: 'Versions, en-tête', args: 'repo, tag' },
+  security: { fr: 'Sécurité d’un dépôt, carte Protection', args: 'repo' },
   home: { fr: 'Accueil, actions rapides', args: '' },
 };
 /** What a plugin can call on `corral`, and the permission it needs (empty: always allowed). Mirrors core/plugin-runner.cjs. */
