@@ -164,6 +164,8 @@ async function dockerPlan(corral) {
 }
 
 const IMAGES = 'corral-runner-images';
+/** How many jobs the runner of this computer takes side by side (one runner per job, in the same container). */
+const parallelOf = async (corral) => Math.min(8, Math.max(1, Number(await corral.storage.get('parallel').catch(() => null)) || 3));
 
 /** The name of the runner of this computer: drawn once, then kept (it says nothing about the computer). */
 async function nameOf(corral) {
@@ -188,7 +190,7 @@ async function dropContainer(corral, o, name) {
   // the images volume of an install older than the shared one
   await sh(corral, 'docker', ['volume', 'rm', `${name}-docker`]);
   const list = json(await api(corral, o, `orgs/${o.org}/actions/runners?per_page=100`))?.runners || [];
-  for (const r of list.filter((x) => x.name.toLowerCase() === name.toLowerCase())) await api(corral, o, `orgs/${o.org}/actions/runners/${r.id}`, { method: 'DELETE' });
+  for (const r of list.filter((x) => x.name.toLowerCase() === name.toLowerCase() || x.name.toLowerCase().startsWith(`${name.toLowerCase()}-`))) await api(corral, o, `orgs/${o.org}/actions/runners/${r.id}`, { method: 'DELETE' });
 }
 
 module.exports = {
@@ -219,6 +221,8 @@ module.exports = {
     const docker = (await corral.exec('docker', ['version', '--format', '{{.Server.Version}}'], { timeout: 15000 }).catch(() => ({ code: 1 }))).code === 0;
     const scopes = await scopesOf(corral, o);
     const admin = !!list || (scopes || []).includes('admin:org');
+    const group = (json(await api(corral, o, `orgs/${o.org}/actions/runner-groups`))?.runner_groups || []).find((g) => g.default) || null;
+    const parallel = await parallelOf(corral);
     const old = sw.repos.filter((r) => r.value === OLD_LOCAL);
     const onLocal = sw.repos.filter((r) => r.value === LOCAL);
     const priv = sw.repos.filter((r) => r.private);
@@ -235,7 +239,7 @@ module.exports = {
     const rows = [
       ...sw.repos.map(rowOf),
       ...runners.map((r) => {
-        const mine = here.find((x) => x.name.toLowerCase() === r.name.toLowerCase());
+        const mine = here.find((x) => x.name.toLowerCase() === r.name.toLowerCase() || (x.container && r.name.toLowerCase().startsWith(`${x.name.toLowerCase()}-`)));
         const linux = (r.labels || []).some((l) => l.name.toLowerCase() === 'linux');
         return {
           id: `runner:${r.id}`, tone: !linux ? 'warn' : r.status === 'online' ? (r.busy ? 'info' : 'ok') : 'warn',
@@ -251,11 +255,21 @@ module.exports = {
           ],
         };
       }),
-      ...here.filter((x) => x.container && !runners.some((r) => r.name.toLowerCase() === x.name.toLowerCase())).map((x) => ({
+      ...here.filter((x) => x.container && !runners.some((r) => r.name.toLowerCase() === x.name.toLowerCase() || r.name.toLowerCase().startsWith(`${x.name.toLowerCase()}-`))).map((x) => ({
         id: `container:${x.name}`, tone: 'warn',
         cells: { what: `Container ${x.name}`, state: x.state || 'unknown', detail: 'on this computer, not registered in the organization' },
         actions: [{ label: 'Logs', text: true, icon: 'terminal', command: 'start', args: { name: x.name } }, { label: 'Remove', text: true, icon: 'trash', command: 'drop', args: { name: x.name }, danger: true, confirm: `Remove the container ${x.name} and its volume?` }],
       })),
+      ...(group && sw.repos.some((r) => !r.private && (r.value === LOCAL || r.value === OLD_LOCAL)) && !group.allows_public_repositories ? [{
+        id: 'system:group', tone: 'bad',
+        cells: { what: `Runner group ${group.name}`, state: 'public repositories not allowed', detail: 'the jobs of the public repositories set to your runners stay queued' },
+        actions: [{ label: 'Allow', text: true, icon: 'check', command: 'group', args: { id: String(group.id) }, confirm: `Let the runners of the group ${group.name} take the jobs of public repositories? Pull requests from forks still run on GitHub machines.` }],
+      }] : []),
+      ...(here.some((x) => x.container) ? [{
+        id: 'system:parallel', tone: 'ok',
+        cells: { what: 'Jobs side by side', state: `${parallel}`, detail: 'one runner per job in the container of this computer: a pipeline has several jobs, with one runner they wait in turn (queued)' },
+        actions: [{ label: 'Change', text: true, icon: 'edit', command: 'parallel', fields: [{ id: 'count', label: 'Jobs side by side (1 to 8)', type: 'select', value: String(parallel), options: ['1', '2', '3', '4', '6', '8'] }] }],
+      }] : []),
       { id: 'system:gh', tone: admin ? 'ok' : 'warn', cells: { what: 'GitHub CLI', state: scopes === null ? 'not signed in' : admin ? 'can manage the runners' : 'missing the admin:org scope', detail: admin ? '' : 'one click: Authorize, then follow the terminal' }, actions: admin ? [] : [{ label: 'Authorize', text: true, icon: 'key', command: 'authorize' }] },
       { id: 'system:here', tone: docker ? 'ok' : 'warn', cells: { what: 'This computer', state: docker ? 'Docker ready' : 'no Docker', detail: docker ? `${corral.os.platform} ${corral.os.arch}` : 'the jobs that run in an image or start Supabase need Docker on the runner' }, actions: docker ? [] : [{ label: 'Install Docker', text: true, icon: 'download', command: 'docker' }] },
     ];
@@ -361,13 +375,31 @@ module.exports = {
     // the same one is replaced: stopped gently (the runner closes its session with GitHub), its registration kept
     if (update) { await sh(corral, 'docker', ['stop', '-t', '30', name], { timeout: 60000 }); await sh(corral, 'docker', ['rm', '-f', name]); }
     const r = await sh(corral, 'docker', ['run', '-d', '--name', name, '--restart', 'unless-stopped', '--privileged', '--label', 'corral.runner=1',
-      '-e', `CORRAL_URL=https://${o.host}/${o.org}`, '-e', `CORRAL_NAME=${name}`, '-e', `CORRAL_LABELS=${LABEL},linux`,
+      '-e', `CORRAL_URL=https://${o.host}/${o.org}`, '-e', `CORRAL_NAME=${name}`, '-e', `CORRAL_LABELS=${LABEL},linux`, '-e', `CORRAL_COUNT=${await parallelOf(corral)}`,
       '-v', `${name}-runner:/runner`, '-v', `${IMAGES}:/var/lib/docker`, IMAGE]);
     if (r.code) throw new Error(`docker run: ${why(r)}`);
     const t = await sh(corral, 'docker', ['exec', '-i', name, 'sh', '-c', 'cat > /runner/.token'], { input: token });
     if (t.code) throw new Error(`token: ${why(t)}`);
     await corral.terminal(`runner ${name}`, [`docker logs -f --tail 80 ${name}`], { window: true });
     await corral.out(`${name}: ${update ? 'rebuilt and restarted' : 'started'} in its container; its log is in the window (closing it does not stop the runner).`, 'ok');
+    return module.exports.status({}, corral);
+  },
+
+  /** How many jobs side by side; applied by Update (the container is rebuilt with that many runners). */
+  async parallel({ count = '3' }, corral) {
+    const n = Math.min(8, Math.max(1, parseInt(count, 10) || 3));
+    await corral.storage.set('parallel', n);
+    await corral.out(`${n} job(s) side by side: Update the runner to apply`, 'ok');
+    return module.exports.status({}, corral);
+  },
+
+  /** Lets the default runner group take the jobs of public repositories. */
+  async group({ id = '' }, corral) {
+    const o = await orgOf(corral);
+    if (!/^\d+$/.test(String(id))) throw new Error('Choose a runner group.');
+    const r = await api(corral, o, `orgs/${o.org}/actions/runner-groups/${id}`, { method: 'PATCH', body: { allows_public_repositories: true } });
+    if (r.code) throw new Error(`gh: ${why(r)}`);
+    await corral.out('The runners now take the jobs of public repositories too', 'ok');
     return module.exports.status({}, corral);
   },
 

@@ -108,3 +108,17 @@ test('runners: a name drawn once and kept; an install replaces the older contain
   await plugin.container({}, corral);
   assert.equal(await corral.storage.get('name'), name);
 });
+
+test('runners: several jobs side by side, and a group that blocks public repositories is said', async () => {
+  const corral = base({
+    'docker ps -a --filter label=corral.runner=1': { code: 0, stdout: 'corral-runner-abc123\trunning\n' },
+    'gh api -X GET orgs/example/actions/runner-groups': { stdout: JSON.stringify({ runner_groups: [{ id: 1, name: 'Default', default: true, allows_public_repositories: false }] }) },
+  });
+  corral.fleet = async () => [{ name: 'site', dir: '/w/site', cloned: true, enabled: true }];
+  await corral.storage.set('repos', { list: [{ name: 'site', private: false, value: plugin.LOCAL }], at: new Date().toISOString() });
+  const { view } = await plugin.status({}, corral);
+  assert.equal(view.rows.find((r) => r.id === 'system:group').cells.state, 'public repositories not allowed');
+  assert.equal(view.rows.find((r) => r.id === 'system:parallel').cells.state, '3');
+  await plugin.parallel({ count: '6' }, corral);
+  assert.equal(await corral.storage.get('parallel'), 6);
+});

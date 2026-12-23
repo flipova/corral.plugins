@@ -1,7 +1,7 @@
 {
   "id": "runners",
   "name": "CI runners",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -159,6 +159,34 @@
             "required": true
           }
         ]
+      },
+      {
+        "id": "parallel",
+        "title": "Jobs side by side",
+        "description": "How many jobs the runner of this computer takes at the same time.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "count",
+            "label": "Jobs",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "group",
+        "title": "Allow public repositories",
+        "description": "In the default runner group.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "id",
+            "label": "Group",
+            "type": "text",
+            "required": true
+          }
+        ]
       }
     ],
     "actions": [
@@ -254,6 +282,20 @@
           "description": "Son conteneur, son volume et son enregistrement dans l'organisation.",
           "args": {
             "name": "Conteneur"
+          }
+        },
+        "parallel": {
+          "title": "Jobs en parallèle",
+          "description": "Combien de jobs le runner de cet ordinateur prend en même temps.",
+          "args": {
+            "count": "Jobs"
+          }
+        },
+        "group": {
+          "title": "Autoriser les dépôts publics",
+          "description": "Dans le groupe de runners par défaut.",
+          "args": {
+            "id": "Groupe"
           }
         }
       },
