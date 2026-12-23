@@ -38,3 +38,13 @@ test('runners: from the pipelines of a repository, the switch of that repository
   const { view } = await plugin.status({ repo: 'app' }, base());
   assert.deepEqual(view.actions.slice(0, 2).map((a) => a.args), [{ target: 'app', mode: 'local' }, { target: 'app', mode: 'hosted' }]);
 });
+
+test('runners: without the admin:org scope nor Docker, one click each', async () => {
+  const corral = base({ 'gh api -X GET orgs/example/actions/runners': { code: 1, stderr: 'HTTP 403' }, 'docker version': { code: 1 }, 'gh auth status': { code: 0, stdout: 'github.com\n  ✓ Logged in to github.com account me\n  - Token scopes: \'gist\', \'read:org\', \'repo\'' } });
+  const { view } = await plugin.status({}, corral);
+  const labels = view.actions.map((a) => a.label);
+  assert.ok(labels.includes('Authorize gh') && labels.includes('Install Docker'));
+  assert.equal(view.rows.find((r) => r.id === 'gh').cells.state, 'missing the admin:org scope');
+  await plugin.authorize({}, corral);
+  assert.deepEqual(corral.calls.find((c) => c.terminal).lines, ['gh auth refresh -s admin:org']);
+});

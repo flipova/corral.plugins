@@ -64,8 +64,41 @@ async function assetOf(corral) {
   return { name: a.name, url: a.browser_download_url, sha256: a.digest.slice(7).toLowerCase(), version: rel.tag_name, zip: a.name.endsWith('.zip') };
 }
 
+/** The scopes of the token of gh, from gh auth status (null when gh is not signed in). */
+async function scopesOf(corral, o) {
+  const r = await corral.exec('gh', ['auth', 'status', ...o.h], { timeout: 20000 }).catch(() => ({ code: 1, stdout: '', stderr: '' }));
+  const text = `${r.stdout || ''}\n${r.stderr || ''}`;
+  if (!/Logged in to/i.test(text)) return null;
+  const m = /Token scopes:\s*(.*)/i.exec(text);
+  return m ? m[1].split(',').map((x) => x.replace(/['"\s]/g, '')).filter(Boolean) : [];
+}
+
+/** How to install Docker here: the commands for this system and its package manager. */
+async function dockerPlan(corral) {
+  const has = async (bin) => (await corral.exec(process.platform === 'win32' ? 'where' : 'which', [bin], { timeout: 10000 }).catch(() => ({ code: 1 }))).code === 0;
+  if (corral.os.platform === 'win32') return ['winget install -e --id Docker.DockerDesktop --accept-package-agreements --accept-source-agreements', 'echo Start Docker Desktop once, then Refresh in Corral'];
+  if (corral.os.platform === 'darwin') return (await has('brew')) ? ['brew install --cask docker', 'open -a Docker', 'echo When the whale icon is steady, Refresh in Corral'] : ['echo Install Homebrew first: https://brew.sh, or Docker Desktop: https://docs.docker.com/desktop/setup/install/mac-install/'];
+  // Linux: the official convenience script of Docker, then the service and the group of the user (the runner runs as this user)
+  return ['curl -fsSL https://get.docker.com -o /tmp/get-docker.sh', 'sudo sh /tmp/get-docker.sh', 'sudo systemctl enable --now docker', 'sudo usermod -aG docker "$USER"', 'echo Docker installed: log out and in again (or restart the runner service) so the group applies, then Refresh in Corral'];
+}
+
 module.exports = {
-  LOCAL, describe,
+  LOCAL, describe, scopesOf,
+
+  /** One click: gh asks the browser for the admin:org scope (needed to read and register the runners of the organization). */
+  async authorize(_args, corral) {
+    const o = await orgOf(corral);
+    await corral.terminal('gh: admin:org', [`gh auth refresh ${o.h.join(' ')} -s admin:org`.replace(/\s+/g, ' ').trim()]);
+    await corral.out('Follow the terminal (a code to paste in the browser), then Refresh.', 'info');
+  },
+
+  /** One click: Docker for this system, in a terminal you can follow. */
+  async docker(_args, corral) {
+    const lines = await dockerPlan(corral);
+    if (!await corral.confirm('Install Docker on this computer?', lines.join('\n'))) return module.exports.status({}, corral);
+    await corral.terminal('Docker', lines);
+    await corral.out('Docker is being installed in the terminal; Refresh when it is done.', 'info');
+  },
 
   async status({ repo = '' } = {}, corral) {
     const o = await orgOf(corral);
@@ -75,11 +108,14 @@ module.exports = {
     const online = runners.filter((r) => r.status === 'online' && r.labels?.some((l) => l.name === LABEL));
     const docker = (await corral.exec('docker', ['version', '--format', '{{.Server.Version}}'], { timeout: 15000 }).catch(() => ({ code: 1 }))).code === 0;
     const local = !!sw.org?.value && sw.org.value.includes('self-hosted');
+    const scopes = await scopesOf(corral, o);
+    const admin = !!list || (scopes || []).includes('admin:org');
     const rows = [
       { id: 'org', tone: local && !online.length ? 'bad' : 'ok', cells: { what: `Organization ${o.org} (private repositories)`, state: describe(sw.org?.value), detail: local && !online.length ? 'no runner "corral" online: the jobs wait. Switch back to hosted, or start a runner' : sw.org ? `variable visible to: ${sw.org.visibility}` : 'nothing set: GitHub machines' } },
       ...Object.entries(sw.repos).map(([name, value]) => ({ id: name, tone: 'info', cells: { what: name, state: describe(value), detail: 'its own setting, wins over the organization' }, actions: [{ label: 'Follow the organization', icon: 'sync', command: 'use', args: { target: name, mode: 'inherit' } }] })),
       ...runners.map((r) => ({ id: `runner-${r.id}`, tone: r.status === 'online' ? (r.busy ? 'info' : 'ok') : 'warn', cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}` } })),
-      { id: 'here', tone: docker ? 'ok' : 'warn', cells: { what: 'This computer', state: docker ? 'Docker ready' : 'no Docker', detail: docker ? `${corral.os.platform} ${corral.os.arch}` : 'the jobs that run in an image or start Supabase need Docker on the runner' } },
+      { id: 'gh', tone: admin ? 'ok' : 'warn', cells: { what: 'GitHub CLI', state: scopes === null ? 'not signed in' : admin ? 'can manage the runners' : 'missing the admin:org scope', detail: admin ? '' : 'one click: Authorize, then follow the terminal' }, actions: admin ? [] : [{ label: 'Authorize', text: true, icon: 'key', command: 'authorize' }] },
+      { id: 'here', tone: docker ? 'ok' : 'warn', cells: { what: 'This computer', state: docker ? 'Docker ready' : 'no Docker', detail: docker ? `${corral.os.platform} ${corral.os.arch}` : 'the jobs that run in an image or start Supabase need Docker on the runner' }, actions: docker ? [] : [{ label: 'Install Docker', text: true, icon: 'download', command: 'docker' }] },
     ];
     return {
       view: {
@@ -87,7 +123,7 @@ module.exports = {
         notes: [`${online.length} runner(s) "corral" online`, local ? 'private repositories on your runners' : 'on GitHub machines'],
         columns: [{ id: 'what', label: 'What' }, { id: 'state', label: 'State', state: true }, { id: 'detail', label: 'Detail' }],
         rows,
-        problems: list ? [] : [`The runners of ${o.org} cannot be read: gh auth refresh -s admin:org`],
+        problems: list ? [] : [scopes === null ? 'The GitHub CLI is not signed in: gh auth login, then Authorize' : `The runners of ${o.org} cannot be read: Authorize (admin:org), with an account that administers ${o.org}`],
         actions: [
           ...(repo ? [
             { label: `${repo}: my runners`, icon: 'server', command: 'use', args: { target: repo, mode: 'local' }, confirm: `Run the jobs of ${repo} on your runners labelled "corral"?` },
@@ -96,6 +132,8 @@ module.exports = {
           local
             ? { label: 'Back to GitHub machines', icon: 'globe', command: 'use', args: { target: 'org', mode: 'hosted' }, confirm: 'Run the private repositories on GitHub machines again (minutes counted)?' }
             : { label: 'Use my runners', icon: 'server', command: 'use', args: { target: 'org', mode: 'local' }, kind: 'primary', confirm: online.length ? 'Run the jobs of the private repositories on your runners labelled "corral"? Public repositories stay on GitHub machines.' : 'No runner "corral" is online: the jobs will wait until one starts. Switch anyway?' },
+          ...(admin ? [] : [{ label: 'Authorize gh', icon: 'key', command: 'authorize', kind: 'primary' }]),
+          ...(docker ? [] : [{ label: 'Install Docker', icon: 'download', command: 'docker' }]),
           { label: 'Install a runner here', icon: 'download', command: 'install' },
           { label: 'Refresh', icon: 'refresh', command: 'status' },
         ],
@@ -132,13 +170,20 @@ module.exports = {
     const o = await orgOf(corral);
     const fleet = await corral.fleet();
     const workspace = fleet[0]?.dir ? path.dirname(fleet[0].dir) : '';
+    if (!(await scopesOf(corral, o) || []).includes('admin:org') && !json(await api(corral, o, `orgs/${o.org}/actions/runners?per_page=1`))) {
+      await corral.out('gh needs the admin:org scope first: Authorize.', 'warn');
+      return module.exports.status({}, corral);
+    }
     const asset = await assetOf(corral);
     const host = ((await corral.exec('hostname', [], { timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout || 'host').trim().replace(/[^A-Za-z0-9.-]/g, '').slice(0, 30) || 'host';
     const name = `corral-${corral.os.platform}-${host}`.slice(0, 60);
     const dir = folder || path.join(workspace || '.', '.runners', name);
     if (!await corral.confirm(`Install the GitHub runner ${asset.version} for ${o.org} in ${dir}?`, 'The archive comes from the release of actions/runner and is checked against its SHA-256. The runner executes the jobs of the private repositories of the organization: use a machine you trust. Public repositories never use it.')) return module.exports.status({}, corral);
     const token = json(await api(corral, o, `orgs/${o.org}/actions/runners/registration-token`, { method: 'POST' }))?.token;
-    if (!token) throw new Error('No registration token: the account of gh must administer the organization (gh auth refresh -s admin:org).');
+    if (!token) {
+      await corral.out(`No registration token: gh needs the admin:org scope, with an account that administers ${o.org}. Authorize opens it in a terminal.`, 'warn');
+      return module.exports.status({}, corral);
+    }
     const win = corral.os.platform === 'win32';
     const archive = path.join(dir, asset.name);
     if (win) {

@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-23T11:43:36.246Z",
+  "updated": "2026-12-23T11:59:06.428Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -290,7 +290,7 @@
     {
       "id": "runners",
       "name": "CI runners",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "description": "The switch between GitHub's hosted runners and your own machines for the private repositories of the organization (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer.",
       "author": "Flipova",
       "engines": {
@@ -305,7 +305,7 @@
         "repo.ci"
       ],
       "path": "plugins/runners",
-      "integrity": "sha256-aJGs5ySL6zA3/m0b2VN54Ed3dRylKnAbKotwGZ2CyPg=",
+      "integrity": "sha256-9tqTjq4/f21dNAT3mh4Qzpa9dL8BcwzpJP09/dmnZYw=",
       "builtin": true,
       "versions": [
         {
@@ -316,6 +316,11 @@
         {
           "version": "1.0.1",
           "integrity": "sha256-aJGs5ySL6zA3/m0b2VN54Ed3dRylKnAbKotwGZ2CyPg=",
+          "date": "2026-12-23"
+        },
+        {
+          "version": "1.1.0",
+          "integrity": "sha256-9tqTjq4/f21dNAT3mh4Qzpa9dL8BcwzpJP09/dmnZYw=",
           "date": "2026-12-23"
         }
       ]
