@@ -45,3 +45,14 @@ test('vault-template: sync declares the template without values, and a second sc
   await plugin.scan({}, corral);
   assert.equal(await corral.readFile('flipova/corral.vault-template.json'), before);
 });
+
+test('vault-template: Fill writes the values typed, an empty one waits as to fill', async () => {
+  const corral = corralFor({});
+  const filled = [];
+  corral.vault.fill = async (entries) => { filled.push(...entries); return { set: entries.filter((e) => e.value), pending: entries.filter((e) => !e.value), kept: [] }; };
+  const { view } = await plugin.scan({}, corral);
+  const row = view.rows.find((r) => r.id === 'shared|CLOUDFLARE_API_TOKEN');
+  assert.deepEqual(row.actions[0].fields.map((f) => [f.id, f.type]), [['staging', 'password'], ['prod', 'password']]);
+  await plugin.fill({ ids: row.id, staging: ' tok ', prod: '' }, corral);
+  assert.deepEqual(filled.map((e) => [e.env, e.value]), [['staging', 'tok'], ['prod', '']]);
+});

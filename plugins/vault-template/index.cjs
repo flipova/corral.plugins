@@ -145,6 +145,12 @@ module.exports = {
         id: `${e.scope}|${e.key}`,
         tone,
         url: e.url || undefined,
+        urlTitle: e.url ? `Where to find it: ${e.url}` : undefined,
+        actions: [{
+          label: 'Fill', text: true, icon: 'edit', command: 'fill',
+          confirm: `${e.key} · ${e.scope}${e.note ? ` · ${e.note}` : ''}`,
+          fields: e.envs.map((env) => ({ id: env, label: `${env}${s.filled.includes(env) ? ' (already in the vault: kept)' : ''}`, type: e.secret ? 'password' : 'text', placeholder: s.filled.includes(env) ? 'already filled' : 'empty: added as "to fill", filled later' })),
+        }],
         cells: {
           key: e.key,
           scope: e.scope,
@@ -172,6 +178,18 @@ module.exports = {
         foot: 'Nothing here holds a value. A key added to the vault waits as "to fill" in the Vault screen, with its link; a value already there is never replaced.',
       },
     };
+  },
+
+  /** The values of one line typed in its form: written where the vault has none; an empty one waits as "to fill". */
+  async fill(args, corral) {
+    const { template } = await readTemplate(corral);
+    const id = String(args.ids || '').split(',')[0];
+    const e = entriesOf(template).find((x) => `${x.scope}|${x.key}` === id);
+    if (!e) throw new Error(`Not in the template: ${id}`);
+    const entries = e.envs.map((env) => ({ scope: e.scope, key: e.key, env, value: typeof args[env] === 'string' ? args[env].trim() : '', secret: !!e.secret, note: e.note || '', url: e.url || '' }));
+    const r = await corral.vault.fill(entries);
+    await corral.out(`${e.key}: ${r.set.length} value(s) written, ${r.pending.length} to fill${r.kept.length ? `, ${r.kept.length} kept` : ''}`, 'ok');
+    return module.exports.open({}, corral);
   },
 
   /** Declares in the vault what the template lists and the vault lacks. */

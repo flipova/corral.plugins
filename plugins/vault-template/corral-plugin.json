@@ -1,7 +1,7 @@
 {
   "id": "vault-template",
   "name": "Vault template",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -28,6 +28,12 @@
         "id": "sync",
         "title": "Add the template to the vault",
         "description": "Every key of the template not in the vault yet, as a key to fill (no value)."
+      },
+      {
+        "id": "fill",
+        "title": "Fill a key",
+        "description": "The values of one key per environment, typed in a form: written where the vault has none; an empty one waits as to fill.",
+        "hidden": true
       }
     ],
     "actions": [
@@ -50,9 +56,22 @@
       "name": "Modèle de coffre",
       "description": "Toutes les clés dont chaque dépôt a besoin, par environnement, dans un modèle sans valeur (corral.vault-template.json dans le starter) : relevé dans la flotte, avec où trouver chaque clé, puis ajouté au coffre en clés à remplir sans jamais remplacer une valeur.",
       "commands": {
-        "open": { "title": "Modèle de coffre", "description": "Le modèle à côté du coffre : rempli, à remplir, absent du coffre." },
-        "scan": { "title": "Relever la flotte", "description": "Lit ENVIRONMENT.md et ci/ci.yml de chaque dépôt et complète le modèle (ne retire jamais une ligne)." },
-        "sync": { "title": "Ajouter le modèle au coffre", "description": "Chaque clé du modèle absente du coffre, en clé à remplir (sans valeur)." }
+        "open": {
+          "title": "Modèle de coffre",
+          "description": "Le modèle à côté du coffre : rempli, à remplir, absent du coffre."
+        },
+        "scan": {
+          "title": "Relever la flotte",
+          "description": "Lit ENVIRONMENT.md et ci/ci.yml de chaque dépôt et complète le modèle (ne retire jamais une ligne)."
+        },
+        "sync": {
+          "title": "Ajouter le modèle au coffre",
+          "description": "Chaque clé du modèle absente du coffre, en clé à remplir (sans valeur)."
+        },
+        "fill": {
+          "title": "Remplir une clé",
+          "description": "Les valeurs d'une clé par environnement, saisies dans un formulaire : écrites là où le coffre n'en a pas ; une valeur vide attend « à remplir »."
+        }
       },
       "actions": {
         "vault-template": "Modèle de coffre",
