@@ -1,0 +1,96 @@
+{
+  "id": "env-switch",
+  "name": "Staging or production",
+  "version": "1.0.0",
+  "description": "Runs the scripts of a repository against the development, staging or production values of the vault, in one click: the same code, plugged into the chosen database.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "files",
+    "vault",
+    "corral"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "open",
+        "title": "Staging or production",
+        "description": "The scripts of the repository, each runnable on dev, staging or production.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "run",
+        "title": "Run a script on an environment",
+        "description": "Opens a terminal with the variables of the environment injected.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "script",
+            "label": "Script of package.json",
+            "type": "text"
+          },
+          {
+            "id": "env",
+            "label": "Environment",
+            "type": "select",
+            "options": [
+              "dev",
+              "staging",
+              "prod"
+            ]
+          }
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "repo-env",
+        "slot": "repo.tools",
+        "command": "open",
+        "title": "Staging or production"
+      }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Staging ou production",
+      "description": "Lance les scripts d’un dépôt avec les valeurs de développement, de staging ou de production du coffre, en un clic : le même code, branché sur la base choisie.",
+      "commands": {
+        "open": {
+          "title": "Staging ou production",
+          "description": "Les scripts du dépôt, chacun lançable en dev, staging ou production.",
+          "args": {
+            "repo": "Dépôt"
+          }
+        },
+        "run": {
+          "title": "Lancer un script sur un environnement",
+          "description": "Ouvre un terminal avec les variables de l’environnement injectées.",
+          "args": {
+            "repo": "Dépôt",
+            "script": "Script de package.json",
+            "env": "Environnement"
+          }
+        }
+      },
+      "actions": {
+        "repo-env": "Staging ou production"
+      }
+    }
+  }
+}

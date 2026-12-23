@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-23T08:58:14.923Z",
+  "updated": "2026-12-23T09:36:04.334Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -99,6 +99,34 @@
           "version": "1.1.0",
           "integrity": "sha256-unUNAW+QBu/42XkZEKb9crD8PzqwNy/t7lhJ7mAa4hY=",
           "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "env-switch",
+      "name": "Staging or production",
+      "version": "1.0.0",
+      "description": "Runs the scripts of a repository against the development, staging or production values of the vault, in one click: the same code, plugged into the chosen database.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "files",
+        "vault",
+        "corral"
+      ],
+      "slots": [
+        "repo.tools"
+      ],
+      "path": "plugins/env-switch",
+      "integrity": "sha256-mXQ9Iz34cV8UCOpGwuVXtG+wL9HFjcHijt5bU3aUrM8=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-mXQ9Iz34cV8UCOpGwuVXtG+wL9HFjcHijt5bU3aUrM8=",
+          "date": "2026-12-23"
         }
       ]
     },

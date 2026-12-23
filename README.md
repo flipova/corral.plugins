@@ -4,7 +4,7 @@
 
 <!-- README.md is written by `npm run sync` from tools/readme.template.md and plugins/: edit the template or the manifests, never README.md (the CI checks it is up to date). -->
 
-The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 11 plugins are available here.
+The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 12 plugins are available here.
 
 - Extension: [flipova/corral](https://github.com/flipova/corral) · documentation: [flipova.github.io/corral](https://flipova.github.io/corral/)
 - This library: each `plugins/<id>` folder is a plugin, `catalog.json` gives their versions and their SHA-256 fingerprint.
@@ -37,6 +37,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`branch-ops`](#branch-ops) | Branch operations | 1.0.0 | process | Branches, graph: menu of a commit; Branches, graph: menu of a branch; Branches, graph: a branch dropped on another one |
 | [`ci-graph`](#ci-graph) | Pipeline graph | 1.2.0 | files | Pipelines of a repository, contract tab; Tools of a repository |
 | [`devenv`](#devenv) | Work environments | 1.1.0 | process, network, files | Home, quick actions; Tools of a repository |
+| [`env-switch`](#env-switch) | Staging or production | 1.0.0 | files, vault, corral | Tools of a repository |
 | [`forge-settings`](#forge-settings) | Forge settings | 1.0.0 | process | Security of a repository, Protection card; Repositories, toolbar menu |
 | [`github-forge`](#github-forge) | GitHub forge | 1.0.0 | process, vault | Vault, next to Publish |
 | [`oss-tools`](#oss-tools) | Open source tools | 1.0.0 | network, secrets | Tools of a repository; Repositories, toolbar menu; Versions, header |
@@ -129,6 +130,22 @@ Checks and installs what a kind of project needs on this computer (Node, React N
 - `setup` **Set up an environment**: Installs what is missing, in a terminal you can follow (after your confirmation).
 - `detect` **Detect the kinds of project of the fleet**: Reads the files of each cloned repository.
 - `stacks` **Kinds of project supported**: And the tools each needs.
+
+</details>
+
+<a id="env-switch"></a>
+### Staging or production (`env-switch` 1.0.0)
+
+Runs the scripts of a repository against the development, staging or production values of the vault, in one click: the same code, plugged into the chosen database.
+
+- **Permissions**: `files` (read and write files of the workspace), `vault` (read values of the vault (asked each time)), `corral` (run corral commands).
+- **Where**: **Staging or production** in Tools of a repository.
+- **Files**: [plugins/env-switch](plugins/env-switch) · [README](plugins/env-switch/README.md)
+
+<details><summary>Commands</summary>
+
+- `open` **Staging or production**: The scripts of the repository, each runnable on dev, staging or production.
+- `run` **Run a script on an environment**: Opens a terminal with the variables of the environment injected.
 
 </details>
 
@@ -454,6 +471,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `branch-ops` | Branch operations | 1.0.0 | process | Git operations on the graph of the branches: from the menu of a commit or a branch (switch, new branch, merge, rebase, cherry-pick, revert, tag, publish, delete) and by dragging a branch onto another one to merge it. Every operation is described and confirmed; a conflict stops it, nothing is forced. |
 | `ci-graph` | Pipeline graph | 1.2.0 | files | Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept. |
 | `devenv` | Work environments | 1.1.0 | process, network, files | Checks and installs what a kind of project needs on this computer (Node, React Native, Python, Java, C and C++, Go, Rust, .NET, PHP, Ruby, Flutter, Docker…), for the system detected, with the latest versions. |
+| `env-switch` | Staging or production | 1.0.0 | files, vault, corral | Runs the scripts of a repository against the development, staging or production values of the vault, in one click: the same code, plugged into the chosen database. |
 | `forge-settings` | Forge settings | 1.0.0 | process | Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab. |
 | `github-forge` | GitHub forge | 1.0.0 | process, vault | Publishes the vault (the Publish button of the Vault screen, when this plugin is enabled) to GitHub through the GitHub CLI without mixing the levels: repository (what every job reads, checks and installs included), environment (what only the deliveries read), organization (offered where GitHub allows it), and Dependabot for the secrets its updates need. Lists, changes and deletes the variables and secrets already on GitHub, and cleans up those neither the vault nor the pipeline knows. |
 | `oss-tools` | Open source tools | 1.0.0 | network, secrets | Reads the open source tools of the team for the repositories of the fleet: open errors (GlitchTip or Sentry), availability (Uptime Kuma status page), quality gate (SonarQube), last pipeline (Woodpecker CI). Declares a release in GlitchTip or Sentry. |
