@@ -1,7 +1,7 @@
 {
   "id": "runners",
   "name": "CI runners",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -79,6 +79,26 @@
             "required": true
           }
         ]
+      },
+      {
+        "id": "container",
+        "title": "Install the Linux runner in a container",
+        "description": "On Windows and macOS: the runner in a Linux container of Docker.",
+        "hidden": true
+      },
+      {
+        "id": "remove",
+        "title": "Remove a runner",
+        "description": "From the organization.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "id",
+            "label": "Runner id",
+            "type": "text",
+            "required": true
+          }
+        ]
       }
     ],
     "actions": [
@@ -131,6 +151,17 @@
           "description": "Dans une fenêtre flottante, où son journal montre chaque job qu'il exécute.",
           "args": {
             "name": "Runner"
+          }
+        },
+        "container": {
+          "title": "Installer le runner Linux dans un conteneur",
+          "description": "Sous Windows et macOS : le runner dans un conteneur Linux de Docker."
+        },
+        "remove": {
+          "title": "Retirer un runner",
+          "description": "De l'organisation.",
+          "args": {
+            "id": "Identifiant du runner"
           }
         }
       },

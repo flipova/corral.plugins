@@ -19,7 +19,10 @@
 const path = require('path');
 
 const LABEL = 'corral';
-const LOCAL = JSON.stringify(['self-hosted', LABEL]);
+// linux too: the pipelines are written for Linux (bash, apt, Linux containers), a Windows or macOS runner must not take them
+const LOCAL = JSON.stringify(['self-hosted', 'linux', LABEL]);
+const OLD_LOCAL = JSON.stringify(['self-hosted', LABEL]);
+const IMAGE = 'corral-runner:1';
 
 async function sh(corral, program, args, opts = {}) {
   const r = await corral.exec(program, args, { timeout: 120000, ...opts });
@@ -84,6 +87,9 @@ async function installedHere(corral) {
     const agent = (() => { try { return JSON.parse(cfg.replace(/^\uFEFF/, '')).agentName; } catch { return ''; } })();
     if (agent && !kept.some((k) => k.name === agent)) kept.push({ name: agent, dir });
   }
+  // the Linux runners of this computer that live in a container (Windows, macOS)
+  const ps = await corral.exec('docker', ['ps', '-a', '--filter', 'label=corral.runner=1', '--format', '{{.Names}}\t{{.State}}'], { timeout: 15000 }).catch(() => ({ code: 1, stdout: '' }));
+  if (ps.code === 0) for (const line of ps.stdout.split('\n').filter(Boolean)) { const [name, state] = line.split('\t'); if (!kept.some((k) => k.name === name)) kept.push({ name, container: true, state }); }
   // a runner named for this computer (corral-<system>-<host>, as the install names it) is in its usual folder
   const host = ((await corral.exec('hostname', [], { timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout || '').trim().replace(/[^A-Za-z0-9.-]/g, '').slice(0, 30);
   const mine = host ? `corral-${corral.os.platform}-${host}`.slice(0, 60) : '';
@@ -150,16 +156,17 @@ module.exports = {
     const here = await installedHere(corral);
     const list = json(await api(corral, o, `orgs/${o.org}/actions/runners?per_page=100`));
     const runners = list?.runners || [];
-    const online = runners.filter((r) => r.status === 'online' && r.labels?.some((l) => l.name === LABEL));
+    const online = runners.filter((r) => r.status === 'online' && r.labels?.some((l) => l.name === LABEL) && r.labels?.some((l) => l.name.toLowerCase() === 'linux'));
     const docker = (await corral.exec('docker', ['version', '--format', '{{.Server.Version}}'], { timeout: 15000 }).catch(() => ({ code: 1 }))).code === 0;
     const scopes = await scopesOf(corral, o);
     const admin = !!list || (scopes || []).includes('admin:org');
+    const old = sw.repos.filter((r) => r.value === OLD_LOCAL);
     const onLocal = sw.repos.filter((r) => r.value === LOCAL);
     const priv = sw.repos.filter((r) => r.private);
     const rowOf = (r) => ({
       id: r.name,
       tone: r.value === LOCAL ? (online.length ? 'ok' : 'bad') : '',
-      cells: { what: r.name, state: r.value === LOCAL ? 'your runners' : r.value ? 'GitHub machines (set)' : 'GitHub machines', detail: (r.private ? 'private' : 'public: pull requests from forks stay on GitHub machines') + (r.value === LOCAL && !online.length ? ' · no runner online: the jobs wait' : '') },
+      cells: { what: r.name, state: r.value === LOCAL ? 'your runners' : r.value === OLD_LOCAL ? 'your runners (old setting: update it)' : r.value ? 'GitHub machines (set)' : 'GitHub machines', detail: (r.private ? 'private' : 'public: pull requests from forks stay on GitHub machines') + (r.value === LOCAL && !online.length ? ' · no runner online: the jobs wait' : '') },
       actions: [
         ...(r.value === LOCAL ? [] : [{ label: 'My runners', text: true, icon: 'server', command: 'use', args: { ids: r.name, mode: 'local' }, ...(r.private ? {} : { confirm: `${r.name} is public: its minutes are free on GitHub machines. Run it on your runners anyway? Pull requests from forks stay on GitHub machines.` }) }]),
         ...(r.value === LOCAL ? [{ label: 'GitHub', text: true, icon: 'globe', command: 'use', args: { ids: r.name, mode: 'hosted' } }] : []),
@@ -170,10 +177,14 @@ module.exports = {
       ...sw.repos.map(rowOf),
       ...runners.map((r) => {
         const mine = here.find((x) => x.name.toLowerCase() === r.name.toLowerCase());
+        const linux = (r.labels || []).some((l) => l.name.toLowerCase() === 'linux');
         return {
-          id: `runner:${r.id}`, tone: r.status === 'online' ? (r.busy ? 'info' : 'ok') : 'warn',
-          cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}${mine ? ' · on this computer' : ''}` },
-          actions: mine ? [{ label: r.status === 'online' ? 'Logs' : 'Start', text: true, icon: r.status === 'online' ? 'terminal' : 'play', command: 'start', args: { name: r.name } }] : [],
+          id: `runner:${r.id}`, tone: !linux ? 'warn' : r.status === 'online' ? (r.busy ? 'info' : 'ok') : 'warn',
+          cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}${mine ? (mine.container ? ' · in a container on this computer' : ' · on this computer') : ''}${linux ? '' : ' · not Linux: the pipelines cannot run there'}` },
+          actions: [
+            ...(mine && linux ? [{ label: r.status === 'online' ? 'Logs' : 'Start', text: true, icon: r.status === 'online' ? 'terminal' : 'play', command: 'start', args: { name: r.name } }] : []),
+            ...(!linux ? [{ label: 'Remove', text: true, icon: 'trash', command: 'remove', args: { id: String(r.id), name: r.name }, danger: true, confirm: `Remove the runner ${r.name} from ${o.org}? The pipelines are written for Linux: install the Linux runner (in a container on this computer) instead.` }] : []),
+          ],
         };
       }),
       { id: 'system:gh', tone: admin ? 'ok' : 'warn', cells: { what: 'GitHub CLI', state: scopes === null ? 'not signed in' : admin ? 'can manage the runners' : 'missing the admin:org scope', detail: admin ? '' : 'one click: Authorize, then follow the terminal' }, actions: admin ? [] : [{ label: 'Authorize', text: true, icon: 'key', command: 'authorize' }] },
@@ -188,6 +199,7 @@ module.exports = {
         rows,
         problems: list ? [] : [scopes === null ? 'The GitHub CLI is not signed in: gh auth login, then Authorize' : `The runners of ${o.org} cannot be read: Authorize (admin:org), with an account that administers ${o.org}`],
         actions: [
+          ...(old.length ? [{ label: `Update ${old.length} old setting(s)`, icon: 'sync', kind: 'primary', command: 'use', args: { ids: old.map((r) => r.name).join(','), mode: 'local' }, title: 'They ask for any self-hosted runner, Windows included: now Linux runners only' }] : []),
           { label: 'Private ones: my runners', icon: 'server', command: 'use', kind: 'primary', args: { scope: 'private', mode: 'local' }, confirm: `Run the ${priv.length} private repositories on your runners labelled "corral"?${none}` },
           { label: 'All: my runners', icon: 'server', command: 'use', args: { scope: 'all', mode: 'local' }, confirm: `Run the ${sw.repos.length} repositories, public ones too, on your runners? The minutes of public repositories are free on GitHub machines; pull requests from forks always stay there.${none}` },
           { label: 'Selection: my runners', icon: 'server', command: 'use', selection: true, args: { mode: 'local' }, confirm: `Run the {n} selected repositories on your runners?${none}` },
@@ -241,9 +253,57 @@ module.exports = {
   async start({ name = '', dir = '' }, corral) {
     const r = dir ? { name, dir } : (await installedHere(corral)).find((x) => x.name.toLowerCase() === String(name).toLowerCase());
     if (!r) throw new Error(`${name}: not installed on this computer.`);
+    if (r.container) {
+      const st = await sh(corral, 'docker', ['start', r.name]);
+      if (st.code) throw new Error(`docker start: ${why(st)}`);
+      await corral.terminal(`runner ${r.name}`, [`docker logs -f --tail 80 ${r.name}`], { window: true });
+      await corral.out(`${r.name}: running in its container (it restarts with Docker); the window shows its log, closing it does not stop the runner.`, 'info');
+      return;
+    }
     const win = corral.os.platform === 'win32';
     await corral.terminal(`runner ${r.name}`, [`cd "${r.dir}"`, win ? '.\\run.cmd' : './run.sh'], { window: true });
     await corral.out(`${r.name}: started in its window (closing the window stops it).`, 'info');
+  },
+
+  /**
+   * On Windows and macOS: the Linux runner in a container of Docker (the pipelines are written for Linux), with its own
+   * Docker daemon and its images kept in a volume; restarted by Docker with the computer. The registration token goes
+   * into the container through its standard input, never an environment variable.
+   */
+  async container(_args, corral) {
+    const o = await orgOf(corral);
+    const docker = await corral.exec('docker', ['info', '--format', '{{.OSType}}'], { timeout: 20000 }).catch(() => ({ code: 1, stdout: '' }));
+    if (docker.code || !/linux/i.test(docker.stdout)) { await corral.out('Docker (with Linux containers) is needed: Install Docker, start it, then Install a runner here again.', 'warn'); return module.exports.status({}, corral); }
+    const host = ((await corral.exec('hostname', [], { timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout || 'host').trim().replace(/[^A-Za-z0-9.-]/g, '').slice(0, 30).toLowerCase() || 'host';
+    const name = `corral-linux-${host}`.slice(0, 60);
+    if (!await corral.confirm(`Install the Linux runner of ${o.org} in a container on this computer (${name})?`, 'The pipelines are written for Linux, so on this computer the runner lives in a Linux container of Docker, with its own Docker daemon for the jobs that need one (privileged container) and its images kept between runs. The official runner is downloaded inside it and checked against its SHA-256. It executes the jobs of your repositories: use a computer you trust.')) return module.exports.status({}, corral);
+    const token = json(await api(corral, o, `orgs/${o.org}/actions/runners/registration-token`, { method: 'POST' }))?.token;
+    if (!token) { await corral.out('No registration token: Authorize gh (admin:org) first.', 'warn'); return module.exports.status({}, corral); }
+    await corral.out('Building the image of the runner (a few minutes the first time)…', 'info');
+    const b = await sh(corral, 'docker', ['build', '-t', IMAGE, path.join(__dirname, 'docker')], { timeout: 600000 });
+    if (b.code) throw new Error(`docker build: ${why(b)}`);
+    await sh(corral, 'docker', ['rm', '-f', name]);
+    const r = await sh(corral, 'docker', ['run', '-d', '--name', name, '--restart', 'unless-stopped', '--privileged', '--label', 'corral.runner=1',
+      '-e', `CORRAL_URL=https://${o.host}/${o.org}`, '-e', `CORRAL_NAME=${name}`, '-e', `CORRAL_LABELS=${LABEL},linux`,
+      '-v', `${name}-runner:/runner`, '-v', `${name}-docker:/var/lib/docker`, IMAGE]);
+    if (r.code) throw new Error(`docker run: ${why(r)}`);
+    const t = await sh(corral, 'docker', ['exec', '-i', name, 'sh', '-c', 'cat > /runner/.token'], { input: token });
+    if (t.code) throw new Error(`token: ${why(t)}`);
+    const installed = ((await corral.storage.get('installed').catch(() => null)) || []).filter((x) => x.name !== name);
+    await corral.storage.set('installed', [...installed, { name, container: true }]).catch(() => {});
+    await corral.terminal(`runner ${name}`, [`docker logs -f --tail 80 ${name}`], { window: true });
+    await corral.out(`${name}: started in its container; its log is in the window (closing it does not stop the runner).`, 'ok');
+    return module.exports.status({ fresh: '' }, corral);
+  },
+
+  /** Removes a runner from the organization (a Windows or macOS runner the pipelines cannot use). */
+  async remove({ id = '', name = '' }, corral) {
+    const o = await orgOf(corral);
+    if (!/^\d+$/.test(String(id))) throw new Error('Choose a runner.');
+    const r = await api(corral, o, `orgs/${o.org}/actions/runners/${id}`, { method: 'DELETE' });
+    if (r.code) throw new Error(`gh: ${why(r)}`);
+    await corral.out(`${name || id}: removed from ${o.org} (its folder on this computer can be deleted)`, 'ok');
+    return module.exports.status({}, corral);
   },
 
   /** Installs the official runner on this computer and registers it for the organization (label corral). */
@@ -255,6 +315,7 @@ module.exports = {
       await corral.out('gh needs the admin:org scope first: Authorize.', 'warn');
       return module.exports.status({}, corral);
     }
+    if (corral.os.platform !== 'linux') return module.exports.container({}, corral);
     const asset = await assetOf(corral);
     const host = ((await corral.exec('hostname', [], { timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout || 'host').trim().replace(/[^A-Za-z0-9.-]/g, '').slice(0, 30) || 'host';
     const name = `corral-${corral.os.platform}-${host}`.slice(0, 60);
@@ -284,7 +345,7 @@ module.exports = {
       await sh(corral, 'rm', ['-f', archive]);
     }
     // the token goes to the configuration program as an argument of a process, never into a terminal or a file
-    const cfg = await sh(corral, win ? path.join(dir, 'config.cmd') : path.join(dir, 'config.sh'), ['--unattended', '--url', `https://${o.host}/${o.org}`, '--token', token, '--name', name, '--labels', LABEL, '--work', '_work', '--replace'], { cwd: dir, timeout: 300000 });
+    const cfg = await sh(corral, win ? path.join(dir, 'config.cmd') : path.join(dir, 'config.sh'), ['--unattended', '--url', `https://${o.host}/${o.org}`, '--token', token, '--name', name, '--labels', `${LABEL},linux`, '--work', '_work', '--replace'], { cwd: dir, timeout: 300000 });
     if (cfg.code) throw new Error(`registration: ${why(cfg)}`);
     const installed = ((await corral.storage.get('installed').catch(() => null)) || []).filter((x) => x.name !== name);
     await corral.storage.set('installed', [...installed, { name, dir }]).catch(() => {});

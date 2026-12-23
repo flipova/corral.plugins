@@ -9,7 +9,7 @@ const base = (extra = {}) => fakeCorral({
   exec: {
     'gh api -X GET orgs/example/actions/variables/CORRAL_RUNS_ON': { code: 1, stderr: 'HTTP 404' },
     'gh api -X GET repos/example/app/actions/variables/CORRAL_RUNS_ON': { code: 1, stderr: 'HTTP 404' },
-    'gh api -X GET orgs/example/actions/runners': { stdout: JSON.stringify({ runners: [{ id: 1, name: 'box', status: 'online', busy: false, os: 'Linux', labels: [{ name: 'self-hosted' }, { name: 'corral' }] }] }) },
+    'gh api -X GET orgs/example/actions/runners': { stdout: JSON.stringify({ runners: [{ id: 1, name: 'box', status: 'online', busy: false, os: 'Linux', labels: [{ name: 'self-hosted' }, { name: 'Linux' }, { name: 'corral' }] }] }) },
     'docker version': { code: 0, stdout: '27.0' },
     'gh api -X GET repos/example/site': { stdout: '{"visibility":"public","private":false}' },
     'gh api -X GET repos/example/app': { stdout: '{"visibility":"private","private":true}' },
@@ -24,9 +24,9 @@ test('runners: one row per repository, the private ones switched by default', as
   assert.deepEqual(view.rows.slice(0, 2).map((r) => [r.id, r.cells.state]), [['app', 'GitHub machines'], ['site', 'GitHub machines']]);
   assert.ok(view.rows[1].actions[0].confirm.includes('public'));
   await plugin.use({ scope: 'private', mode: 'local' }, corral);
-  assert.deepEqual(corral.calls.filter((c) => c.line.startsWith('gh variable set')).map((c) => c.line), ['gh variable set CORRAL_RUNS_ON -R example/app --body ["self-hosted","corral"]']);
+  assert.deepEqual(corral.calls.filter((c) => c.line.startsWith('gh variable set')).map((c) => c.line), ['gh variable set CORRAL_RUNS_ON -R example/app --body ["self-hosted","linux","corral"]']);
   await plugin.use({ scope: 'all', mode: 'local' }, corral);
-  assert.ok(corral.calls.some((c) => c.line === 'gh variable set CORRAL_RUNS_ON -R example/site --body ["self-hosted","corral"]'));
+  assert.ok(corral.calls.some((c) => c.line === 'gh variable set CORRAL_RUNS_ON -R example/site --body ["self-hosted","linux","corral"]'));
   await plugin.use({ ids: 'site', mode: 'hosted' }, corral);
   assert.ok(corral.calls.some((c) => c.line === 'gh variable set CORRAL_RUNS_ON -R example/site --body "ubuntu-latest"'));
 });
@@ -68,4 +68,13 @@ test('runners: a runner of this computer starts in a floating window', async () 
   await plugin.start({ name: 'box' }, corral);
   const t = corral.calls.find((c) => c.terminal);
   assert.ok(t.lines[1] === './run.sh' || t.lines[1] === '.\\run.cmd');
+});
+
+test('runners: a Windows runner is not a target of the pipelines and can be removed', async () => {
+  const corral = base({ 'gh api -X GET orgs/example/actions/runners': { stdout: JSON.stringify({ runners: [{ id: 9, name: 'win', status: 'online', busy: false, os: 'Windows', labels: [{ name: 'self-hosted' }, { name: 'Windows' }, { name: 'corral' }] }] }) } });
+  const { view } = await plugin.status({}, corral);
+  const row = view.rows.find((r) => r.id === 'runner:9');
+  assert.match(row.cells.detail, /not Linux/);
+  assert.equal(row.actions[0].command, 'remove');
+  assert.match(view.notes[0], /^0 runner/);
 });
