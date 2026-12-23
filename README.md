@@ -1,302 +1,304 @@
-# Plugins de Corral
+[![Translate](https://img.shields.io/badge/translate-this_page-555?style=flat-square&logo=googletranslate&logoColor=white)](https://translate.google.com/translate?sl=auto&u=https%3A%2F%2Fgithub.com%2Fflipova%2Fcorral.plugins%2Fblob%2Fmain%2FREADME.md)
 
-<!-- README.md est écrit par `npm run sync` depuis tools/readme.template.md et plugins/ : modifier le modèle ou les manifestes, jamais README.md (la CI vérifie qu'il est à jour). -->
+# Corral plugins
 
-La bibliothèque de plugins de **[Corral](https://github.com/flipova/corral)**, l'extension VS Code qui pilote une flotte de dépôts (coffre, pipelines, versions, documents). Un plugin ajoute des commandes et des boutons dans les écrans de Corral, sans toucher à l'extension : 11 plugins sont disponibles ici.
+<!-- README.md is written by `npm run sync` from tools/readme.template.md and plugins/: edit the template or the manifests, never README.md (the CI checks it is up to date). -->
 
-- Extension : [flipova/corral](https://github.com/flipova/corral) · documentation : [flipova.github.io/corral](https://flipova.github.io/corral/)
-- Cette bibliothèque : chaque dossier `plugins/<id>` est un plugin, `catalog.json` donne leurs versions et leur empreinte SHA-256.
+The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 11 plugins are available here.
 
-![L'écran Plugins de Corral](docs/screens/plugins-light.png)
+- Extension: [flipova/corral](https://github.com/flipova/corral) · documentation: [flipova.github.io/corral](https://flipova.github.io/corral/)
+- This library: each `plugins/<id>` folder is a plugin, `catalog.json` gives their versions and their SHA-256 fingerprint.
 
-## Sommaire
+![The Plugins screen of Corral](docs/screens/plugins-light.png)
 
-- [Comment ça marche](#comment-ça-marche)
-- [Les plugins](#les-plugins)
-- [Utiliser un plugin](#utiliser-un-plugin)
-- [Détail des plugins](#détail-des-plugins)
-- [Créer un plugin](#créer-un-plugin)
-- [Contribuer à cette bibliothèque](#contribuer-à-cette-bibliothèque)
-- [Héberger ses propres plugins](#héberger-ses-propres-plugins)
-- [Outils de ce dépôt](#outils-de-ce-dépôt)
+## Contents
 
-## Comment ça marche
+- [How it works](#how-it-works)
+- [The plugins](#the-plugins)
+- [Using a plugin](#using-a-plugin)
+- [Plugin details](#plugin-details)
+- [Creating a plugin](#creating-a-plugin)
+- [Contributing to this library](#contributing-to-this-library)
+- [Hosting your own plugins](#hosting-your-own-plugins)
+- [Tools of this repository](#tools-of-this-repository)
 
-- **Isolé** : chaque commande d'un plugin tourne dans son propre processus Node, arrêté au bout de dix minutes. Le plugin ne voit pas Corral : il l'appelle par une API (`corral.*`), et chaque appel passe par Corral.
-- **Permissions** : un plugin déclare ce dont il a besoin (`process`, `network`, `files`, `vault`…). Corral les montre avant de l'activer et refuse tout appel non déclaré. Les valeurs du coffre sont demandées à chaque fois.
-- **Empreinte** : Corral calcule le SHA-256 des fichiers du plugin à l'activation. Si un fichier change, le plugin attend une nouvelle approbation.
-- **Pour toute la flotte** : `corral.plugins.json`, dans le dossier de départ, note les plugins activés, leur version et leur empreinte. Commité, il donne les mêmes plugins à toute l'équipe.
-- **Hors de l'extension** : aucun plugin n'est livré dans Corral. Ils viennent de cette bibliothèque (clonée dans l'espace de travail, ou mise en cache par Corral) ou du dossier `plugins/` du dossier de départ. Une mise à jour de Corral ne redemande donc jamais leur approbation.
+## How it works
 
-## Les plugins
+- **Isolated**: each command of a plugin runs in its own Node process, stopped after ten minutes. The plugin does not see Corral: it calls it through an API (`corral.*`), and every call goes through Corral.
+- **Permissions**: a plugin declares what it needs (`process`, `network`, `files`, `vault`…). Corral shows them before enabling it and refuses any call that was not declared. Values of the vault are asked each time.
+- **Fingerprint**: Corral computes the SHA-256 of the files of the plugin when it is enabled. If a file changes, the plugin waits for a new approval.
+- **For the whole fleet**: `corral.plugins.json`, in the starter folder, records the enabled plugins, their version and their fingerprint. Committed, it gives the same plugins to the whole team.
+- **Outside the extension**: no plugin ships inside Corral. They come from this library (cloned in the workspace, or cached by Corral) or from the `plugins/` folder of the starter folder. An update of Corral therefore never asks to approve them again.
 
-| Plugin | Nom | Version | Permissions | Où il apparaît |
+## The plugins
+
+| Plugin | Name | Version | Permissions | Where it appears |
 |---|---|---|---|---|
-| [`branch-ops`](#branch-ops) | Opérations sur les branches | 1.0.0 | process | Branches, graphe : menu d’un commit ; Branches, graphe : menu d’une branche ; Branches, graphe : une branche déposée sur une autre |
-| [`ci-graph`](#ci-graph) | Graphe du pipeline | 1.2.0 | files | Pipelines d’un dépôt, onglet contrat ; Outils d’un dépôt |
-| [`devenv`](#devenv) | Environnements de travail | 1.1.0 | process, network, files | Accueil, actions rapides ; Outils d’un dépôt |
-| [`forge-settings`](#forge-settings) | Réglages de la forge | 1.0.0 | process | Sécurité d’un dépôt, carte Protection ; Dépôts, menu de la barre d’outils |
-| [`github-forge`](#github-forge) | Forge GitHub | 1.0.0 | process, vault | Coffre, à côté de Publier |
-| [`oss-tools`](#oss-tools) | Outils open source | 1.0.0 | network, secrets | Outils d’un dépôt ; Dépôts, menu de la barre d’outils ; Versions, en-tête |
-| [`release-flow`](#release-flow) | Flow de release de l’écosystème | 1.1.0 | process, files | Versions, en-tête ; Dépôts, menu de la barre d’outils |
-| [`release-graph`](#release-graph) | Graphe des versions | 1.0.0 | process | Versions, en-tête |
-| [`vault-cloud`](#vault-cloud) | Coffre vers les plateformes | 1.0.0 | network, vault, secrets, process | Coffre, à côté de Publier |
-| [`vault-targets`](#vault-targets) | Destinations du coffre | 1.0.0 | network, vault, secrets | Coffre, à côté de Publier |
-| [`workflow-runs`](#workflow-runs) | Runs sur la forge | 1.0.1 | process | Pipelines d’un dépôt, onglet contrat ; Outils d’un dépôt ; Dépôts, menu de la barre d’outils |
+| [`branch-ops`](#branch-ops) | Branch operations | 1.0.0 | process | Branches, graph: menu of a commit; Branches, graph: menu of a branch; Branches, graph: a branch dropped on another one |
+| [`ci-graph`](#ci-graph) | Pipeline graph | 1.2.0 | files | Pipelines of a repository, contract tab; Tools of a repository |
+| [`devenv`](#devenv) | Work environments | 1.1.0 | process, network, files | Home, quick actions; Tools of a repository |
+| [`forge-settings`](#forge-settings) | Forge settings | 1.0.0 | process | Security of a repository, Protection card; Repositories, toolbar menu |
+| [`github-forge`](#github-forge) | GitHub forge | 1.0.0 | process, vault | Vault, next to Publish |
+| [`oss-tools`](#oss-tools) | Open source tools | 1.0.0 | network, secrets | Tools of a repository; Repositories, toolbar menu; Versions, header |
+| [`release-flow`](#release-flow) | Release flow of the ecosystem | 1.1.0 | process, files | Versions, header; Repositories, toolbar menu |
+| [`release-graph`](#release-graph) | Versions graph | 1.0.0 | process | Versions, header |
+| [`vault-cloud`](#vault-cloud) | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Vault, next to Publish |
+| [`vault-targets`](#vault-targets) | Vault destinations | 1.0.0 | network, vault, secrets | Vault, next to Publish |
+| [`workflow-runs`](#workflow-runs) | Runs on the forge | 1.0.1 | process | Pipelines of a repository, contract tab; Tools of a repository; Repositories, toolbar menu |
 
-## Utiliser un plugin
+## Using a plugin
 
-1. **Installer Corral** depuis le Marketplace de VS Code ou Open VSX (dépôt [flipova/corral](https://github.com/flipova/corral)).
-2. **Ouvrir l'écran Plugins** (barre de gauche de Corral, ou Ctrl+K puis « Plugins »). La bibliothèque est trouvée toute seule : le clone `corral.plugins` de l'espace de travail, sinon ce dépôt, récupéré par **Mettre à jour la bibliothèque** (réglage `corral.pluginsRepository`).
-3. **Activer** le plugin voulu : Corral montre ses permissions et demande l'accord. Une courte visite montre ensuite où il ajoute des boutons.
-4. **Lancer** une commande depuis l'écran Plugins, ou depuis le bouton qu'il ajoute dans un écran (Versions, Pipelines, Dépôts…). Les résultats s'affichent en liste, en tableau ou en graphe ; la sortie détaillée va dans le terminal en bas.
+1. **Install Corral** from the VS Code Marketplace or Open VSX (repository [flipova/corral](https://github.com/flipova/corral)).
+2. **Open the Plugins screen** (left bar of Corral, or Ctrl+K then "Plugins"). The library is found on its own: the `corral.plugins` clone of the workspace, else this repository, fetched by **Update the library** (setting `corral.pluginsRepository`).
+3. **Enable** the plugin you want: Corral shows its permissions and asks for your agreement. A short tour then shows where it adds buttons.
+4. **Run** a command from the Plugins screen, or from the button it adds in a screen (Versions, Pipelines, Repositories, Security…). Results show as a list, a table or a graph; the detailed output goes to the terminal at the bottom.
 
-| Écran Plugins (sombre) | Un plugin à approuver |
+| Plugins screen (dark) | A plugin to approve |
 |---|---|
-| ![Plugins, thème sombre](docs/screens/plugins-dark.png) | ![Approbation](docs/screens/plugin-approve.png) |
+| ![Plugins, dark theme](docs/screens/plugins-dark.png) | ![Approval](docs/screens/plugin-approve.png) |
 
-| Une vue tableau (workflow-runs) | Une vue graphe (release-flow) |
+| A table view (workflow-runs) | A graph view (release-flow) |
 |---|---|
-| ![Tableau des runs](docs/screens/view-table.png) | ![Flow de release](docs/screens/view-graph.png) |
+| ![Table of the runs](docs/screens/view-table.png) | ![Release flow](docs/screens/view-graph.png) |
 
-![Réglages de la forge d'un dépôt (forge-settings), depuis l'écran Sécurité](docs/screens/forge-settings.png)
+![Forge settings of a repository (forge-settings), from the Security screen](docs/screens/forge-settings.png)
 
-En ligne de commande (panneau de Corral ou terminal *Corral*) :
+From the command line (Corral panel or *Corral* terminal):
 
 ```sh
-corral plugin list                      # les plugins et leur état
-corral plugin enable <id>               # activer (ou approuver de nouveaux fichiers)
-corral plugin run <id> <commande> --repo flipova.app
+corral plugin list                      # the plugins and their state
+corral plugin enable <id>               # enable (or approve new files)
+corral plugin run <id> <command> --repo flipova.app
 corral plugin disable <id>
-corral plugin library                   # récupérer ou mettre à jour la bibliothèque
-corral plugin install <url-git>#plugins/<id>   # un plugin d'un autre dépôt, dans plugins/ du dossier de départ
+corral plugin library                   # fetch or update the library
+corral plugin install <git-url>#plugins/<id>   # a plugin of another repository, into plugins/ of the starter folder
 ```
 
-## Détail des plugins
+## Plugin details
 
 <a id="branch-ops"></a>
-### Opérations sur les branches (`branch-ops` 1.0.0)
+### Branch operations (`branch-ops` 1.0.0)
 
-Des opérations git sur le graphe des branches : depuis le menu d’un commit ou d’une branche (activer, nouvelle branche, fusionner, rebaser, cherry-pick, annuler, étiqueter, publier, supprimer) et en glissant une branche sur une autre pour la fusionner. Chaque opération est décrite et confirmée ; un conflit l’arrête, rien n’est forcé.
+Git operations on the graph of the branches: from the menu of a commit or a branch (switch, new branch, merge, rebase, cherry-pick, revert, tag, publish, delete) and by dragging a branch onto another one to merge it. Every operation is described and confirmed; a conflict stops it, nothing is forced.
 
-- **Permissions** : `process` (lancer des programmes et ouvrir des terminaux).
-- **Où** : **Activer** dans Branches, graphe : menu d’un commit ; **Nouvelle branche ici** dans Branches, graphe : menu d’un commit ; **Copier sur la branche courante** dans Branches, graphe : menu d’un commit ; **Annuler ce commit** dans Branches, graphe : menu d’un commit ; **Étiqueter ce commit** dans Branches, graphe : menu d’un commit ; **Activer** dans Branches, graphe : menu d’une branche ; **Nouvelle branche ici** dans Branches, graphe : menu d’une branche ; **Fusionner dans…** dans Branches, graphe : menu d’une branche ; **Rebaser sur…** dans Branches, graphe : menu d’une branche ; **Publier la branche** dans Branches, graphe : menu d’une branche ; **Supprimer la branche** dans Branches, graphe : menu d’une branche ; **Fusionner** dans Branches, graphe : une branche déposée sur une autre.
-- **Fichiers** : [plugins/branch-ops](plugins/branch-ops) · [README](plugins/branch-ops/README.md)
+- **Permissions**: `process` (run programs and open terminals).
+- **Where**: **Switch to it** in Branches, graph: menu of a commit; **New branch here** in Branches, graph: menu of a commit; **Copy onto the current branch** in Branches, graph: menu of a commit; **Undo this commit** in Branches, graph: menu of a commit; **Tag this commit** in Branches, graph: menu of a commit; **Switch to it** in Branches, graph: menu of a branch; **New branch here** in Branches, graph: menu of a branch; **Merge into…** in Branches, graph: menu of a branch; **Rebase onto…** in Branches, graph: menu of a branch; **Publish the branch** in Branches, graph: menu of a branch; **Delete the branch** in Branches, graph: menu of a branch; **Merge** in Branches, graph: a branch dropped on another one.
+- **Files**: [plugins/branch-ops](plugins/branch-ops) · [README](plugins/branch-ops/README.md)
 
-<details><summary>Commandes</summary>
+<details><summary>Commands</summary>
 
-- `switch` **Activer** : La branche, ou le commit (détaché).
-- `branch` **Nouvelle branche ici** : Une branche depuis ce commit ou cette branche, activée.
-- `merge` **Fusionner dans…** : La branche dans une autre (un dépôt sur une branche le fait).
-- `rebase` **Rebaser sur…** : Ses commits rejoués sur une autre branche (jamais poussé de force).
-- `cherry-pick` **Copier sur la branche courante** : Cherry-pick de ce commit.
-- `revert` **Annuler ce commit** : Un nouveau commit qui l’inverse.
-- `tag` **Étiqueter ce commit** : Un tag annoté (une version).
-- `publish` **Publier la branche** : git push --set-upstream origin.
-- `delete` **Supprimer la branche** : Branche locale, fusionnée ou non (demandé).
+- `switch` **Switch to it**: The branch, or the commit (detached).
+- `branch` **New branch here**: A branch from this commit or branch, switched to.
+- `merge` **Merge into…**: The branch into another one (a drop on a branch does it).
+- `rebase` **Rebase onto…**: Its commits replayed on another branch (never pushed by force).
+- `cherry-pick` **Copy onto the current branch**: Cherry-pick of this commit.
+- `revert` **Undo this commit**: A new commit reversing it.
+- `tag` **Tag this commit**: An annotated tag (a version).
+- `publish` **Publish the branch**: git push --set-upstream origin.
+- `delete` **Delete the branch**: Local branch, merged or not (asked).
 
 </details>
 
 <a id="ci-graph"></a>
-### Graphe du pipeline (`ci-graph` 1.2.0)
+### Pipeline graph (`ci-graph` 1.2.0)
 
-Affiche ci/ci.yml d’un dépôt sous forme de graphe de nœuds reliés, et le modifie : comment une étape s’exécute, choix d’un sous-workflow du registre et de ses entrées, ajout ou retrait d’étapes, déplacement d’une étape vers une autre piste ou voie, ajout d’une piste. Corral vérifie le résultat et montre le changement avant d’écrire ci/ci.yml ; la position des nœuds est gardée.
+Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept.
 
-- **Permissions** : `files` (lire et écrire des fichiers de l’espace de travail).
-- **Où** : **Vue graphe** dans Pipelines d’un dépôt, onglet contrat ; **Graphe du pipeline** dans Outils d’un dépôt.
-- **Fichiers** : [plugins/ci-graph](plugins/ci-graph) · [README](plugins/ci-graph/README.md)
+- **Permissions**: `files` (read and write files of the workspace).
+- **Where**: **Graph view** in Pipelines of a repository, contract tab; **Pipeline graph** in Tools of a repository.
+- **Files**: [plugins/ci-graph](plugins/ci-graph) · [README](plugins/ci-graph/README.md)
 
-<details><summary>Commandes</summary>
+<details><summary>Commands</summary>
 
-- `graph` **Graphe du pipeline** : Lit ci/ci.yml et l’ouvre sous forme de graphe, modifiable.
+- `graph` **Graph of the pipeline**: Reads ci/ci.yml and opens it as a graph, editable.
 
 </details>
 
 <a id="devenv"></a>
-### Environnements de travail (`devenv` 1.1.0)
+### Work environments (`devenv` 1.1.0)
 
-Vérifie et installe ce dont un type de projet a besoin sur cet ordinateur (Node, React Native, Python, Java, C et C++, Go, Rust, .NET, PHP, Ruby, Flutter, Docker…), pour le système détecté, avec les dernières versions.
+Checks and installs what a kind of project needs on this computer (Node, React Native, Python, Java, C and C++, Go, Rust, .NET, PHP, Ruby, Flutter, Docker…), for the system detected, with the latest versions.
 
-- **Permissions** : `process` (lancer des programmes et ouvrir des terminaux), `network` (accéder au réseau), `files` (lire et écrire des fichiers de l’espace de travail).
-- **Où** : **Vérifier l’environnement de travail** dans Accueil, actions rapides ; **Mettre en place l’environnement de travail** dans Outils d’un dépôt.
-- **Fichiers** : [plugins/devenv](plugins/devenv) · [README](plugins/devenv/README.md)
+- **Permissions**: `process` (run programs and open terminals), `network` (reach the network), `files` (read and write files of the workspace).
+- **Where**: **Check the work environment** in Home, quick actions; **Set up the work environment** in Tools of a repository.
+- **Files**: [plugins/devenv](plugins/devenv) · [README](plugins/devenv/README.md)
 
-<details><summary>Commandes</summary>
+<details><summary>Commands</summary>
 
-- `check` **Vérifier un environnement** : Ce qui est installé, sa version, la dernière, ce qui manque.
-- `setup` **Mettre en place un environnement** : Installe ce qui manque, dans un terminal que vous suivez (après votre confirmation).
-- `detect` **Détecter les types de projet de la flotte** : Lit les fichiers de chaque dépôt cloné.
-- `stacks` **Types de projet pris en charge** : Et les outils de chacun.
+- `check` **Check an environment**: What is installed, its version, the latest one, what is missing.
+- `setup` **Set up an environment**: Installs what is missing, in a terminal you can follow (after your confirmation).
+- `detect` **Detect the kinds of project of the fleet**: Reads the files of each cloned repository.
+- `stacks` **Kinds of project supported**: And the tools each needs.
 
 </details>
 
 <a id="forge-settings"></a>
-### Réglages de la forge (`forge-settings` 1.0.0)
+### Forge settings (`forge-settings` 1.0.0)
 
-Vérifie et applique les réglages de la forge que la conformité de Corral ne voit pas dans les fichiers : une règle sur la branche par défaut (pull request et approbations), les tags de version protégés, les alertes et mises à jour de sécurité Dependabot, la détection de secrets et la protection des pushs, le signalement privé de vulnérabilités, un jeton des workflows en lecture seule qui peut ouvrir des pull requests, les réglages de fusion, le wiki, la description et les sujets. Depuis la carte Protection de l’écran Sécurité pour un dépôt, ou pour toute la flotte ; chaque changement est confirmé. GitHub par gh, GitLab par glab.
+Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab.
 
-- **Permissions** : `process` (lancer des programmes et ouvrir des terminaux).
-- **Où** : **Réglages de la forge** dans Sécurité d’un dépôt, carte Protection ; **Réglages de la forge** dans Dépôts, menu de la barre d’outils.
-- **Fichiers** : [plugins/forge-settings](plugins/forge-settings) · [README](plugins/forge-settings/README.md)
+- **Permissions**: `process` (run programs and open terminals).
+- **Where**: **Forge settings** in Security of a repository, Protection card; **Forge settings** in Repositories, toolbar menu.
+- **Files**: [plugins/forge-settings](plugins/forge-settings) · [README](plugins/forge-settings/README.md)
 
-<details><summary>Commandes</summary>
+<details><summary>Commands</summary>
 
-- `check` **Réglages de la forge** : Les réglages de la forge d’un dépôt, comparés à la politique, à appliquer un par un ou par sélection.
-- `fleet` **Réglages de la forge de la flotte** : Ce que chaque dépôt doit corriger sur la forge, et toutes les corrections appliquées d’un coup sur une sélection.
+- `check` **Forge settings**: The settings of the forge of a repository, compared to the policy, to apply one by one or by selection.
+- `fleet` **Forge settings of the fleet**: What each repository has to fix on the forge, and every fix applied at once on a selection.
 
 </details>
 
 <a id="github-forge"></a>
-### Forge GitHub (`github-forge` 1.0.0)
+### GitHub forge (`github-forge` 1.0.0)
 
-Publie le coffre (le bouton Publier de l’écran Coffre, quand ce plugin est activé) sur GitHub par la CLI GitHub sans mélanger les niveaux : dépôt (ce que lisent tous les jobs, vérifications et installations comprises), environnement (ce que seules les livraisons lisent), organisation (proposée là où GitHub le permet), et Dependabot pour les secrets dont ses mises à jour ont besoin. Liste, modifie et supprime les variables et secrets déjà sur GitHub, et range ceux que ni le coffre ni le pipeline ne connaissent.
+Publishes the vault (the Publish button of the Vault screen, when this plugin is enabled) to GitHub through the GitHub CLI without mixing the levels: repository (what every job reads, checks and installs included), environment (what only the deliveries read), organization (offered where GitHub allows it), and Dependabot for the secrets its updates need. Lists, changes and deletes the variables and secrets already on GitHub, and cleans up those neither the vault nor the pipeline knows.
 
-- **Permissions** : `process` (lancer des programmes et ouvrir des terminaux), `vault` (lire des valeurs du coffre (demandé à chaque fois)).
-- **Où** : **Sur GitHub…** dans Coffre, à côté de Publier ; **Ranger GitHub** dans Coffre, à côté de Publier.
-- **Fichiers** : [plugins/github-forge](plugins/github-forge) · [README](plugins/github-forge/README.md)
+- **Permissions**: `process` (run programs and open terminals), `vault` (read values of the vault (asked each time)).
+- **Where**: **On GitHub…** in Vault, next to Publish; **Clean up GitHub** in Vault, next to Publish.
+- **Files**: [plugins/github-forge](plugins/github-forge) · [README](plugins/github-forge/README.md)
 
-<details><summary>Commandes</summary>
+<details><summary>Commands</summary>
 
-- `publish` **Publier le coffre sur GitHub** : Chaque entrée à son niveau (dépôt, environnement, organisation), et Dependabot quand sa configuration la lit.
-- `remote` **Variables et secrets sur GitHub** : Tous les niveaux d’un dépôt, comparés au coffre.
-- `set` **Modifier une variable ou un secret sur GitHub** : Sa valeur depuis le coffre ou saisie (un secret passe par l’entrée standard, jamais affiché).
-- `delete` **Supprimer une variable ou un secret sur GitHub** : Après votre confirmation.
-- `clean` **Ranger GitHub** : Les variables et secrets que ni le coffre ni le pipeline ne connaissent (laissés par une ancienne configuration), à supprimer après votre choix.
+- `publish` **Publish the vault to GitHub**: Each entry at its level (repository, environment, organization), Dependabot as well when its configuration reads it.
+- `remote` **Variables and secrets on GitHub**: Every level of a repository, compared with the vault.
+- `set` **Change a variable or a secret on GitHub**: Its value from the vault or typed (a secret goes through the standard input, never shown).
+- `delete` **Delete a variable or a secret on GitHub**: After your confirmation.
+- `clean` **Clean up GitHub**: The variables and secrets neither the vault nor the pipeline knows (left by an older setup), to delete after your choice.
 
 </details>
 
 <a id="oss-tools"></a>
-### Outils open source (`oss-tools` 1.0.0)
+### Open source tools (`oss-tools` 1.0.0)
 
-Lit les outils open source de l’équipe pour les dépôts de la flotte : erreurs ouvertes (GlitchTip ou Sentry), disponibilité (page de statut Uptime Kuma), quality gate (SonarQube), dernier pipeline (Woodpecker CI). Déclare une version dans GlitchTip ou Sentry.
+Reads the open source tools of the team for the repositories of the fleet: open errors (GlitchTip or Sentry), availability (Uptime Kuma status page), quality gate (SonarQube), last pipeline (Woodpecker CI). Declares a release in GlitchTip or Sentry.
 
-- **Permissions** : `network` (accéder au réseau), `secrets` (garder ses propres secrets dans VS Code).
-- **Où** : **Outils open source** dans Outils d’un dépôt ; **État dans les outils open source** dans Dépôts, menu de la barre d’outils ; **Déclarer dans GlitchTip / Sentry** dans Versions, en-tête.
-- **Fichiers** : [plugins/oss-tools](plugins/oss-tools) · [README](plugins/oss-tools/README.md)
+- **Permissions**: `network` (reach the network), `secrets` (keep its own secrets in VS Code).
+- **Where**: **Open source tools** in Tools of a repository; **State in the open source tools** in Repositories, toolbar menu; **Declare in GlitchTip / Sentry** in Versions, header.
+- **Files**: [plugins/oss-tools](plugins/oss-tools) · [README](plugins/oss-tools/README.md)
 
-<details><summary>Commandes</summary>
+<details><summary>Commands</summary>
 
-- `configure` **Configurer un outil** : Adresse, noms et jeton (le jeton reste dans VS Code) ; testé sur un dépôt de la flotte.
-- `tools` **Outils et leurs réglages** : Ce qui est configuré, sans les jetons.
-- `repo` **État d’un dépôt** : Erreurs, disponibilité, qualité, pipeline d’un dépôt.
-- `fleet` **État de la flotte** : La même chose pour les dépôts sélectionnés (ou tous les activés).
-- `release` **Déclarer une version (GlitchTip / Sentry)** : Pour rattacher les erreurs à la version.
+- `configure` **Configure a tool**: Address, names and token (the token stays in VS Code); tested on a repository of the fleet.
+- `tools` **Tools and their settings**: What is configured, without the tokens.
+- `repo` **State of a repository**: Errors, availability, quality, pipeline of one repository.
+- `fleet` **State of the fleet**: The same for the selected repositories (or all enabled ones).
+- `release` **Declare a release (GlitchTip / Sentry)**: So that errors are tied to the version.
 
 </details>
 
 <a id="release-flow"></a>
-### Flow de release de l’écosystème (`release-flow` 1.1.0)
+### Release flow of the ecosystem (`release-flow` 1.1.0)
 
-Les releases de tout l’écosystème en flow, dans l’ordre des dépendances (repos.deps.txt) : une colonne par vague, ce que chaque dépôt publierait (sa dernière version, les commits depuis, la prochaine version conseillée), un canal (latest, rc, beta, alpha) et un type de version (conseillé par dépôt, patch, minor, major, next) comme pour les releases de Corral, et un lancement qui publie vague par vague par le pipeline de chaque dépôt, en attendant qu’une vague soit livrée avant de lancer la suivante.
+The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), a channel (latest, rc, beta, alpha) and a kind of version (advised per repository, patch, minor, major, next) as in the releases of Corral, and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one.
 
-- **Permissions** : `process` (lancer des programmes et ouvrir des terminaux), `files` (lire et écrire des fichiers de l’espace de travail).
-- **Où** : **Flow de l’écosystème** dans Versions, en-tête ; **Flow de release** dans Dépôts, menu de la barre d’outils.
-- **Fichiers** : [plugins/release-flow](plugins/release-flow) · [README](plugins/release-flow/README.md)
+- **Permissions**: `process` (run programs and open terminals), `files` (read and write files of the workspace).
+- **Where**: **Ecosystem flow** in Versions, header; **Release flow** in Repositories, toolbar menu.
+- **Files**: [plugins/release-flow](plugins/release-flow) · [README](plugins/release-flow/README.md)
 
-<details><summary>Commandes</summary>
+<details><summary>Commands</summary>
 
-- `flow` **Flow de release** : Les vagues de l’écosystème et ce que chaque dépôt publierait.
-- `run` **Publier l’écosystème** : Vague par vague : lance le pipeline de chaque dépôt avec sa version conseillée, attend que la vague soit livrée, puis continue. Un lancement interrompu reprend où il s’est arrêté.
-- `release` **Publier un dépôt** : Lance le pipeline d’un dépôt avec sa version conseillée.
-- `reset` **Oublier le lancement en cours** : Le prochain lancement repart de la première vague.
+- `flow` **Release flow**: The waves of the ecosystem and what each repository would release.
+- `run` **Release the ecosystem**: Wave by wave: dispatches the pipeline of each repository with its advised version, waits until the wave is delivered, then goes on. Stopped runs resume where they stopped.
+- `release` **Release one repository**: Dispatches the pipeline of one repository with its advised version.
+- `reset` **Forget the run in progress**: The next run starts again from the first wave.
 
 </details>
 
 <a id="release-graph"></a>
-### Graphe des versions (`release-graph` 1.0.0)
+### Versions graph (`release-graph` 1.0.0)
 
-Les versions d’un dépôt en graphe : une voie par canal (stable, rc, beta, alpha), un lien vers la version suivante et d’une préversion vers la version stable qu’elle est devenue ; un clic montre la date, l’auteur et les commits depuis la version précédente.
+The versions of a repository as a graph: one lane per channel (stable, rc, beta, alpha), a wire to the next version and from a prerelease to the stable version it became; a click shows the date, the author and the commits since the version before.
 
-- **Permissions** : `process` (lancer des programmes et ouvrir des terminaux).
-- **Où** : **Vue graphe** dans Versions, en-tête.
-- **Fichiers** : [plugins/release-graph](plugins/release-graph) · [README](plugins/release-graph/README.md)
+- **Permissions**: `process` (run programs and open terminals).
+- **Where**: **Graph view** in Versions, header.
+- **Files**: [plugins/release-graph](plugins/release-graph) · [README](plugins/release-graph/README.md)
 
-<details><summary>Commandes</summary>
+<details><summary>Commands</summary>
 
-- `graph` **Graphe des versions** : Les tags du dépôt, par canal.
+- `graph` **Graph of the versions**: The tags of the repository, by channel.
 
 </details>
 
 <a id="vault-cloud"></a>
-### Coffre vers les plateformes (`vault-cloud` 1.0.0)
+### Vault to hosting platforms (`vault-cloud` 1.0.0)
 
-Envoie les valeurs du coffre vers les plateformes d’hébergement : Supabase, Cloudflare Workers et Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku par leurs API, Expo (EAS) par son CLI, installé s’il manque. Ajoute une destination à côté de Publier dans l’écran Coffre.
+Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers and Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku through their APIs, Expo (EAS) through its CLI, installed if missing. Adds a destination next to Publish in the Vault screen.
 
-- **Permissions** : `network` (accéder au réseau), `vault` (lire des valeurs du coffre (demandé à chaque fois)), `secrets` (garder ses propres secrets dans VS Code), `process` (lancer des programmes et ouvrir des terminaux).
-- **Où** : **Plateforme d’hébergement…** dans Coffre, à côté de Publier.
-- **Fichiers** : [plugins/vault-cloud](plugins/vault-cloud) · [README](plugins/vault-cloud/README.md)
+- **Permissions**: `network` (reach the network), `vault` (read values of the vault (asked each time)), `secrets` (keep its own secrets in VS Code), `process` (run programs and open terminals).
+- **Where**: **Hosting platform…** in Vault, next to Publish.
+- **Files**: [plugins/vault-cloud](plugins/vault-cloud) · [README](plugins/vault-cloud/README.md)
 
-<details><summary>Commandes</summary>
+<details><summary>Commands</summary>
 
-- `export` **Envoyer le coffre vers une plateforme** : Les valeurs d’un dépôt et d’un environnement, après votre confirmation.
-- `configure` **Configurer une plateforme pour un dépôt** : Identifiants du projet et jeton (le jeton reste dans VS Code).
-- `platforms` **Plateformes et leur état** : Quels jetons sont gardés, quel CLI est utilisé.
+- `export` **Send the vault to a platform**: The values of one repository and one environment, after your confirmation.
+- `configure` **Configure a platform for a repository**: Ids of the project and token (the token stays in VS Code).
+- `platforms` **Platforms and their state**: Which tokens are kept, which CLI is used.
 
 </details>
 
 <a id="vault-targets"></a>
-### Destinations du coffre (`vault-targets` 1.0.0)
+### Vault destinations (`vault-targets` 1.0.0)
 
-Envoie les valeurs du coffre ailleurs que sur la forge : OpenBao ou HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Ajoute un bouton à côté de Publier dans l’écran Coffre.
+Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen.
 
-- **Permissions** : `network` (accéder au réseau), `vault` (lire des valeurs du coffre (demandé à chaque fois)), `secrets` (garder ses propres secrets dans VS Code).
-- **Où** : **Autre destination…** dans Coffre, à côté de Publier.
-- **Fichiers** : [plugins/vault-targets](plugins/vault-targets) · [README](plugins/vault-targets/README.md)
+- **Permissions**: `network` (reach the network), `vault` (read values of the vault (asked each time)), `secrets` (keep its own secrets in VS Code).
+- **Where**: **Other destination…** in Vault, next to Publish.
+- **Files**: [plugins/vault-targets](plugins/vault-targets) · [README](plugins/vault-targets/README.md)
 
-<details><summary>Commandes</summary>
+<details><summary>Commands</summary>
 
-- `export` **Envoyer le coffre vers une destination** : Les valeurs d’un dépôt et d’un environnement, après votre confirmation.
-- `configure` **Configurer une destination** : Adresse, projet et jeton (le jeton reste dans VS Code).
-- `targets` **Destinations et leurs réglages** : Ce qui est configuré, sans les jetons.
+- `export` **Send the vault to a destination**: The values of one repository and one environment, after your confirmation.
+- `configure` **Configure a destination**: Address, project and token (the token stays in VS Code).
+- `targets` **Destinations and their settings**: What is configured, without the tokens.
 
 </details>
 
 <a id="workflow-runs"></a>
-### Runs sur la forge (`workflow-runs` 1.0.1)
+### Runs on the forge (`workflow-runs` 1.0.1)
 
-Les runs des pipelines sur la forge, à côté des pipelines de Corral : un tableau des runs d’un dépôt (résultat, workflow, branche, événement, durée) pour filtrer, relancer (ou relancer seulement les jobs en échec), annuler et supprimer, un par un ou par sélection ; un nettoyage en masse des runs en échec, annulés ou anciens, pour un dépôt ou toute la flotte ; les workflows à lancer, activer ou désactiver. GitHub par gh, GitLab par glab, d’après l’origine de chaque dépôt. Un run en cours n’est jamais supprimé.
+The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. GitHub through gh, GitLab through glab, from the origin of each repository. A run in progress is never deleted.
 
-- **Permissions** : `process` (lancer des programmes et ouvrir des terminaux).
-- **Où** : **Runs sur la forge** dans Pipelines d’un dépôt, onglet contrat ; **Runs sur la forge** dans Outils d’un dépôt ; **Runs sur la forge** dans Dépôts, menu de la barre d’outils.
-- **Fichiers** : [plugins/workflow-runs](plugins/workflow-runs) · [README](plugins/workflow-runs/README.md)
+- **Permissions**: `process` (run programs and open terminals).
+- **Where**: **Runs on the forge** in Pipelines of a repository, contract tab; **Runs on the forge** in Tools of a repository; **Runs on the forge** in Repositories, toolbar menu.
+- **Files**: [plugins/workflow-runs](plugins/workflow-runs) · [README](plugins/workflow-runs/README.md)
 
-<details><summary>Commandes</summary>
+<details><summary>Commands</summary>
 
-- `runs` **Runs sur la forge** : Les runs des pipelines d’un dépôt : filtrer, relancer, annuler, supprimer, nettoyer en masse.
-- `fleet` **Runs de la flotte** : Le dernier run, les échecs et les runs en cours de chaque dépôt, et un nettoyage en masse sur plusieurs dépôts.
-- `cleanup` **Nettoyer les runs** : Supprime les runs terminés en échec, annulés ou plus vieux que N jours (le dernier run de chaque workflow est gardé). Un run en cours n’est jamais supprimé.
-- `workflows` **Workflows** : Les workflows d’un dépôt : lancer, activer, désactiver.
+- `runs` **Runs on the forge**: The runs of the pipelines of a repository: filter, rerun, cancel, delete, clean up in bulk.
+- `fleet` **Runs of the fleet**: The last run, the failures and the runs in progress of each repository, and a bulk cleanup across repositories.
+- `cleanup` **Clean up the runs**: Deletes the finished runs that failed, were cancelled, or are older than N days (the last run of each workflow is kept). Runs in progress are never deleted.
+- `workflows` **Workflows**: The workflows of a repository: run, enable, disable.
 
 </details>
 
-## Créer un plugin
+## Creating a plugin
 
-### En une commande
+### In one command
 
 ```sh
 git clone https://github.com/flipova/corral.plugins.git && cd corral.plugins
-npm run new                 # demande l'identifiant, le nom, les permissions, l'emplacement du bouton et le type de résultat
-# ou sans questions :
-node tools/plugins.cjs new mon-plugin --name "Mon plugin" --permissions process --slot repo.tools --view table
+npm run new                 # asks for the id, the name, the permissions, the slot of the button and the kind of result
+# or without questions:
+node tools/plugins.cjs new my-plugin --name "My plugin" --permissions process --slot repo.tools --view table
 ```
 
-Cela écrit `plugins/mon-plugin/` : le manifeste, une commande qui fonctionne déjà, un README et un test. Pour l'essayer, ouvrez ce dossier dans l'espace de travail de Corral (il devient la bibliothèque), puis Plugins > Mon plugin > Activer. Après une modification, Corral redemande l'approbation : c'est l'empreinte qui a changé.
+This writes `plugins/my-plugin/`: the manifest, a command that already works, a README and a test. To try it, open this folder in the workspace of Corral (it becomes the library), then Plugins > My plugin > Enable. After a change, Corral asks for the approval again: the fingerprint changed.
 
-### Structure
+### Layout
 
 ```
-plugins/mon-plugin/
-  corral-plugin.json   le manifeste : identité, permissions, commandes, boutons, traductions
-  index.cjs            le code : une fonction par commande
-  README.md            ce qu'il fait, ce qu'il demande
-  test/mon-plugin.test.cjs
+plugins/my-plugin/
+  corral-plugin.json   the manifest: identity, permissions, commands, buttons, translations
+  index.cjs            the code: one function per command
+  README.md            what it does, what it needs
+  test/my-plugin.test.cjs
 ```
 
-### Le manifeste
+### The manifest
 
 ```json
 {
-  "id": "mon-plugin",
+  "id": "my-plugin",
   "name": "My plugin",
   "version": "0.1.0",
   "description": "What it does, in a sentence or two.",
@@ -317,37 +319,37 @@ plugins/mon-plugin/
 }
 ```
 
-- `id` : minuscules, chiffres et tirets, le nom du dossier. `version` : SemVer, à monter à chaque modification.
-- `args` : ce que Corral demande avant de lancer (`text` ou `select`). Un bouton d'écran fournit lui-même son contexte (voir les emplacements) : seuls les arguments manquants sont demandés.
-- `hidden` : une commande appelée seulement par les actions d'une vue, pas listée dans l'écran Plugins.
-- `l10n.fr` : les textes en français, montrés quand Corral est en français.
+- `id`: lowercase letters, digits and dashes, the name of the folder. `version`: SemVer, raised at each change.
+- `args`: what Corral asks before running (`text` or `select`). A button of a screen gives its own context (see the slots): only the missing arguments are asked.
+- `hidden`: a command called only by the actions of a view, not listed in the Plugins screen.
+- `l10n.fr`: the texts in French, shown when Corral is in French.
 
-### Où ajouter un bouton
+### Where to add a button
 
-| Emplacement | Où | Arguments reçus |
+| Slot | Where | Arguments received |
 |---|---|---|
-| `vault.publish` | Coffre, à côté de Publier | repo, env |
-| `fleet` | Dépôts, menu de la barre d’outils | names (les dépôts sélectionnés) |
-| `repo.tools` | Outils d’un dépôt | repo |
-| `repo.ci` | Pipelines d’un dépôt, onglet contrat | repo |
-| `branches.commit` | Branches, graphe : menu d’un commit | repo, sha, ref |
-| `branches.ref` | Branches, graphe : menu d’une branche | repo, ref |
-| `branches.drop` | Branches, graphe : une branche déposée sur une autre | repo, source, target |
-| `docs` | Documents, barre d’outils | repo, version |
-| `releases` | Versions, en-tête | repo, tag |
-| `security` | Sécurité d’un dépôt, carte Protection | repo |
-| `home` | Accueil, actions rapides | aucun |
+| `vault.publish` | Vault, next to Publish | repo, env |
+| `fleet` | Repositories, toolbar menu | names (the selected repositories) |
+| `repo.tools` | Tools of a repository | repo |
+| `repo.ci` | Pipelines of a repository, contract tab | repo |
+| `branches.commit` | Branches, graph: menu of a commit | repo, sha, ref |
+| `branches.ref` | Branches, graph: menu of a branch | repo, ref |
+| `branches.drop` | Branches, graph: a branch dropped on another one | repo, source, target |
+| `docs` | Documents, toolbar | repo, version |
+| `releases` | Versions, header | repo, tag |
+| `security` | Security of a repository, Protection card | repo |
+| `home` | Home, quick actions | none |
 
-### Ce qu'une commande renvoie
+### What a command returns
 
-| Résultat | Affichage |
+| Result | Display |
 |---|---|
-| rien | la sortie du terminal en bas suffit (`corral.out`) |
-| `{ rows: [{ name, detail, status, state }] }` | une liste sous le plugin, dans l'écran Plugins (`state` : ok, warn, bad) |
-| `{ view: { kind: 'table', title, columns, rows, actions, select } }` | un tableau en plein écran : recherche, sélection, actions par ligne et sur la sélection |
-| `{ view: { kind: 'graph', title, nodes, edges, groups, actions } }` | un graphe en plein écran : nœuds, fils fléchés, cadres, panneau de détail |
+| nothing | the output of the terminal at the bottom is enough (`corral.out`) |
+| `{ rows: [{ name, detail, status, state }] }` | a list under the plugin, in the Plugins screen (`state`: ok, warn, bad) |
+| `{ view: { kind: 'table', title, columns, rows, actions, select } }` | a full screen table: search, selection, actions per row and on the selection |
+| `{ view: { kind: 'graph', title, nodes, edges, groups, actions } }` | a full screen graph: nodes, arrowed wires, frames, detail panel |
 
-Dans une vue `table` ou `graph`, une action (`{ label, command, args, confirm, fields, selection, danger }`) rappelle une commande du plugin ; sa réponse remplace la vue sur place. `fields` demande des valeurs avant (listes ou texte), `confirm` une confirmation (`{n}` devient le nombre de lignes choisies), `selection: true` envoie les identifiants des lignes cochées dans `ids`.
+In a `table` or `graph` view, an action (`{ label, command, args, confirm, fields, selection, danger }`) calls back a command of the plugin; its answer replaces the view in place. `fields` asks for values first (lists or text), `confirm` for a confirmation (`{n}` becomes the number of selected rows), `selection: true` sends the ids of the ticked rows in `ids`.
 
 ```js
 module.exports = {
@@ -361,44 +363,44 @@ module.exports = {
 };
 ```
 
-### API des plugins
+### Plugin API
 
-| Appel | Permission | Rôle |
+| Call | Permission | Role |
 |---|---|---|
-| `corral.out(text, tone)` | aucune | une ligne dans la sortie (tone : ok, info, warn, bad, dim) |
-| `corral.fleet()` | aucune | les dépôts de repos.txt : [{ name, dir, cloned, enabled }] |
-| `corral.env(key)` | aucune | un réglage de corral.env (jamais un secret) |
-| `corral.os` | aucune | { platform, arch, release } |
-| `corral.pick(items, options), corral.input(prompt), corral.confirm(message)` | aucune | demander quelque chose dans VS Code |
-| `corral.storage.get(key), corral.storage.set(key, value)` | aucune | le petit état du plugin (gardé entre deux lancements) |
-| `corral.exec(program, args, { cwd, input, timeout })` | `process` | lancer un programme (sans shell) ; une valeur secrète passe par input |
-| `corral.terminal(name, lines)` | `process` | montrer des commandes dans un terminal VS Code |
-| `corral.fetchJson(url), corral.fetchRaw(url, init)` | `network` | appeler une API |
-| `corral.readFile(path), corral.list(dir), corral.writeFile(path, text)` | `files` | lire et écrire dans le dossier de départ ou un dépôt |
-| `corral.ci(repo), corral.ciRender(repo, model), corral.ciWrite(repo, model)` | `files` | lire, prévisualiser et écrire ci/ci.yml d’un dépôt |
-| `corral.ecosystem(), corral.release(repo)` | `files` | la carte de l’écosystème (repos.deps.txt) et ce qu’un dépôt publierait |
-| `corral.run(line)` | `corral` | lancer une commande corral |
-| `corral.connector(id, action, args)` | `connectors` | un connecteur de la flotte (Slack, Matrix…) |
-| `corral.vault.resolve(repo, env, purpose), corral.vault.plan(repo, env), corral.vault.keys(repo)` | `vault` | les valeurs du coffre, après accord de l’utilisateur |
-| `corral.secrets.get(key), corral.secrets.set(key, value)` | `secrets` | les secrets du plugin, gardés par VS Code |
+| `corral.out(text, tone)` | none | a line in the output (tone: ok, info, warn, bad, dim) |
+| `corral.fleet()` | none | the repositories of repos.txt: [{ name, dir, cloned, enabled }] |
+| `corral.env(key)` | none | a setting of corral.env (never a secret) |
+| `corral.os` | none | { platform, arch, release } |
+| `corral.pick(items, options), corral.input(prompt), corral.confirm(message)` | none | ask something in VS Code |
+| `corral.storage.get(key), corral.storage.set(key, value)` | none | the small state of the plugin (kept between runs) |
+| `corral.exec(program, args, { cwd, input, timeout })` | `process` | run a program (no shell); a secret value goes through input |
+| `corral.terminal(name, lines)` | `process` | show commands in a VS Code terminal |
+| `corral.fetchJson(url), corral.fetchRaw(url, init)` | `network` | call an API |
+| `corral.readFile(path), corral.list(dir), corral.writeFile(path, text)` | `files` | read and write in the starter folder or a repository |
+| `corral.ci(repo), corral.ciRender(repo, model), corral.ciWrite(repo, model)` | `files` | read, preview and write ci/ci.yml of a repository |
+| `corral.ecosystem(), corral.release(repo)` | `files` | the map of the ecosystem (repos.deps.txt) and what a repository would release |
+| `corral.run(line)` | `corral` | run a corral command |
+| `corral.connector(id, action, args)` | `connectors` | a connector of the fleet (Slack, Matrix…) |
+| `corral.vault.resolve(repo, env, purpose), corral.vault.plan(repo, env), corral.vault.keys(repo)` | `vault` | the values of the vault, after the user agrees |
+| `corral.secrets.get(key), corral.secrets.set(key, value)` | `secrets` | the secrets of the plugin, kept by VS Code |
 
 ### Permissions
 
-| Permission | Ce qu’elle autorise |
+| Permission | What it allows |
 |---|---|
-| `process` | lancer des programmes et ouvrir des terminaux |
-| `network` | accéder au réseau |
-| `files` | lire et écrire des fichiers de l’espace de travail |
-| `corral` | lancer des commandes corral |
-| `connectors` | utiliser les connecteurs de la flotte |
-| `vault` | lire des valeurs du coffre (demandé à chaque fois) |
-| `secrets` | garder ses propres secrets dans VS Code |
+| `process` | run programs and open terminals |
+| `network` | reach the network |
+| `files` | read and write files of the workspace |
+| `corral` | run corral commands |
+| `connectors` | use the connectors of the fleet |
+| `vault` | read values of the vault (asked each time) |
+| `secrets` | keep its own secrets in VS Code |
 
-Demandez le moins possible : chaque permission est montrée à l'utilisateur, et une permission non déclarée fait échouer l'appel.
+Ask for as little as possible: each permission is shown to the user, and an undeclared permission makes the call fail.
 
-### Tester
+### Testing
 
-`tools/fake-corral.cjs` imite l'objet `corral` (sortie, flotte, `exec` qui répond depuis une table, stockage en mémoire) :
+`tools/fake-corral.cjs` stands in for the `corral` object (output, fleet, `exec` answered from a table, storage in memory):
 
 ```js
 const { fakeCorral } = require('../../../tools/fake-corral.cjs');
@@ -407,44 +409,44 @@ const corral = fakeCorral({ fleet: [{ name: 'app', dir: '/w/app', cloned: true, 
 const result = await require('../index.cjs').show({ repo: 'app' }, corral);
 ```
 
-`npm test` lance les tests des outils et de chaque plugin ; `npm run check` fait tout ce que vérifie la CI.
+`npm test` runs the tests of the tools and of each plugin; `npm run check` does everything the CI checks.
 
-## Contribuer à cette bibliothèque
+## Contributing to this library
 
-Comme pour [foundation](https://github.com/flipova/foundation), rien n'entre sur `main` sans pull request relue et approuvée.
+As for [foundation](https://github.com/flipova/foundation), nothing reaches `main` without a reviewed and approved pull request.
 
-1. `npm run new` (ou modifiez un plugin existant et **montez sa version**).
-2. `npm run check` : manifeste, chargement du code, commandes exportées, tests, version montée si les fichiers ont changé, `catalog.json` et README à jour.
-3. `npm run contribute -- <id>` : branche `plugin/<id>`, catalogue et README régénérés, commit, push et pull request (avec `gh`, sinon le lien est affiché). Sans droit d'écriture, forkez le dépôt et ouvrez la pull request depuis votre fork.
-4. La CI refait les vérifications et le scan de secrets ; une personne de l'équipe relit le code et les permissions demandées, puis approuve. La fusion publie le plugin : Corral le propose à la prochaine mise à jour de la bibliothèque.
+1. `npm run new` (or change an existing plugin and **raise its version**).
+2. `npm run check`: manifest, code loading, exported commands, tests, version raised when the files changed, `catalog.json` and README up to date.
+3. `npm run contribute -- <id>`: `plugin/<id>` branch, catalog and README written again, commit, push and pull request (with `gh`, else the link is shown). Without write access, fork the repository and open the pull request from your fork.
+4. The CI runs the checks and the secret scan again; someone of the team reviews the code and the permissions asked, then approves. The merge publishes the plugin: Corral offers it at the next update of the library.
 
-Les règles de relecture sont dans [CONTRIBUTING.md](CONTRIBUTING.md).
+The review rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Héberger ses propres plugins
+## Hosting your own plugins
 
-Trois façons, de la plus simple à la plus partagée :
+Three ways, from the simplest to the most shared:
 
-| Où | Pour qui | Comment |
+| Where | For whom | How |
 |---|---|---|
-| Le dossier de départ de la flotte (`plugins/<id>/`) | une équipe, sans publier | `corral plugin new <id>` l'écrit ; commitez-le avec `corral.plugins.json` |
-| Un dépôt Git quelconque | un plugin à partager | `corral plugin install <url-git>#plugins/<id>` le copie dans `plugins/` du dossier de départ |
-| Votre propre bibliothèque | une organisation | un dépôt avec la même structure que celui-ci (`plugins/<id>/`, `catalog.json`) : forkez-le ou copiez `tools/`, puis réglez `corral.pluginsRepository` sur son adresse Git (ou `corral.pluginsFolder` sur un clone local) |
+| The starter folder of the fleet (`plugins/<id>/`) | a team, without publishing | `corral plugin new <id>` writes it; commit it with `corral.plugins.json` |
+| Any Git repository | a plugin to share | `corral plugin install <git-url>#plugins/<id>` copies it into `plugins/` of the starter folder |
+| Your own library | an organization | a repository with the same layout as this one (`plugins/<id>/`, `catalog.json`): fork it or copy `tools/`, then set `corral.pluginsRepository` to its Git address (or `corral.pluginsFolder` to a local clone) |
 
-Une bibliothèque privée fonctionne de la même façon, tant que Git peut la cloner sur le poste. Dans tous les cas, Corral vérifie l'empreinte et demande l'approbation des permissions avant le premier lancement.
+A private library works the same way, as long as Git can clone it on the computer. In every case, Corral checks the fingerprint and asks to approve the permissions before the first run.
 
-## Outils de ce dépôt
+## Tools of this repository
 
-| Commande | Rôle |
+| Command | Role |
 |---|---|
-| `npm run new` | créer un plugin depuis un modèle (liste, tableau ou graphe) |
-| `npm run check` | toutes les vérifications de la CI |
-| `npm run sync` | réécrire `catalog.json` et ce README depuis `plugins/` |
-| `npm run contribute -- <id>` | proposer un plugin par pull request |
-| `npm test` | les tests des outils et des plugins |
+| `npm run new` | create a plugin from a template (list, table or graph) |
+| `npm run check` | every check of the CI |
+| `npm run sync` | write `catalog.json` and this README again from `plugins/` |
+| `npm run contribute -- <id>` | propose a plugin through a pull request |
+| `npm test` | the tests of the tools and of the plugins |
 
-Pas de dépendance : Node 20 ou plus suffit. La CI (`ci/ci.yml`, pipeline généré par Corral) lance `check` ; si le catalogue ou le README ne sont pas à jour, elle les régénère et propose la correction dans une pull request.
+No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generated by Corral) runs `check`; when the catalog or the README are out of date, it writes them again and proposes the fix in a pull request. Every Markdown file of this repository starts with a translate badge (except the plugin folders, whose files are fingerprinted).
 
-<details><summary>Catalogue au format de <code>corral plugin publish</code></summary>
+<details><summary>Catalog in the format of <code>corral plugin publish</code></summary>
 
 <!-- corral:plugins -->
 | Plugin | Name | Version | Permissions | What it does |

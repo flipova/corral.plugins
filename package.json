@@ -12,6 +12,7 @@
     "sync": "node tools/plugins.cjs sync",
     "contribute": "node tools/plugins.cjs contribute",
     "list": "node tools/plugins.cjs list",
+    "badges": "node tools/translate-badges.cjs . --exclude tools/readme.template.md",
     "test": "node --test \"test/*.test.cjs\" \"plugins/*/test/*.test.cjs\""
   }
 }

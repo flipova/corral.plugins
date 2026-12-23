@@ -1,28 +1,30 @@
-# Contribuer
+[![Translate](https://img.shields.io/badge/translate-this_page-555?style=flat-square&logo=googletranslate&logoColor=white)](https://translate.google.com/translate?sl=auto&u=https%3A%2F%2Fgithub.com%2Fflipova%2Fcorral.plugins%2Fblob%2Fmain%2FCONTRIBUTING.md)
 
-Merci de proposer un plugin ou une correction. Tout passe par une pull request : `main` est protégée, une approbation est nécessaire avant la fusion (comme pour foundation).
+# Contributing
 
-## Proposer
+Thank you for proposing a plugin or a fix. Everything goes through a pull request: `main` is protected, one approval is needed before merging (as for foundation).
 
-1. Forkez le dépôt (ou créez une branche si vous avez le droit d'écriture).
-2. `npm run new` pour un nouveau plugin, ou modifiez un plugin existant **et montez sa version** dans `corral-plugin.json` (correction : patch, ajout : mineure, changement incompatible : majeure).
-3. `npm run check` doit passer : c'est ce que vérifie la CI.
-4. `npm run contribute -- <id>` crée la branche, régénère `catalog.json` et `README.md`, commite, pousse et ouvre la pull request. Vous pouvez aussi le faire à la main ; ne modifiez jamais `README.md` ni `catalog.json` directement (`npm run sync` les écrit).
+## Proposing
 
-## Ce que la relecture vérifie
+1. Fork the repository (or create a branch if you have write access).
+2. `npm run new` for a new plugin, or change an existing plugin **and raise its version** in `corral-plugin.json` (fix: patch, addition: minor, incompatible change: major).
+3. `npm run check` must pass: it is what the CI checks.
+4. `npm run contribute -- <id>` creates the branch, writes `catalog.json` and `README.md` again, commits, pushes and opens the pull request. You can also do it by hand; never edit `README.md` or `catalog.json` directly (`npm run sync` writes them).
 
-- **Permissions** : chacune est justifiée par ce que fait le plugin ; rien de plus.
-- **Données** : aucun secret dans le code, les journaux ou les résultats. Un secret passe à un programme par l'entrée standard (`corral.exec(program, args, { input })`), jamais en argument.
-- **Actions sans retour** (supprimer, publier, pousser, écrire sur la forge) : confirmées avant, avec ce qui va se passer et combien.
-- **Échecs** : un service absent ou une erreur donne un message clair, sans bloquer Corral.
-- **Textes** : en anglais dans le manifeste et le code, en français dans `l10n.fr` ; phrases courtes, sans jargon.
-- **Tests** : la commande principale a un test avec `tools/fake-corral.cjs`.
-- **README du plugin** : ce qu'il fait, ce qu'il demande (CLI, compte, jeton), où il apparaît.
+## What the review checks
 
-## Après la fusion
+- **Permissions**: each one is justified by what the plugin does; nothing more.
+- **Data**: no secret in the code, the logs or the results. A secret goes to a program through the standard input (`corral.exec(program, args, { input })`), never as an argument.
+- **Irreversible actions** (delete, publish, push, write on the forge): confirmed first, with what will happen and how many.
+- **Failures**: a missing service or an error gives a clear message, without blocking Corral.
+- **Texts**: in English in the manifest and the code, in French in `l10n.fr`; short sentences, no jargon.
+- **Tests**: the main command has a test with `tools/fake-corral.cjs`.
+- **README of the plugin**: what it does, what it needs (CLI, account, token), where it appears.
 
-Le plugin est publié : Corral le propose à la prochaine mise à jour de la bibliothèque (écran Plugins > Mettre à jour la bibliothèque). Une nouvelle version d'un plugin déjà activé redemande l'approbation à ses utilisateurs.
+## After the merge
 
-## Pour les mainteneurs
+The plugin is published: Corral offers it at the next update of the library (Plugins screen > Update the library). A new version of an enabled plugin asks its users for the approval again.
 
-La protection de `main` (pull request obligatoire, une approbation, conversations résolues, ni suppression ni force-push ; les administrateurs de l'organisation peuvent passer outre) est décrite dans [.github/rulesets/branch-protection.json](.github/rulesets/branch-protection.json), la même que celle de foundation. Pour l'appliquer : Settings > Rules > Rulesets > New ruleset > Import a ruleset, puis ce fichier.
+## For maintainers
+
+The protection of `main` (pull request required, one approval, conversations resolved, no deletion or force push; the administrators of the organization can bypass it) is described in [.github/rulesets/branch-protection.json](.github/rulesets/branch-protection.json), the same as for foundation. To apply it: Settings > Rules > Rulesets > New ruleset > Import a ruleset, then this file.

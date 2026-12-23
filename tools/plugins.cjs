@@ -106,6 +106,11 @@ function check() {
     if (r.status !== 0) { problems++; say((r.stdout || '').split('\n').filter((l) => /^not ok|error:|expected|actual/.test(l.trim())).slice(0, 20).map((l) => '    ' + l).join('\n')); }
   }
   if (!has('no-generated')) problems += sync(true).length;
+  // every Markdown file starts with a translate badge (tools/translate-badges.cjs, copied from Corral)
+  try {
+    const missing = require('./translate-badges.cjs').run({ dir: ROOT, check: true, web: 'https://github.com/flipova/corral.plugins', exclude: ['tools/readme.template.md'] });
+    if (missing.length) { problems++; say(`✖ translate badge missing: ${missing.join(', ')} (node tools/translate-badges.cjs)`); }
+  } catch (e) { say('translate badges not checked: ' + e.message); }
   if (problems) fail(`${problems} problem(s)`);
   else say(`${list.length} plugins: ready`);
 }

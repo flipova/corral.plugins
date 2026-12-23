@@ -1,20 +1,20 @@
 ## Plugin
 
-<!-- Lequel, quelle version, ce qu'il fait ou ce qui change. -->
+<!-- Which one, which version, what it does or what changes. -->
 
-## Vérifications
+## Checks
 
-- [ ] `npm run check` passe (manifeste, code, tests, version montée, catalogue et README à jour)
-- [ ] Chaque permission demandée est justifiée ci-dessous
-- [ ] Aucun secret dans le code, les journaux ou les résultats
-- [ ] Les actions sans retour sont confirmées avant
-- [ ] Essayé dans Corral (écran Plugins > Activer, puis lancé)
-- [ ] `l10n.fr` rempli
+- [ ] `npm run check` passes (manifest, code, tests, version raised, catalog and README up to date)
+- [ ] Each permission asked is justified below
+- [ ] No secret in the code, the logs or the results
+- [ ] Irreversible actions are confirmed first
+- [ ] Tried in Corral (Plugins screen > Enable, then run)
+- [ ] `l10n.fr` filled
 
 ## Permissions
 
-<!-- process : pour lancer gh… ; network : pour appeler l'API de… -->
+<!-- process: to run gh…; network: to call the API of… -->
 
-## Captures
+## Screenshots
 
-<!-- Une capture de la vue ou du bouton ajouté, si le plugin affiche quelque chose. -->
+<!-- A screenshot of the view or the button added, if the plugin shows something. -->

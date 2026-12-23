@@ -1,97 +1,99 @@
-# Plugins de Corral
+[![Translate](https://img.shields.io/badge/translate-this_page-555?style=flat-square&logo=googletranslate&logoColor=white)](https://translate.google.com/translate?sl=auto&u=https%3A%2F%2Fgithub.com%2Fflipova%2Fcorral.plugins%2Fblob%2Fmain%2FREADME.md)
 
-<!-- README.md est écrit par `npm run sync` depuis tools/readme.template.md et plugins/ : modifier le modèle ou les manifestes, jamais README.md (la CI vérifie qu'il est à jour). -->
+# Corral plugins
 
-La bibliothèque de plugins de **[Corral](https://github.com/flipova/corral)**, l'extension VS Code qui pilote une flotte de dépôts (coffre, pipelines, versions, documents). Un plugin ajoute des commandes et des boutons dans les écrans de Corral, sans toucher à l'extension : {{count}} plugins sont disponibles ici.
+<!-- README.md is written by `npm run sync` from tools/readme.template.md and plugins/: edit the template or the manifests, never README.md (the CI checks it is up to date). -->
 
-- Extension : [flipova/corral](https://github.com/flipova/corral) · documentation : [flipova.github.io/corral](https://flipova.github.io/corral/)
-- Cette bibliothèque : chaque dossier `plugins/<id>` est un plugin, `catalog.json` donne leurs versions et leur empreinte SHA-256.
+The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: {{count}} plugins are available here.
 
-![L'écran Plugins de Corral](docs/screens/plugins-light.png)
+- Extension: [flipova/corral](https://github.com/flipova/corral) · documentation: [flipova.github.io/corral](https://flipova.github.io/corral/)
+- This library: each `plugins/<id>` folder is a plugin, `catalog.json` gives their versions and their SHA-256 fingerprint.
 
-## Sommaire
+![The Plugins screen of Corral](docs/screens/plugins-light.png)
 
-- [Comment ça marche](#comment-ça-marche)
-- [Les plugins](#les-plugins)
-- [Utiliser un plugin](#utiliser-un-plugin)
-- [Détail des plugins](#détail-des-plugins)
-- [Créer un plugin](#créer-un-plugin)
-- [Contribuer à cette bibliothèque](#contribuer-à-cette-bibliothèque)
-- [Héberger ses propres plugins](#héberger-ses-propres-plugins)
-- [Outils de ce dépôt](#outils-de-ce-dépôt)
+## Contents
 
-## Comment ça marche
+- [How it works](#how-it-works)
+- [The plugins](#the-plugins)
+- [Using a plugin](#using-a-plugin)
+- [Plugin details](#plugin-details)
+- [Creating a plugin](#creating-a-plugin)
+- [Contributing to this library](#contributing-to-this-library)
+- [Hosting your own plugins](#hosting-your-own-plugins)
+- [Tools of this repository](#tools-of-this-repository)
 
-- **Isolé** : chaque commande d'un plugin tourne dans son propre processus Node, arrêté au bout de dix minutes. Le plugin ne voit pas Corral : il l'appelle par une API (`corral.*`), et chaque appel passe par Corral.
-- **Permissions** : un plugin déclare ce dont il a besoin (`process`, `network`, `files`, `vault`…). Corral les montre avant de l'activer et refuse tout appel non déclaré. Les valeurs du coffre sont demandées à chaque fois.
-- **Empreinte** : Corral calcule le SHA-256 des fichiers du plugin à l'activation. Si un fichier change, le plugin attend une nouvelle approbation.
-- **Pour toute la flotte** : `corral.plugins.json`, dans le dossier de départ, note les plugins activés, leur version et leur empreinte. Commité, il donne les mêmes plugins à toute l'équipe.
-- **Hors de l'extension** : aucun plugin n'est livré dans Corral. Ils viennent de cette bibliothèque (clonée dans l'espace de travail, ou mise en cache par Corral) ou du dossier `plugins/` du dossier de départ. Une mise à jour de Corral ne redemande donc jamais leur approbation.
+## How it works
 
-## Les plugins
+- **Isolated**: each command of a plugin runs in its own Node process, stopped after ten minutes. The plugin does not see Corral: it calls it through an API (`corral.*`), and every call goes through Corral.
+- **Permissions**: a plugin declares what it needs (`process`, `network`, `files`, `vault`…). Corral shows them before enabling it and refuses any call that was not declared. Values of the vault are asked each time.
+- **Fingerprint**: Corral computes the SHA-256 of the files of the plugin when it is enabled. If a file changes, the plugin waits for a new approval.
+- **For the whole fleet**: `corral.plugins.json`, in the starter folder, records the enabled plugins, their version and their fingerprint. Committed, it gives the same plugins to the whole team.
+- **Outside the extension**: no plugin ships inside Corral. They come from this library (cloned in the workspace, or cached by Corral) or from the `plugins/` folder of the starter folder. An update of Corral therefore never asks to approve them again.
+
+## The plugins
 
 {{table}}
 
-## Utiliser un plugin
+## Using a plugin
 
-1. **Installer Corral** depuis le Marketplace de VS Code ou Open VSX (dépôt [flipova/corral](https://github.com/flipova/corral)).
-2. **Ouvrir l'écran Plugins** (barre de gauche de Corral, ou Ctrl+K puis « Plugins »). La bibliothèque est trouvée toute seule : le clone `corral.plugins` de l'espace de travail, sinon ce dépôt, récupéré par **Mettre à jour la bibliothèque** (réglage `corral.pluginsRepository`).
-3. **Activer** le plugin voulu : Corral montre ses permissions et demande l'accord. Une courte visite montre ensuite où il ajoute des boutons.
-4. **Lancer** une commande depuis l'écran Plugins, ou depuis le bouton qu'il ajoute dans un écran (Versions, Pipelines, Dépôts…). Les résultats s'affichent en liste, en tableau ou en graphe ; la sortie détaillée va dans le terminal en bas.
+1. **Install Corral** from the VS Code Marketplace or Open VSX (repository [flipova/corral](https://github.com/flipova/corral)).
+2. **Open the Plugins screen** (left bar of Corral, or Ctrl+K then "Plugins"). The library is found on its own: the `corral.plugins` clone of the workspace, else this repository, fetched by **Update the library** (setting `corral.pluginsRepository`).
+3. **Enable** the plugin you want: Corral shows its permissions and asks for your agreement. A short tour then shows where it adds buttons.
+4. **Run** a command from the Plugins screen, or from the button it adds in a screen (Versions, Pipelines, Repositories, Security…). Results show as a list, a table or a graph; the detailed output goes to the terminal at the bottom.
 
-| Écran Plugins (sombre) | Un plugin à approuver |
+| Plugins screen (dark) | A plugin to approve |
 |---|---|
-| ![Plugins, thème sombre](docs/screens/plugins-dark.png) | ![Approbation](docs/screens/plugin-approve.png) |
+| ![Plugins, dark theme](docs/screens/plugins-dark.png) | ![Approval](docs/screens/plugin-approve.png) |
 
-| Une vue tableau (workflow-runs) | Une vue graphe (release-flow) |
+| A table view (workflow-runs) | A graph view (release-flow) |
 |---|---|
-| ![Tableau des runs](docs/screens/view-table.png) | ![Flow de release](docs/screens/view-graph.png) |
+| ![Table of the runs](docs/screens/view-table.png) | ![Release flow](docs/screens/view-graph.png) |
 
-![Réglages de la forge d'un dépôt (forge-settings), depuis l'écran Sécurité](docs/screens/forge-settings.png)
+![Forge settings of a repository (forge-settings), from the Security screen](docs/screens/forge-settings.png)
 
-En ligne de commande (panneau de Corral ou terminal *Corral*) :
+From the command line (Corral panel or *Corral* terminal):
 
 ```sh
-corral plugin list                      # les plugins et leur état
-corral plugin enable <id>               # activer (ou approuver de nouveaux fichiers)
-corral plugin run <id> <commande> --repo flipova.app
+corral plugin list                      # the plugins and their state
+corral plugin enable <id>               # enable (or approve new files)
+corral plugin run <id> <command> --repo flipova.app
 corral plugin disable <id>
-corral plugin library                   # récupérer ou mettre à jour la bibliothèque
-corral plugin install <url-git>#plugins/<id>   # un plugin d'un autre dépôt, dans plugins/ du dossier de départ
+corral plugin library                   # fetch or update the library
+corral plugin install <git-url>#plugins/<id>   # a plugin of another repository, into plugins/ of the starter folder
 ```
 
-## Détail des plugins
+## Plugin details
 
 {{plugins}}
 
-## Créer un plugin
+## Creating a plugin
 
-### En une commande
+### In one command
 
 ```sh
 git clone https://github.com/flipova/corral.plugins.git && cd corral.plugins
-npm run new                 # demande l'identifiant, le nom, les permissions, l'emplacement du bouton et le type de résultat
-# ou sans questions :
-node tools/plugins.cjs new mon-plugin --name "Mon plugin" --permissions process --slot repo.tools --view table
+npm run new                 # asks for the id, the name, the permissions, the slot of the button and the kind of result
+# or without questions:
+node tools/plugins.cjs new my-plugin --name "My plugin" --permissions process --slot repo.tools --view table
 ```
 
-Cela écrit `plugins/mon-plugin/` : le manifeste, une commande qui fonctionne déjà, un README et un test. Pour l'essayer, ouvrez ce dossier dans l'espace de travail de Corral (il devient la bibliothèque), puis Plugins > Mon plugin > Activer. Après une modification, Corral redemande l'approbation : c'est l'empreinte qui a changé.
+This writes `plugins/my-plugin/`: the manifest, a command that already works, a README and a test. To try it, open this folder in the workspace of Corral (it becomes the library), then Plugins > My plugin > Enable. After a change, Corral asks for the approval again: the fingerprint changed.
 
-### Structure
+### Layout
 
 ```
-plugins/mon-plugin/
-  corral-plugin.json   le manifeste : identité, permissions, commandes, boutons, traductions
-  index.cjs            le code : une fonction par commande
-  README.md            ce qu'il fait, ce qu'il demande
-  test/mon-plugin.test.cjs
+plugins/my-plugin/
+  corral-plugin.json   the manifest: identity, permissions, commands, buttons, translations
+  index.cjs            the code: one function per command
+  README.md            what it does, what it needs
+  test/my-plugin.test.cjs
 ```
 
-### Le manifeste
+### The manifest
 
 ```json
 {
-  "id": "mon-plugin",
+  "id": "my-plugin",
   "name": "My plugin",
   "version": "0.1.0",
   "description": "What it does, in a sentence or two.",
@@ -112,25 +114,25 @@ plugins/mon-plugin/
 }
 ```
 
-- `id` : minuscules, chiffres et tirets, le nom du dossier. `version` : SemVer, à monter à chaque modification.
-- `args` : ce que Corral demande avant de lancer (`text` ou `select`). Un bouton d'écran fournit lui-même son contexte (voir les emplacements) : seuls les arguments manquants sont demandés.
-- `hidden` : une commande appelée seulement par les actions d'une vue, pas listée dans l'écran Plugins.
-- `l10n.fr` : les textes en français, montrés quand Corral est en français.
+- `id`: lowercase letters, digits and dashes, the name of the folder. `version`: SemVer, raised at each change.
+- `args`: what Corral asks before running (`text` or `select`). A button of a screen gives its own context (see the slots): only the missing arguments are asked.
+- `hidden`: a command called only by the actions of a view, not listed in the Plugins screen.
+- `l10n.fr`: the texts in French, shown when Corral is in French.
 
-### Où ajouter un bouton
+### Where to add a button
 
 {{slots}}
 
-### Ce qu'une commande renvoie
+### What a command returns
 
-| Résultat | Affichage |
+| Result | Display |
 |---|---|
-| rien | la sortie du terminal en bas suffit (`corral.out`) |
-| `{ rows: [{ name, detail, status, state }] }` | une liste sous le plugin, dans l'écran Plugins (`state` : ok, warn, bad) |
-| `{ view: { kind: 'table', title, columns, rows, actions, select } }` | un tableau en plein écran : recherche, sélection, actions par ligne et sur la sélection |
-| `{ view: { kind: 'graph', title, nodes, edges, groups, actions } }` | un graphe en plein écran : nœuds, fils fléchés, cadres, panneau de détail |
+| nothing | the output of the terminal at the bottom is enough (`corral.out`) |
+| `{ rows: [{ name, detail, status, state }] }` | a list under the plugin, in the Plugins screen (`state`: ok, warn, bad) |
+| `{ view: { kind: 'table', title, columns, rows, actions, select } }` | a full screen table: search, selection, actions per row and on the selection |
+| `{ view: { kind: 'graph', title, nodes, edges, groups, actions } }` | a full screen graph: nodes, arrowed wires, frames, detail panel |
 
-Dans une vue `table` ou `graph`, une action (`{ label, command, args, confirm, fields, selection, danger }`) rappelle une commande du plugin ; sa réponse remplace la vue sur place. `fields` demande des valeurs avant (listes ou texte), `confirm` une confirmation (`{n}` devient le nombre de lignes choisies), `selection: true` envoie les identifiants des lignes cochées dans `ids`.
+In a `table` or `graph` view, an action (`{ label, command, args, confirm, fields, selection, danger }`) calls back a command of the plugin; its answer replaces the view in place. `fields` asks for values first (lists or text), `confirm` for a confirmation (`{n}` becomes the number of selected rows), `selection: true` sends the ids of the ticked rows in `ids`.
 
 ```js
 module.exports = {
@@ -144,7 +146,7 @@ module.exports = {
 };
 ```
 
-### API des plugins
+### Plugin API
 
 {{api}}
 
@@ -152,11 +154,11 @@ module.exports = {
 
 {{permissions}}
 
-Demandez le moins possible : chaque permission est montrée à l'utilisateur, et une permission non déclarée fait échouer l'appel.
+Ask for as little as possible: each permission is shown to the user, and an undeclared permission makes the call fail.
 
-### Tester
+### Testing
 
-`tools/fake-corral.cjs` imite l'objet `corral` (sortie, flotte, `exec` qui répond depuis une table, stockage en mémoire) :
+`tools/fake-corral.cjs` stands in for the `corral` object (output, fleet, `exec` answered from a table, storage in memory):
 
 ```js
 const { fakeCorral } = require('../../../tools/fake-corral.cjs');
@@ -165,44 +167,44 @@ const corral = fakeCorral({ fleet: [{ name: 'app', dir: '/w/app', cloned: true, 
 const result = await require('../index.cjs').show({ repo: 'app' }, corral);
 ```
 
-`npm test` lance les tests des outils et de chaque plugin ; `npm run check` fait tout ce que vérifie la CI.
+`npm test` runs the tests of the tools and of each plugin; `npm run check` does everything the CI checks.
 
-## Contribuer à cette bibliothèque
+## Contributing to this library
 
-Comme pour [foundation](https://github.com/flipova/foundation), rien n'entre sur `main` sans pull request relue et approuvée.
+As for [foundation](https://github.com/flipova/foundation), nothing reaches `main` without a reviewed and approved pull request.
 
-1. `npm run new` (ou modifiez un plugin existant et **montez sa version**).
-2. `npm run check` : manifeste, chargement du code, commandes exportées, tests, version montée si les fichiers ont changé, `catalog.json` et README à jour.
-3. `npm run contribute -- <id>` : branche `plugin/<id>`, catalogue et README régénérés, commit, push et pull request (avec `gh`, sinon le lien est affiché). Sans droit d'écriture, forkez le dépôt et ouvrez la pull request depuis votre fork.
-4. La CI refait les vérifications et le scan de secrets ; une personne de l'équipe relit le code et les permissions demandées, puis approuve. La fusion publie le plugin : Corral le propose à la prochaine mise à jour de la bibliothèque.
+1. `npm run new` (or change an existing plugin and **raise its version**).
+2. `npm run check`: manifest, code loading, exported commands, tests, version raised when the files changed, `catalog.json` and README up to date.
+3. `npm run contribute -- <id>`: `plugin/<id>` branch, catalog and README written again, commit, push and pull request (with `gh`, else the link is shown). Without write access, fork the repository and open the pull request from your fork.
+4. The CI runs the checks and the secret scan again; someone of the team reviews the code and the permissions asked, then approves. The merge publishes the plugin: Corral offers it at the next update of the library.
 
-Les règles de relecture sont dans [CONTRIBUTING.md](CONTRIBUTING.md).
+The review rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Héberger ses propres plugins
+## Hosting your own plugins
 
-Trois façons, de la plus simple à la plus partagée :
+Three ways, from the simplest to the most shared:
 
-| Où | Pour qui | Comment |
+| Where | For whom | How |
 |---|---|---|
-| Le dossier de départ de la flotte (`plugins/<id>/`) | une équipe, sans publier | `corral plugin new <id>` l'écrit ; commitez-le avec `corral.plugins.json` |
-| Un dépôt Git quelconque | un plugin à partager | `corral plugin install <url-git>#plugins/<id>` le copie dans `plugins/` du dossier de départ |
-| Votre propre bibliothèque | une organisation | un dépôt avec la même structure que celui-ci (`plugins/<id>/`, `catalog.json`) : forkez-le ou copiez `tools/`, puis réglez `corral.pluginsRepository` sur son adresse Git (ou `corral.pluginsFolder` sur un clone local) |
+| The starter folder of the fleet (`plugins/<id>/`) | a team, without publishing | `corral plugin new <id>` writes it; commit it with `corral.plugins.json` |
+| Any Git repository | a plugin to share | `corral plugin install <git-url>#plugins/<id>` copies it into `plugins/` of the starter folder |
+| Your own library | an organization | a repository with the same layout as this one (`plugins/<id>/`, `catalog.json`): fork it or copy `tools/`, then set `corral.pluginsRepository` to its Git address (or `corral.pluginsFolder` to a local clone) |
 
-Une bibliothèque privée fonctionne de la même façon, tant que Git peut la cloner sur le poste. Dans tous les cas, Corral vérifie l'empreinte et demande l'approbation des permissions avant le premier lancement.
+A private library works the same way, as long as Git can clone it on the computer. In every case, Corral checks the fingerprint and asks to approve the permissions before the first run.
 
-## Outils de ce dépôt
+## Tools of this repository
 
-| Commande | Rôle |
+| Command | Role |
 |---|---|
-| `npm run new` | créer un plugin depuis un modèle (liste, tableau ou graphe) |
-| `npm run check` | toutes les vérifications de la CI |
-| `npm run sync` | réécrire `catalog.json` et ce README depuis `plugins/` |
-| `npm run contribute -- <id>` | proposer un plugin par pull request |
-| `npm test` | les tests des outils et des plugins |
+| `npm run new` | create a plugin from a template (list, table or graph) |
+| `npm run check` | every check of the CI |
+| `npm run sync` | write `catalog.json` and this README again from `plugins/` |
+| `npm run contribute -- <id>` | propose a plugin through a pull request |
+| `npm test` | the tests of the tools and of the plugins |
 
-Pas de dépendance : Node 20 ou plus suffit. La CI (`ci/ci.yml`, pipeline généré par Corral) lance `check` ; si le catalogue ou le README ne sont pas à jour, elle les régénère et propose la correction dans une pull request.
+No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generated by Corral) runs `check`; when the catalog or the README are out of date, it writes them again and proposes the fix in a pull request. Every Markdown file of this repository starts with a translate badge (except the plugin folders, whose files are fingerprinted).
 
-<details><summary>Catalogue au format de <code>corral plugin publish</code></summary>
+<details><summary>Catalog in the format of <code>corral plugin publish</code></summary>
 
 {{corral-block}}
 

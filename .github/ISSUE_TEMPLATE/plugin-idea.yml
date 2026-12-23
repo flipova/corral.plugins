@@ -1,21 +1,21 @@
-name: Idée de plugin
-description: Proposer un plugin pour Corral
+name: Plugin idea
+description: Propose a plugin for Corral
 labels: ["plugin"]
 body:
   - type: textarea
     id: what
     attributes:
-      label: Ce qu'il ferait
-      description: Le besoin, et où il apparaîtrait dans Corral (Versions, Pipelines, Dépôts, Coffre…).
+      label: What it would do
+      description: The need, and where it would appear in Corral (Versions, Pipelines, Repositories, Vault, Security…).
     validations:
       required: true
   - type: textarea
     id: needs
     attributes:
-      label: Ce dont il aurait besoin
-      description: Programmes (gh, glab…), API, comptes ou jetons ; les permissions probables.
+      label: What it would need
+      description: Programs (gh, glab…), APIs, accounts or tokens; the likely permissions.
   - type: dropdown
     id: build
     attributes:
-      label: Vous comptez l'écrire ?
-      options: ["Oui", "Avec de l'aide", "Non, c'est une idée"]
+      label: Will you write it?
+      options: ["Yes", "With some help", "No, it is an idea"]
