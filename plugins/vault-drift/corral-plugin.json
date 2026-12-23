@@ -1,0 +1,29 @@
+{
+  "id": "vault-drift",
+  "name": "Vault and GitHub",
+  "version": "1.0.0",
+  "description": "Compares the vault with what is really published on GitHub (secrets and variables of each repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, extra, published long ago.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": { "corral": ">=3.0.0" },
+  "permissions": ["process", "vault", "corral"],
+  "contributes": {
+    "commands": [
+      { "id": "check", "title": "Vault and GitHub", "description": "Every repository of the fleet on GitHub: what the vault would publish beside what GitHub holds.", "args": [{ "id": "repo", "label": "Repository (empty: the whole fleet)", "type": "text" }] },
+      { "id": "publish", "title": "Publish a repository and an environment", "description": "Publish of Corral, with its review.", "hidden": true }
+    ],
+    "actions": [
+      { "id": "drift-vault", "slot": "vault.publish", "command": "check", "title": "Vault and GitHub" },
+      { "id": "drift-home", "slot": "home", "command": "check", "title": "Vault and GitHub" }
+    ]
+  },
+  "l10n": { "fr": {
+    "name": "Coffre et GitHub",
+    "description": "Compare le coffre avec ce qui est réellement publié sur GitHub (secrets et variables de chaque dépôt, de ses environnements, de Dependabot et de l’organisation) : manquant, pas à son niveau, valeur différente, lu par les workflows mais absent du coffre, en trop, publié il y a longtemps.",
+    "commands": {
+      "check": { "title": "Coffre et GitHub", "description": "Chaque dépôt de la flotte sur GitHub : ce que le coffre publierait à côté de ce que GitHub contient.", "args": { "repo": "Dépôt (vide : toute la flotte)" } },
+      "publish": { "title": "Publier un dépôt et un environnement", "description": "La publication de Corral, avec sa relecture." }
+    },
+    "actions": { "drift-vault": "Coffre et GitHub", "drift-home": "Coffre et GitHub" }
+  } }
+}

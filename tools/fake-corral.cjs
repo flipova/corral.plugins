@@ -40,7 +40,7 @@ function fakeCorral({ fleet = [], env = {}, exec = {}, answers = {}, files = {},
     ecosystem: async () => ecosystem,
     release: async (repo) => release[repo] ?? null,
     connector: async () => null,
-    vault: { resolve: async () => ({}), plan: async () => [], keys: async () => [] },
+    vault: { resolve: async () => ({}), plan: async () => [], keys: async () => [], inventory: async () => [], targets: async () => ({ entries: [], missing: [] }), compare: async (entries) => entries.map((e) => ({ ...e, value: undefined, state: 'absent' })), update: async (entries) => ({ updated: entries.map((e) => ({ scope: e.scope, key: e.key, env: e.env, was: 'different' })), same: [] }) },
     secrets: { get: async (k) => store.get('secret:' + k) ?? '', set: async (k, v) => { store.set('secret:' + k, v); } },
     storage: { get: async (k) => store.get(k) ?? null, set: async (k, v) => { store.set(k, v); } },
   };

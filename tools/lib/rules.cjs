@@ -50,6 +50,9 @@ const API = [
   ['corral.connector(id, action, args)', 'connectors', 'a connector of the fleet (Slack, Matrix…)'],
   ['corral.vault.resolve(repo, env, purpose), corral.vault.plan(repo, env), corral.vault.keys(repo)', 'vault', 'the values of the vault, after the user agrees'],
   ['corral.vault.inventory(), corral.vault.declare(entries)', 'vault', 'names only (with what is still to fill), and keys to fill without a value (a value already there is never replaced)'],
+  ['corral.vault.fill(entries)', 'vault', 'values typed in a form, or copied inside the vault (from), written only where the vault has none'],
+  ['corral.vault.targets(repo, env), corral.vault.compare(entries)', 'vault', 'where Publish sends each key (names only), and values read elsewhere compared with the vault (same, different, absent; no value back)'],
+  ['corral.vault.update(entries)', 'vault', 'replace values that changed on their provider, after a confirmation naming each key'],
   ['corral.secrets.get(key), corral.secrets.set(key, value)', 'secrets', 'the secrets of the plugin, kept by VS Code'],
 ];
 const ID = /^[a-z][a-z0-9-]{1,39}$/;

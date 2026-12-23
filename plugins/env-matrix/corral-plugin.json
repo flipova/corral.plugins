@@ -1,0 +1,31 @@
+{
+  "id": "env-matrix",
+  "name": "Environments",
+  "version": "1.0.0",
+  "description": "A grid repository × environment × key: what each repository needs (ENVIRONMENT.md and the keys its workflows read) beside what the vault holds. A red cell is a key a deployment to staging or prod would miss; fill it or declare it from the grid.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": { "corral": ">=3.0.0" },
+  "permissions": ["files", "vault"],
+  "contributes": {
+    "commands": [
+      { "id": "open", "title": "Environments", "description": "The grid of the fleet, or of one repository.", "args": [{ "id": "repo", "label": "Repository (empty: the whole fleet)", "type": "text" }] },
+      { "id": "fill", "title": "Fill a line", "description": "Values typed per environment, written where the vault has none.", "hidden": true },
+      { "id": "declare", "title": "Declare the selection", "description": "The missing environments of the selected lines, as keys to fill.", "hidden": true }
+    ],
+    "actions": [
+      { "id": "matrix-vault", "slot": "vault.publish", "command": "open", "title": "Environments" },
+      { "id": "matrix-home", "slot": "home", "command": "open", "title": "Environments" }
+    ]
+  },
+  "l10n": { "fr": {
+    "name": "Environnements",
+    "description": "Une grille dépôt × environnement × clé : ce dont chaque dépôt a besoin (ENVIRONMENT.md et les clés que lisent ses workflows) à côté de ce que le coffre contient. Une case rouge est une clé qui manquerait à un déploiement en staging ou en prod ; remplissez-la ou déclarez-la depuis la grille.",
+    "commands": {
+      "open": { "title": "Environnements", "description": "La grille de la flotte, ou d’un dépôt.", "args": { "repo": "Dépôt (vide : toute la flotte)" } },
+      "fill": { "title": "Remplir une ligne", "description": "Des valeurs tapées par environnement, écrites là où le coffre n’en a pas." },
+      "declare": { "title": "Déclarer la sélection", "description": "Les environnements manquants des lignes sélectionnées, en clés à remplir." }
+    },
+    "actions": { "matrix-vault": "Environnements", "matrix-home": "Environnements" }
+  } }
+}

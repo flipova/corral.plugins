@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-23T17:24:36.347Z",
+  "updated": "2026-12-23T17:47:34.395Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -99,6 +99,34 @@
           "version": "1.1.0",
           "integrity": "sha256-unUNAW+QBu/42XkZEKb9crD8PzqwNy/t7lhJ7mAa4hY=",
           "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "env-matrix",
+      "name": "Environments",
+      "version": "1.0.0",
+      "description": "A grid repository × environment × key: what each repository needs (ENVIRONMENT.md and the keys its workflows read) beside what the vault holds. A red cell is a key a deployment to staging or prod would miss; fill it or declare it from the grid.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "files",
+        "vault"
+      ],
+      "slots": [
+        "vault.publish",
+        "home"
+      ],
+      "path": "plugins/env-matrix",
+      "integrity": "sha256-RuEdDpruWZXtNwk951v7Dp+bM7+mdizL8kxUUpf+sL4=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-RuEdDpruWZXtNwk951v7Dp+bM7+mdizL8kxUUpf+sL4=",
+          "date": "2026-12-23"
         }
       ]
     },
@@ -372,6 +400,66 @@
           "version": "1.0.0",
           "integrity": "sha256-tqyuDDqqMT14HCz/RBnqxg/MjEAflA/7qFmGbWScgF4=",
           "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "vault-drift",
+      "name": "Vault and GitHub",
+      "version": "1.0.0",
+      "description": "Compares the vault with what is really published on GitHub (secrets and variables of each repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, extra, published long ago.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "process",
+        "vault",
+        "corral"
+      ],
+      "slots": [
+        "vault.publish",
+        "home"
+      ],
+      "path": "plugins/vault-drift",
+      "integrity": "sha256-+KncoY3CyXvjOnVznMed+RuILLkeDBeA6ZnszyWwWaI=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-+KncoY3CyXvjOnVznMed+RuILLkeDBeA6ZnszyWwWaI=",
+          "date": "2026-12-23"
+        }
+      ]
+    },
+    {
+      "id": "vault-rotate",
+      "name": "Rolled keys",
+      "version": "1.0.0",
+      "description": "Brings keys rolled on their provider back into the vault: a table of mappings (corral.vault-rotation.json, no value) says where each key comes from (Supabase, an https JSON address, a command); a check compares them with the vault and offers to update what changed.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "files",
+        "vault",
+        "network",
+        "secrets",
+        "process"
+      ],
+      "slots": [
+        "vault.publish",
+        "home"
+      ],
+      "path": "plugins/vault-rotate",
+      "integrity": "sha256-TmERuCgYd46kZX4bZY8+q25LonhUHkHH3Csy3tRHyFs=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-TmERuCgYd46kZX4bZY8+q25LonhUHkHH3Csy3tRHyFs=",
+          "date": "2026-12-23"
         }
       ]
     },

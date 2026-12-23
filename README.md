@@ -4,7 +4,7 @@
 
 <!-- README.md is written by `npm run sync` from tools/readme.template.md and plugins/: edit the template or the manifests, never README.md (the CI checks it is up to date). -->
 
-The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 14 plugins are available here.
+The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 17 plugins are available here.
 
 - Extension: [flipova/corral](https://github.com/flipova/corral) · documentation: [flipova.github.io/corral](https://flipova.github.io/corral/)
 - This library: each `plugins/<id>` folder is a plugin, `catalog.json` gives their versions and their SHA-256 fingerprint.
@@ -37,6 +37,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`branch-ops`](#branch-ops) | Branch operations | 1.0.0 | process | Branches, graph: menu of a commit; Branches, graph: menu of a branch; Branches, graph: a branch dropped on another one |
 | [`ci-graph`](#ci-graph) | Pipeline graph | 1.2.0 | files | Pipelines of a repository, contract tab; Tools of a repository |
 | [`devenv`](#devenv) | Work environments | 1.1.0 | process, network, files | Home, quick actions; Tools of a repository |
+| [`env-matrix`](#env-matrix) | Environments | 1.0.0 | files, vault | Vault, next to Publish; Home, quick actions |
 | [`env-switch`](#env-switch) | Staging or production | 1.0.1 | files, vault, corral | Tools of a repository |
 | [`forge-settings`](#forge-settings) | Forge settings | 1.1.1 | process | Security of a repository, Protection card; Repositories, toolbar menu |
 | [`github-forge`](#github-forge) | GitHub forge | 1.0.0 | process, vault | Vault, next to Publish |
@@ -45,6 +46,8 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`release-graph`](#release-graph) | Versions graph | 1.0.0 | process | Versions, header |
 | [`runners`](#runners) | CI runners | 1.9.0 | process, network, files | Home, quick actions; Pipelines of a repository, Runners tab |
 | [`vault-cloud`](#vault-cloud) | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Vault, next to Publish |
+| [`vault-drift`](#vault-drift) | Vault and GitHub | 1.0.0 | process, vault, corral | Vault, next to Publish; Home, quick actions |
+| [`vault-rotate`](#vault-rotate) | Rolled keys | 1.0.0 | files, vault, network, secrets, process | Vault, next to Publish; Home, quick actions |
 | [`vault-targets`](#vault-targets) | Vault destinations | 1.0.0 | network, vault, secrets | Vault, next to Publish |
 | [`vault-template`](#vault-template) | Vault template | 1.2.0 | files, vault | Vault, next to Publish; Home, quick actions |
 | [`workflow-runs`](#workflow-runs) | Runs on the forge | 1.0.2 | process | Pipelines of a repository, contract tab; Tools of a repository; Repositories, toolbar menu |
@@ -132,6 +135,21 @@ Checks and installs what a kind of project needs on this computer (Node, React N
 - `setup` **Set up an environment**: Installs what is missing, in a terminal you can follow (after your confirmation).
 - `detect` **Detect the kinds of project of the fleet**: Reads the files of each cloned repository.
 - `stacks` **Kinds of project supported**: And the tools each needs.
+
+</details>
+
+<a id="env-matrix"></a>
+### Environments (`env-matrix` 1.0.0)
+
+A grid repository × environment × key: what each repository needs (ENVIRONMENT.md and the keys its workflows read) beside what the vault holds. A red cell is a key a deployment to staging or prod would miss; fill it or declare it from the grid.
+
+- **Permissions**: `files` (read and write files of the workspace), `vault` (read values of the vault (asked each time)).
+- **Where**: **Environments** in Vault, next to Publish; **Environments** in Home, quick actions.
+- **Files**: [plugins/env-matrix](plugins/env-matrix) · [README](plugins/env-matrix/README.md)
+
+<details><summary>Commands</summary>
+
+- `open` **Environments**: The grid of the fleet, or of one repository.
 
 </details>
 
@@ -272,6 +290,36 @@ Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers
 - `export` **Send the vault to a platform**: The values of one repository and one environment, after your confirmation.
 - `configure` **Configure a platform for a repository**: Ids of the project and token (the token stays in VS Code).
 - `platforms` **Platforms and their state**: Which tokens are kept, which CLI is used.
+
+</details>
+
+<a id="vault-drift"></a>
+### Vault and GitHub (`vault-drift` 1.0.0)
+
+Compares the vault with what is really published on GitHub (secrets and variables of each repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, extra, published long ago.
+
+- **Permissions**: `process` (run programs and open terminals), `vault` (read values of the vault (asked each time)), `corral` (run corral commands).
+- **Where**: **Vault and GitHub** in Vault, next to Publish; **Vault and GitHub** in Home, quick actions.
+- **Files**: [plugins/vault-drift](plugins/vault-drift) · [README](plugins/vault-drift/README.md)
+
+<details><summary>Commands</summary>
+
+- `check` **Vault and GitHub**: Every repository of the fleet on GitHub: what the vault would publish beside what GitHub holds.
+
+</details>
+
+<a id="vault-rotate"></a>
+### Rolled keys (`vault-rotate` 1.0.0)
+
+Brings keys rolled on their provider back into the vault: a table of mappings (corral.vault-rotation.json, no value) says where each key comes from (Supabase, an https JSON address, a command); a check compares them with the vault and offers to update what changed.
+
+- **Permissions**: `files` (read and write files of the workspace), `vault` (read values of the vault (asked each time)), `network` (reach the network), `secrets` (keep its own secrets in VS Code), `process` (run programs and open terminals).
+- **Where**: **Rolled keys** in Vault, next to Publish; **Rolled keys** in Home, quick actions.
+- **Files**: [plugins/vault-rotate](plugins/vault-rotate) · [README](plugins/vault-rotate/README.md)
+
+<details><summary>Commands</summary>
+
+- `check` **Rolled keys**: Every source read and compared with the vault: up to date, rolled, not in the vault yet.
 
 </details>
 
@@ -440,6 +488,9 @@ module.exports = {
 | `corral.connector(id, action, args)` | `connectors` | a connector of the fleet (Slack, Matrix…) |
 | `corral.vault.resolve(repo, env, purpose), corral.vault.plan(repo, env), corral.vault.keys(repo)` | `vault` | the values of the vault, after the user agrees |
 | `corral.vault.inventory(), corral.vault.declare(entries)` | `vault` | names only (with what is still to fill), and keys to fill without a value (a value already there is never replaced) |
+| `corral.vault.fill(entries)` | `vault` | values typed in a form, or copied inside the vault (from), written only where the vault has none |
+| `corral.vault.targets(repo, env), corral.vault.compare(entries)` | `vault` | where Publish sends each key (names only), and values read elsewhere compared with the vault (same, different, absent; no value back) |
+| `corral.vault.update(entries)` | `vault` | replace values that changed on their provider, after a confirmation naming each key |
 | `corral.secrets.get(key), corral.secrets.set(key, value)` | `secrets` | the secrets of the plugin, kept by VS Code |
 
 ### Permissions
@@ -512,6 +563,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `branch-ops` | Branch operations | 1.0.0 | process | Git operations on the graph of the branches: from the menu of a commit or a branch (switch, new branch, merge, rebase, cherry-pick, revert, tag, publish, delete) and by dragging a branch onto another one to merge it. Every operation is described and confirmed; a conflict stops it, nothing is forced. |
 | `ci-graph` | Pipeline graph | 1.2.0 | files | Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept. |
 | `devenv` | Work environments | 1.1.0 | process, network, files | Checks and installs what a kind of project needs on this computer (Node, React Native, Python, Java, C and C++, Go, Rust, .NET, PHP, Ruby, Flutter, Docker…), for the system detected, with the latest versions. |
+| `env-matrix` | Environments | 1.0.0 | files, vault | A grid repository × environment × key: what each repository needs (ENVIRONMENT.md and the keys its workflows read) beside what the vault holds. A red cell is a key a deployment to staging or prod would miss; fill it or declare it from the grid. |
 | `env-switch` | Staging or production | 1.0.1 | files, vault, corral | Runs the scripts of a repository against the development, staging or production values of the vault, in one click: the same code, plugged into the chosen database. |
 | `forge-settings` | Forge settings | 1.1.1 | process | Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab. |
 | `github-forge` | GitHub forge | 1.0.0 | process, vault | Publishes the vault (the Publish button of the Vault screen, when this plugin is enabled) to GitHub through the GitHub CLI without mixing the levels: repository (what every job reads, checks and installs included), environment (what only the deliveries read), organization (offered where GitHub allows it), and Dependabot for the secrets its updates need. Lists, changes and deletes the variables and secrets already on GitHub, and cleans up those neither the vault nor the pipeline knows. |
@@ -520,6 +572,8 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `release-graph` | Versions graph | 1.0.0 | process | The versions of a repository as a graph: one lane per channel (stable, rc, beta, alpha), a wire to the next version and from a prerelease to the stable version it became; a click shows the date, the author and the commits since the version before. |
 | `runners` | CI runners | 1.9.0 | process, network, files | The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer. |
 | `vault-cloud` | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers and Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku through their APIs, Expo (EAS) through its CLI, installed if missing. Adds a destination next to Publish in the Vault screen. |
+| `vault-drift` | Vault and GitHub | 1.0.0 | process, vault, corral | Compares the vault with what is really published on GitHub (secrets and variables of each repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, extra, published long ago. |
+| `vault-rotate` | Rolled keys | 1.0.0 | files, vault, network, secrets, process | Brings keys rolled on their provider back into the vault: a table of mappings (corral.vault-rotation.json, no value) says where each key comes from (Supabase, an https JSON address, a command); a check compares them with the vault and offers to update what changed. |
 | `vault-targets` | Vault destinations | 1.0.0 | network, vault, secrets | Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen. |
 | `vault-template` | Vault template | 1.2.0 | files, vault | Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value. |
 | `workflow-runs` | Runs on the forge | 1.0.2 | process | The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. GitHub through gh, GitLab through glab, from the origin of each repository. A run in progress is never deleted. |
