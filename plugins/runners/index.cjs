@@ -22,7 +22,8 @@ const LABEL = 'corral';
 // linux too: the pipelines are written for Linux (bash, apt, Linux containers), a Windows or macOS runner must not take them
 const LOCAL = JSON.stringify(['self-hosted', 'linux', LABEL]);
 const OLD_LOCAL = JSON.stringify(['self-hosted', LABEL]);
-const IMAGE = 'corral-runner:1';
+// the tag follows the version of the plugin: an update rebuilds the image
+const IMAGE = `corral-runner:${require('./corral-plugin.json').version}`;
 
 async function sh(corral, program, args, opts = {}) {
   const r = await corral.exec(program, args, { timeout: 120000, ...opts });
@@ -183,6 +184,7 @@ module.exports = {
           cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}${mine ? (mine.container ? ' · in a container on this computer' : ' · on this computer') : ''}${linux ? '' : ' · not Linux: the pipelines cannot run there'}` },
           actions: [
             ...(mine && linux ? [{ label: r.status === 'online' ? 'Logs' : 'Start', text: true, icon: r.status === 'online' ? 'terminal' : 'play', command: 'start', args: { name: r.name } }] : []),
+            ...(mine?.container ? [{ label: 'Update', text: true, icon: 'refresh', command: 'container', confirm: `Rebuild the image of ${r.name} and restart it? Its registration and its Docker images are kept.` }] : []),
             ...(!linux ? [{ label: 'Remove', text: true, icon: 'trash', command: 'remove', args: { id: String(r.id), name: r.name }, danger: true, confirm: `Remove the runner ${r.name} from ${o.org}? The pipelines are written for Linux: install the Linux runner (in a container on this computer) instead.` }] : []),
           ],
         };
@@ -270,13 +272,14 @@ module.exports = {
    * Docker daemon and its images kept in a volume; restarted by Docker with the computer. The registration token goes
    * into the container through its standard input, never an environment variable.
    */
-  async container(_args, corral) {
+  async container(args = {}, corral) {
+    args.confirmed = args.confirmed || (await corral.exec('docker', ['inspect', '--format', '{{.Name}}', `corral-linux-${((await corral.exec('hostname', [], { timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout || 'host').trim().replace(/[^A-Za-z0-9.-]/g, '').slice(0, 30).toLowerCase() || 'host'}`], { timeout: 15000 }).catch(() => ({ code: 1 }))).code === 0;
     const o = await orgOf(corral);
     const docker = await corral.exec('docker', ['info', '--format', '{{.OSType}}'], { timeout: 20000 }).catch(() => ({ code: 1, stdout: '' }));
     if (docker.code || !/linux/i.test(docker.stdout)) { await corral.out('Docker (with Linux containers) is needed: Install Docker, start it, then Install a runner here again.', 'warn'); return module.exports.status({}, corral); }
     const host = ((await corral.exec('hostname', [], { timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout || 'host').trim().replace(/[^A-Za-z0-9.-]/g, '').slice(0, 30).toLowerCase() || 'host';
     const name = `corral-linux-${host}`.slice(0, 60);
-    if (!await corral.confirm(`Install the Linux runner of ${o.org} in a container on this computer (${name})?`, 'The pipelines are written for Linux, so on this computer the runner lives in a Linux container of Docker, with its own Docker daemon for the jobs that need one (privileged container) and its images kept between runs. The official runner is downloaded inside it and checked against its SHA-256. It executes the jobs of your repositories: use a computer you trust.')) return module.exports.status({}, corral);
+    if (!args.confirmed && !await corral.confirm(`Install the Linux runner of ${o.org} in a container on this computer (${name})?`, 'The pipelines are written for Linux, so on this computer the runner lives in a Linux container of Docker, with its own Docker daemon for the jobs that need one (privileged container) and its images kept between runs. The official runner is downloaded inside it and checked against its SHA-256. It executes the jobs of your repositories: use a computer you trust.')) return module.exports.status({}, corral);
     const token = json(await api(corral, o, `orgs/${o.org}/actions/runners/registration-token`, { method: 'POST' }))?.token;
     if (!token) { await corral.out('No registration token: Authorize gh (admin:org) first.', 'warn'); return module.exports.status({}, corral); }
     await corral.out('Building the image of the runner (a few minutes the first time)…', 'info');

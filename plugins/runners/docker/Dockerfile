@@ -5,7 +5,7 @@ FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl git jq tar unzip zstd xz-utils sudo gnupg lsb-release \
-      docker.io iptables build-essential python3 \
+      docker.io iptables build-essential python3 libicu74 libkrb5-3 zlib1g liblttng-ust1t64 \
  && rm -rf /var/lib/apt/lists/* \
  && useradd -m -s /bin/bash runner \
  && usermod -aG docker runner \
