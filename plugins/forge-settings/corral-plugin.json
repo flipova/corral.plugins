@@ -1,7 +1,7 @@
 {
   "id": "forge-settings",
   "name": "Forge settings",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab.",
   "author": "Flipova",
   "main": "index.cjs",

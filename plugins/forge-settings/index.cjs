@@ -216,7 +216,7 @@ module.exports = {
         const { w, list: checks } = await checksOf(corral, name);
         const bad = checks.filter((c) => !c.ok && !c.unknown);
         const unknown = checks.filter((c) => c.unknown).length;
-        rows.push({ id: name, tone: bad.length ? 'bad' : unknown ? 'warn' : 'ok', cells: { repo: name, state: bad.length ? `${bad.length} to fix` : unknown ? `${unknown} unknown` : 'conform', forge: `${w.host}/${w.slug}`, todo: bad.map((c) => c.label).join(' · ') }, actions: [{ label: 'Detail', icon: 'list', command: 'check', args: { repo: name } }] });
+        rows.push({ id: name, tone: bad.length ? 'bad' : unknown ? 'warn' : 'ok', cells: { repo: name, state: bad.length ? `${bad.length} to fix` : unknown ? `${unknown} unknown` : 'conform', forge: `${w.host}/${w.slug}`, todo: bad.map((c) => c.label).join(' · ') }, actions: [{ label: 'Detail', icon: 'table', command: 'check', args: { repo: name } }] });
       } catch (e) { rows.push({ id: name, tone: 'warn', cells: { repo: name, state: 'not checked', forge: '', todo: e.message }, actions: [] }); }
     }
     const bad = rows.filter((r) => r.tone === 'bad').length;
@@ -229,7 +229,7 @@ module.exports = {
         actions: [
           { label: 'Apply', icon: 'check', command: 'apply', selection: true, kind: 'primary', args: { names: list.join(',') }, confirm: 'Apply every setting to fix on the {n} selected repositories? Each change is made on the forge.' },
           { label: 'Refresh', icon: 'refresh', command: 'fleet', args: { names: list.join(',') } },
-          { label: 'Other repositories', icon: 'list', command: 'fleet', args: { names: '' } },
+          { label: 'Other repositories', icon: 'table', command: 'fleet', args: { names: '' } },
         ],
         foot: 'Detail opens the settings of one repository, to apply them one by one.',
       },

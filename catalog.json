@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-23T11:21:59.797Z",
+  "updated": "2026-12-23T11:32:35.503Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -138,7 +138,7 @@
     {
       "id": "forge-settings",
       "name": "Forge settings",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "description": "Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab.",
       "author": "Flipova",
       "engines": {
@@ -152,7 +152,7 @@
         "fleet"
       ],
       "path": "plugins/forge-settings",
-      "integrity": "sha256-v3vQsWmqm4+r4CvCYTr2Amn1LRAcWWagQWUa3rmk5Gs=",
+      "integrity": "sha256-M0RajA5FbHxsTVsQSQVI5dgBAMm7ly+KXtHhT5lSAKs=",
       "builtin": true,
       "versions": [
         {
@@ -163,6 +163,11 @@
         {
           "version": "1.1.0",
           "integrity": "sha256-v3vQsWmqm4+r4CvCYTr2Amn1LRAcWWagQWUa3rmk5Gs=",
+          "date": "2026-12-23"
+        },
+        {
+          "version": "1.1.1",
+          "integrity": "sha256-M0RajA5FbHxsTVsQSQVI5dgBAMm7ly+KXtHhT5lSAKs=",
           "date": "2026-12-23"
         }
       ]
@@ -279,6 +284,34 @@
           "version": "1.0.0",
           "integrity": "sha256-MgePW6XqHRHCwTyZPyoLpyFrgbj3dp0mGRLtM8jd8fY=",
           "date": "2026-12-22"
+        }
+      ]
+    },
+    {
+      "id": "runners",
+      "name": "CI runners",
+      "version": "1.0.0",
+      "description": "The switch between GitHub's hosted runners and your own machines for the private repositories of the organization (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.0.0"
+      },
+      "permissions": [
+        "process",
+        "network"
+      ],
+      "slots": [
+        "home",
+        "repo.ci"
+      ],
+      "path": "plugins/runners",
+      "integrity": "sha256-fiD+b0GvfZgOuXTk9he2fKgU6h9rWdMH3AbDVaOVEd4=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-fiD+b0GvfZgOuXTk9he2fKgU6h9rWdMH3AbDVaOVEd4=",
+          "date": "2026-12-23"
         }
       ]
     },

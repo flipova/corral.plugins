@@ -1,0 +1,54 @@
+{
+  "id": "runners",
+  "name": "CI runners",
+  "version": "1.0.0",
+  "description": "The switch between GitHub's hosted runners and your own machines for the private repositories of the organization (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "process",
+    "network"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "status",
+        "title": "CI runners",
+        "description": "Where the pipelines run, the runners of the organization and what this computer has."
+      },
+      {
+        "id": "use",
+        "title": "Switch the runners",
+        "description": "Your runners or GitHub machines, for the private repositories of the organization or one repository.",
+        "args": [
+          { "id": "target", "label": "Organization (org) or a repository", "type": "text", "required": true },
+          { "id": "mode", "label": "Runners", "type": "select", "options": ["local", "hosted", "inherit"] }
+        ]
+      },
+      {
+        "id": "install",
+        "title": "Install a runner here",
+        "description": "The official GitHub runner, checked against its SHA-256, registered for the organization with the label corral."
+      }
+    ],
+    "actions": [
+      { "id": "home-runners", "slot": "home", "command": "status", "title": "CI runners" },
+      { "id": "ci-runners", "slot": "repo.ci", "command": "status", "title": "CI runners" }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Runners de CI",
+      "description": "L'interrupteur entre les machines de GitHub et les vôtres pour les dépôts privés de l'organisation (la variable CORRAL_RUNS_ON que lisent les pipelines), les runners en ligne, et le runner officiel installé et enregistré sur cet ordinateur.",
+      "commands": {
+        "status": { "title": "Runners de CI", "description": "Où tournent les pipelines, les runners de l'organisation et ce qu'a cet ordinateur." },
+        "use": { "title": "Changer de runners", "description": "Vos runners ou les machines de GitHub, pour les dépôts privés de l'organisation ou un dépôt.", "args": { "target": "Organisation (org) ou un dépôt", "mode": "Runners" } },
+        "install": { "title": "Installer un runner ici", "description": "Le runner officiel de GitHub, vérifié par son SHA-256, enregistré pour l'organisation avec l'étiquette corral." }
+      },
+      "actions": { "home-runners": "Runners de CI", "ci-runners": "Runners de CI" }
+    }
+  }
+}
