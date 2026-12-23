@@ -1,0 +1,194 @@
+{
+  "id": "workflow-runs",
+  "name": "Runs on the forge",
+  "version": "1.0.0",
+  "description": "The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. GitHub through gh, GitLab through glab, from the origin of each repository. A run in progress is never deleted.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "process"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "runs",
+        "title": "Runs on the forge",
+        "description": "The runs of the pipelines of a repository: filter, rerun, cancel, delete, clean up in bulk.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "fleet",
+        "title": "Runs of the fleet",
+        "description": "The last run, the failures and the runs in progress of each repository, and a bulk cleanup across repositories.",
+        "args": []
+      },
+      {
+        "id": "cleanup",
+        "title": "Clean up the runs",
+        "description": "Deletes the finished runs that failed, were cancelled, or are older than N days (the last run of each workflow is kept). Runs in progress are never deleted.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "what",
+            "label": "Delete",
+            "type": "select",
+            "options": [
+              "failed",
+              "cancelled",
+              "both",
+              "old"
+            ]
+          },
+          {
+            "id": "days",
+            "label": "Days (for old)",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "workflows",
+        "title": "Workflows",
+        "description": "The workflows of a repository: run, enable, disable.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "delete",
+        "title": "Delete runs",
+        "description": "Deletes the given runs (ids).",
+        "hidden": true,
+        "args": []
+      },
+      {
+        "id": "rerun",
+        "title": "Rerun runs",
+        "description": "Reruns the given runs (ids), or only their failed jobs.",
+        "hidden": true,
+        "args": []
+      },
+      {
+        "id": "cancel",
+        "title": "Cancel runs",
+        "description": "Cancels the given runs (ids).",
+        "hidden": true,
+        "args": []
+      },
+      {
+        "id": "toggle",
+        "title": "Enable or disable a workflow",
+        "description": "",
+        "hidden": true,
+        "args": []
+      },
+      {
+        "id": "dispatch",
+        "title": "Run a workflow",
+        "description": "",
+        "hidden": true,
+        "args": []
+      }
+    ],
+    "actions": [
+      {
+        "id": "wr-ci",
+        "slot": "repo.ci",
+        "command": "runs",
+        "title": "Runs on the forge"
+      },
+      {
+        "id": "wr-tools",
+        "slot": "repo.tools",
+        "command": "runs",
+        "title": "Runs on the forge"
+      },
+      {
+        "id": "wr-fleet",
+        "slot": "fleet",
+        "command": "fleet",
+        "title": "Runs on the forge"
+      }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Runs sur la forge",
+      "description": "Les runs des pipelines sur la forge, à côté des pipelines de Corral : un tableau des runs d’un dépôt (résultat, workflow, branche, événement, durée) pour filtrer, relancer (ou relancer seulement les jobs en échec), annuler et supprimer, un par un ou par sélection ; un nettoyage en masse des runs en échec, annulés ou anciens, pour un dépôt ou toute la flotte ; les workflows à lancer, activer ou désactiver. GitHub par gh, GitLab par glab, d’après l’origine de chaque dépôt. Un run en cours n’est jamais supprimé.",
+      "commands": {
+        "runs": {
+          "title": "Runs sur la forge",
+          "description": "Les runs des pipelines d’un dépôt : filtrer, relancer, annuler, supprimer, nettoyer en masse.",
+          "args": {
+            "repo": "Dépôt"
+          }
+        },
+        "fleet": {
+          "title": "Runs de la flotte",
+          "description": "Le dernier run, les échecs et les runs en cours de chaque dépôt, et un nettoyage en masse sur plusieurs dépôts."
+        },
+        "cleanup": {
+          "title": "Nettoyer les runs",
+          "description": "Supprime les runs terminés en échec, annulés ou plus vieux que N jours (le dernier run de chaque workflow est gardé). Un run en cours n’est jamais supprimé.",
+          "args": {
+            "repo": "Dépôt",
+            "what": "Supprimer",
+            "days": "Jours (pour old)"
+          }
+        },
+        "workflows": {
+          "title": "Workflows",
+          "description": "Les workflows d’un dépôt : lancer, activer, désactiver.",
+          "args": {
+            "repo": "Dépôt"
+          }
+        },
+        "delete": {
+          "title": "Supprimer des runs",
+          "description": "Supprime les runs donnés."
+        },
+        "rerun": {
+          "title": "Relancer des runs",
+          "description": "Relance les runs donnés, ou seulement leurs jobs en échec."
+        },
+        "cancel": {
+          "title": "Annuler des runs",
+          "description": "Annule les runs donnés."
+        },
+        "toggle": {
+          "title": "Activer ou désactiver un workflow",
+          "description": ""
+        },
+        "dispatch": {
+          "title": "Lancer un workflow",
+          "description": ""
+        }
+      },
+      "actions": {
+        "wr-ci": "Runs sur la forge",
+        "wr-tools": "Runs sur la forge",
+        "wr-fleet": "Runs sur la forge"
+      }
+    }
+  }
+}
