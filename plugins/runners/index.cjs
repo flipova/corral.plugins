@@ -22,8 +22,39 @@ const LABEL = 'corral';
 // linux too: the pipelines are written for Linux (bash, apt, Linux containers), a Windows or macOS runner must not take them
 const LOCAL = JSON.stringify(['self-hosted', 'linux', LABEL]);
 const OLD_LOCAL = JSON.stringify(['self-hosted', LABEL]);
-// the tag follows the version of the plugin: an update rebuilds the image
-const IMAGE = `corral-runner:${require('./corral-plugin.json').version}`;
+// the tag follows the version of the plugin and the tools chosen: a change rebuilds the image
+const crypto = require('crypto');
+const VERSION = require('./corral-plugin.json').version;
+const imageOf = (tools) => `corral-runner:${VERSION}-${crypto.createHash('sha256').update(JSON.stringify(tools)).digest('hex').slice(0, 8)}`;
+
+/** The toolchains the image can add, and how a repository says it needs one. */
+const TOOLSETS = {
+  java: { label: 'Java 21, Maven, Gradle', files: ['pom.xml', 'build.gradle', 'build.gradle.kts', 'gradlew'] },
+  go: { label: 'Go (latest)', files: ['go.mod'] },
+  rust: { label: 'Rust (rustup, stable)', files: ['Cargo.toml'] },
+  dotnet: { label: '.NET SDK 8', files: ['global.json'], ext: ['.csproj', '.sln', '.fsproj'] },
+  deno: { label: 'Deno', files: ['deno.json', 'deno.jsonc'] },
+  bun: { label: 'Bun', files: ['bun.lockb', 'bun.lock', 'bunfig.toml'] },
+  php: { label: 'PHP and Composer', files: ['composer.json'] },
+  ruby: { label: 'Ruby', files: ['Gemfile'] },
+  cpp: { label: 'CMake, Ninja, Clang', files: ['CMakeLists.txt'] },
+  playwright: { label: 'Browsers for Playwright (system libraries)', pkg: /"@?playwright/ },
+};
+const toolsOf = async (corral) => ({ toolsets: [], apt: '', ...((await corral.storage.get('tools').catch(() => null)) || {}) });
+
+/** What the repositories of the fleet need: { toolset: [repositories] }. */
+async function needsOf(corral) {
+  const out = {};
+  for (const r of (await corral.fleet()).filter((x) => x.cloned)) {
+    const names = await corral.list(r.dir).catch(() => []);
+    const pkg = names.includes('package.json') ? await corral.readFile(path.join(r.dir, 'package.json')).catch(() => '') : '';
+    for (const [id, t] of Object.entries(TOOLSETS)) {
+      const hit = (t.files || []).some((f) => names.includes(f)) || (t.ext || []).some((e) => names.some((n) => n.endsWith(e))) || (t.pkg && t.pkg.test(pkg));
+      if (hit) (out[id] ||= []).push(r.name);
+    }
+  }
+  return out;
+}
 
 async function sh(corral, program, args, opts = {}) {
   const r = await corral.exec(program, args, { timeout: 120000, ...opts });
@@ -201,6 +232,7 @@ module.exports = {
         rows,
         problems: list ? [] : [scopes === null ? 'The GitHub CLI is not signed in: gh auth login, then Authorize' : `The runners of ${o.org} cannot be read: Authorize (admin:org), with an account that administers ${o.org}`],
         actions: [
+          { label: 'Tools of the runner', icon: 'tools', command: 'tools' },
           ...(old.length ? [{ label: `Update ${old.length} old setting(s)`, icon: 'sync', kind: 'primary', command: 'use', args: { ids: old.map((r) => r.name).join(','), mode: 'local' }, title: 'They ask for any self-hosted runner, Windows included: now Linux runners only' }] : []),
           { label: 'Private ones: my runners', icon: 'server', command: 'use', kind: 'primary', args: { scope: 'private', mode: 'local' }, confirm: `Run the ${priv.length} private repositories on your runners labelled "corral"?${none}` },
           { label: 'All: my runners', icon: 'server', command: 'use', args: { scope: 'all', mode: 'local' }, confirm: `Run the ${sw.repos.length} repositories, public ones too, on your runners? The minutes of public repositories are free on GitHub machines; pull requests from forks always stay there.${none}` },
@@ -283,7 +315,9 @@ module.exports = {
     const token = json(await api(corral, o, `orgs/${o.org}/actions/runners/registration-token`, { method: 'POST' }))?.token;
     if (!token) { await corral.out('No registration token: Authorize gh (admin:org) first.', 'warn'); return module.exports.status({}, corral); }
     await corral.out('Building the image of the runner (a few minutes the first time)…', 'info');
-    const b = await sh(corral, 'docker', ['build', '-t', IMAGE, path.join(__dirname, 'docker')], { timeout: 600000 });
+    const tools = await toolsOf(corral);
+    const IMAGE = imageOf(tools);
+    const b = await sh(corral, 'docker', ['build', '-t', IMAGE, '--build-arg', `TOOLSETS=${tools.toolsets.join(' ')}`, '--build-arg', `EXTRA_APT=${tools.apt || ''}`, path.join(__dirname, 'docker')], { timeout: 1800000 });
     if (b.code) throw new Error(`docker build: ${why(b)}`);
     // stopped first, gently: the runner closes its session with GitHub (killed, it would leave a session that blocks the next one for a few minutes)
     await sh(corral, 'docker', ['stop', '-t', '30', name], { timeout: 60000 });
@@ -299,6 +333,55 @@ module.exports = {
     await corral.terminal(`runner ${name}`, [`docker logs -f --tail 80 ${name}`], { window: true });
     await corral.out(`${name}: started in its container; its log is in the window (closing it does not stop the runner).`, 'ok');
     return module.exports.status({ fresh: '' }, corral);
+  },
+
+  /** The toolchains of the image of the runner: chosen, suggested by the fleet, or available. */
+  async tools(_args, corral) {
+    const tools = await toolsOf(corral);
+    const needs = await needsOf(corral);
+    const rows = Object.entries(TOOLSETS).map(([id, t]) => {
+      const on = tools.toolsets.includes(id);
+      return {
+        id, tone: on ? 'ok' : needs[id] ? 'warn' : '',
+        cells: { tool: t.label, state: on ? 'in the image' : needs[id] ? 'needed, not in the image' : 'not in the image', repos: (needs[id] || []).join(', ') },
+        actions: [on ? { label: 'Remove', text: true, icon: 'minus', command: 'toolset', args: { id, on: 'no' } } : { label: 'Add', text: true, icon: 'plus', command: 'toolset', args: { id, on: 'yes' } }],
+      };
+    });
+    const missing = Object.keys(needs).filter((id) => !tools.toolsets.includes(id));
+    return {
+      view: {
+        kind: 'table', icon: 'tools', title: 'Tools of the runner', select: true,
+        notes: ['always: git, curl, jq, Node.js LTS (npm, npx, corepack), GitHub CLI, Python 3, Docker, zstd, build tools', tools.apt ? `apt: ${tools.apt}` : 'no extra apt package'],
+        columns: [{ id: 'tool', label: 'Toolchain' }, { id: 'state', label: 'State', state: true }, { id: 'repos', label: 'Needed by' }],
+        rows,
+        actions: [
+          ...(missing.length ? [{ label: `Add what the fleet needs (${missing.length})`, icon: 'plus', kind: 'primary', command: 'toolset', args: { id: missing.join(','), on: 'yes' } }] : []),
+          { label: 'Add the selection', icon: 'plus', command: 'toolset', selection: true, args: { on: 'yes' } },
+          { label: 'Extra apt packages', icon: 'edit', command: 'apt', fields: [{ id: 'apt', label: 'Packages of Ubuntu 24.04, separated by spaces', value: tools.apt || '', placeholder: 'imagemagick ffmpeg sqlite3' }] },
+          { label: 'Rebuild the runner with these tools', icon: 'refresh', command: 'container', confirm: 'Rebuild the image of the runner with these tools and restart it? Its registration and its Docker images are kept.' },
+          { label: 'Back', icon: 'server', command: 'status' },
+        ],
+        foot: 'The tools go into the image of the runner: Rebuild applies them. The jobs that set up their own runtime (setup-node, setup-python, setup-java…) keep working as on GitHub machines.',
+      },
+    };
+  },
+
+  async toolset({ id = '', ids = '', on = 'yes' }, corral) {
+    const tools = await toolsOf(corral);
+    const list = String(ids || id).split(',').map((x) => x.trim()).filter((x) => TOOLSETS[x]);
+    tools.toolsets = on === 'yes' ? [...new Set([...tools.toolsets, ...list])] : tools.toolsets.filter((x) => !list.includes(x));
+    await corral.storage.set('tools', tools);
+    await corral.out(`${list.join(', ')}: ${on === 'yes' ? 'added' : 'removed'} (Rebuild the runner to apply)`, 'ok');
+    return module.exports.tools({}, corral);
+  },
+
+  async apt({ apt = '' }, corral) {
+    const clean = String(apt).split(/\s+/).filter((x) => /^[a-z0-9][a-z0-9+.-]*$/.test(x)).join(' ');
+    const tools = await toolsOf(corral);
+    tools.apt = clean;
+    await corral.storage.set('tools', tools);
+    await corral.out(`apt packages: ${clean || 'none'} (Rebuild the runner to apply)`, 'ok');
+    return module.exports.tools({}, corral);
   },
 
   /** Removes a runner from the organization (a Windows or macOS runner the pipelines cannot use). */

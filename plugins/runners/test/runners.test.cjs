@@ -78,3 +78,16 @@ test('runners: a Windows runner is not a target of the pipelines and can be remo
   assert.equal(row.actions[0].command, 'remove');
   assert.match(view.notes[0], /^0 runner/);
 });
+
+test('runners: the tools of the image, suggested by the fleet', async () => {
+  const corral = base();
+  corral.list = async (dir) => (dir === '/w/app' ? ['package.json', 'go.mod'] : []);
+  corral.readFile = async () => '{"devDependencies":{"@playwright/test":"1"}}';
+  let { view } = await plugin.tools({}, corral);
+  assert.equal(view.rows.find((r) => r.id === 'go').cells.state, 'needed, not in the image');
+  assert.equal(view.rows.find((r) => r.id === 'playwright').cells.repos, 'app');
+  ({ view } = await plugin.toolset({ id: 'go,playwright', on: 'yes' }, corral));
+  assert.equal(view.rows.find((r) => r.id === 'go').cells.state, 'in the image');
+  ({ view } = await plugin.apt({ apt: 'ffmpeg $(x) sqlite3 a;b' }, corral));
+  assert.match(view.notes[1], /apt: ffmpeg sqlite3/);
+});

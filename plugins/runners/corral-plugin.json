@@ -1,7 +1,7 @@
 {
   "id": "runners",
   "name": "CI runners",
-  "version": "1.6.2",
+  "version": "1.7.0",
   "description": "The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -99,6 +99,38 @@
             "required": true
           }
         ]
+      },
+      {
+        "id": "tools",
+        "title": "Tools of the runner",
+        "description": "The toolchains of the image of the Linux runner: chosen, needed by the fleet, available."
+      },
+      {
+        "id": "toolset",
+        "title": "Add or remove a toolchain",
+        "description": "In the image of the runner.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "id",
+            "label": "Toolchain",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "apt",
+        "title": "Extra apt packages",
+        "description": "Added to the image of the runner.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "apt",
+            "label": "Packages",
+            "type": "text"
+          }
+        ]
       }
     ],
     "actions": [
@@ -162,6 +194,24 @@
           "description": "De l'organisation.",
           "args": {
             "id": "Identifiant du runner"
+          }
+        },
+        "tools": {
+          "title": "Outils du runner",
+          "description": "Les chaînes d'outils de l'image du runner Linux : choisies, demandées par la flotte, disponibles."
+        },
+        "toolset": {
+          "title": "Ajouter ou retirer une chaîne d'outils",
+          "description": "Dans l'image du runner.",
+          "args": {
+            "id": "Chaîne d'outils"
+          }
+        },
+        "apt": {
+          "title": "Paquets apt en plus",
+          "description": "Ajoutés à l'image du runner.",
+          "args": {
+            "apt": "Paquets"
           }
         }
       },
