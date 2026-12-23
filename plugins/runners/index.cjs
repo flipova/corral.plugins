@@ -285,6 +285,8 @@ module.exports = {
     await corral.out('Building the image of the runner (a few minutes the first time)…', 'info');
     const b = await sh(corral, 'docker', ['build', '-t', IMAGE, path.join(__dirname, 'docker')], { timeout: 600000 });
     if (b.code) throw new Error(`docker build: ${why(b)}`);
+    // stopped first, gently: the runner closes its session with GitHub (killed, it would leave a session that blocks the next one for a few minutes)
+    await sh(corral, 'docker', ['stop', '-t', '30', name], { timeout: 60000 });
     await sh(corral, 'docker', ['rm', '-f', name]);
     const r = await sh(corral, 'docker', ['run', '-d', '--name', name, '--restart', 'unless-stopped', '--privileged', '--label', 'corral.runner=1',
       '-e', `CORRAL_URL=https://${o.host}/${o.org}`, '-e', `CORRAL_NAME=${name}`, '-e', `CORRAL_LABELS=${LABEL},linux`,
