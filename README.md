@@ -49,7 +49,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`vault-drift`](#vault-drift) | Vault and GitHub | 1.0.0 | process, vault, corral | Vault, next to Publish; Home, quick actions |
 | [`vault-rotate`](#vault-rotate) | Rolled keys | 1.0.0 | files, vault, network, secrets, process | Vault, next to Publish; Home, quick actions |
 | [`vault-targets`](#vault-targets) | Vault destinations | 1.0.0 | network, vault, secrets | Vault, next to Publish |
-| [`vault-template`](#vault-template) | Vault template | 1.2.0 | files, vault | Vault, next to Publish; Home, quick actions |
+| [`vault-template`](#vault-template) | Vault template | 1.3.0 | files, vault | Vault, next to Publish; Home, quick actions |
 | [`workflow-runs`](#workflow-runs) | Runs on the forge | 1.0.2 | process | Pipelines of a repository, contract tab; Tools of a repository; Repositories, toolbar menu |
 
 ## Using a plugin
@@ -341,7 +341,7 @@ Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vau
 </details>
 
 <a id="vault-template"></a>
-### Vault template (`vault-template` 1.2.0)
+### Vault template (`vault-template` 1.3.0)
 
 Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value.
 
@@ -575,7 +575,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `vault-drift` | Vault and GitHub | 1.0.0 | process, vault, corral | Compares the vault with what is really published on GitHub (secrets and variables of each repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, extra, published long ago. |
 | `vault-rotate` | Rolled keys | 1.0.0 | files, vault, network, secrets, process | Brings keys rolled on their provider back into the vault: a table of mappings (corral.vault-rotation.json, no value) says where each key comes from (Supabase, an https JSON address, a command); a check compares them with the vault and offers to update what changed. |
 | `vault-targets` | Vault destinations | 1.0.0 | network, vault, secrets | Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen. |
-| `vault-template` | Vault template | 1.2.0 | files, vault | Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value. |
+| `vault-template` | Vault template | 1.3.0 | files, vault | Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value. |
 | `workflow-runs` | Runs on the forge | 1.0.2 | process | The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. GitHub through gh, GitLab through glab, from the origin of each repository. A run in progress is never deleted. |
 <!-- /corral:plugins -->
 

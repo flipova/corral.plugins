@@ -128,12 +128,20 @@ const ref = (x) => `${x.scope}|${x.env}|${x.key}`;
 const parseRef = (v) => { const [scope, env, ...rest] = String(v || '').split('|'); const key = rest.join('|'); return scope && env && key ? { scope, env, key } : null; };
 const refKey = (v) => { const [scope, ...rest] = String(v || '').split('|'); const key = rest.join('|'); return scope && key ? { scope, key } : null; };
 
-/** The values a line can be copied from: the same key elsewhere first, then every other filled entry. */
+/** The values a line can be copied from, for the picker: [{ value, label: key, path: [scope, env], hint }]; the same key first. */
 function sourcesFor(e, env, filled) {
   const others = filled.filter((x) => !(x.scope === e.scope && x.key === e.key && x.env === env));
-  const rank = (x) => (x.key === e.key ? (x.env === env ? 0 : 1) : 2);
-  return others.sort((a, b) => rank(a) - rank(b) || a.key.localeCompare(b.key) || a.scope.localeCompare(b.scope) || a.env.localeCompare(b.env))
-    .map((x) => ({ value: ref(x), label: `${x.key} · ${x.scope} · ${x.env}` }));
+  const order = (sc) => (sc === 'shared' ? '0' : '1' + sc);
+  return others.sort((a, b) => order(a.scope).localeCompare(order(b.scope)) || ENVS.indexOf(a.env) - ENVS.indexOf(b.env) || (a.key === e.key ? -1 : b.key === e.key ? 1 : a.key.localeCompare(b.key)))
+    .map((x) => ({ value: ref(x), label: x.key, path: [x.scope, x.env], ...(x.key === e.key ? { hint: 'same key' } : {}) }));
+}
+
+/** The form of one environment of a line: a value copied from the vault (picker), or typed. */
+function envFields(e, env, filled) {
+  return [
+    ...(filled.length ? [{ id: `from_${env}`, label: `${env}: copy from the vault`, type: 'picker', value: '', options: [{ value: '', label: 'Type the value below' }, ...sourcesFor(e, env, filled)] }] : []),
+    { id: env, label: `${env}: value`, type: e.secret ? 'password' : 'text', placeholder: 'empty: added as "to fill", filled later (ignored when copied)' },
+  ];
 }
 
 module.exports = {
@@ -167,46 +175,43 @@ module.exports = {
     const rows = list.map((e) => {
       const s = stateOf(e, inventory);
       const tone = s.missing.length ? 'warn' : s.pending.length ? 'info' : 'ok';
+      const cellOf = (env) => {
+        if (!e.envs.includes(env)) return { text: '' };
+        const action = { label: `Fill ${env}`, command: 'fill', confirm: `${e.key} · ${e.scope} · ${env}${e.note ? ` · ${e.note}` : ''}`, fields: envFields(e, env, filled) };
+        if (s.filled.includes(env)) return { text: '••••••', kind: 'dots' };
+        return s.pending.includes(env) ? { text: 'to fill', tone: 'warn', action } : { text: 'not in the vault', tone: 'bad', action };
+      };
+      const open = e.envs.filter((env) => !s.filled.includes(env));
       return {
         id: `${e.scope}|${e.key}`,
         tone,
         url: e.url || undefined,
         urlTitle: e.url ? `Where to find it: ${e.url}` : undefined,
-        actions: [{
-          label: 'Fill', text: true, icon: 'edit', command: 'fill',
+        actions: open.length ? [{
+          label: 'Fill', icon: 'edit', command: 'fill',
           confirm: `${e.key} · ${e.scope}${e.note ? ` · ${e.note}` : ''}`,
-          // per environment: a value typed, or one copied from another entry of the vault (read inside the vault)
-          fields: e.envs.flatMap((env) => (s.filled.includes(env)
-            ? [{ id: env, label: `${env} (already in the vault: kept)`, type: e.secret ? 'password' : 'text', placeholder: 'already filled' }]
-            : [
-              ...(filled.length ? [{ id: `from_${env}`, label: `${env}: copy from the vault`, type: 'select', value: '', options: [{ value: '', label: 'Type the value below' }, ...sourcesFor(e, env, filled)] }] : []),
-              { id: env, label: `${env}: value`, type: e.secret ? 'password' : 'text', placeholder: 'empty: added as "to fill", filled later (ignored when copied)' },
-            ])),
-        }],
+          fields: open.flatMap((env) => envFields(e, env, filled)),
+        }] : [],
         facets: { state: [...(s.missing.length ? ['missing'] : []), ...(s.pending.length ? ['pending'] : []), ...(!s.missing.length && !s.pending.length ? ['filled'] : []), ...(s.filled.length && (s.missing.length || s.pending.length) ? ['partly'] : [])], scope: e.scope },
         cells: {
-          key: e.key,
+          key: { text: e.key, kind: 'code', sub: e.note || '' },
           scope: e.scope,
-          envs: e.envs.join(', '),
-          state: s.missing.length ? `not in the vault: ${s.missing.join(', ')}` : s.pending.length ? `to fill: ${s.pending.join(', ')}` : 'filled',
-          kind: e.secret ? 'secret' : 'variable',
-          note: e.note || '',
+          kind: { text: e.secret ? 'Secret' : 'Plain', kind: 'tag' },
+          dev: cellOf('dev'), staging: cellOf('staging'), prod: cellOf('prod'),
         },
       };
     });
-    const scopes = [...new Set(list.map((e) => e.scope))].sort((a, b) => (a === 'shared' ? -1 : b === 'shared' ? 1 : a.localeCompare(b)));
     const keyed = [...new Map(filled.map((x) => [`${x.scope}|${x.key}`, x])).values()].sort((a, b) => a.key.localeCompare(b.key) || a.scope.localeCompare(b.scope));
     const missing = rows.filter((r) => r.tone === 'warn').length;
     const pending = rows.filter((r) => r.tone === 'info').length;
     return {
       view: {
-        kind: 'table', title: 'Vault template', icon: 'lock', select: true,
+        kind: 'table', layout: 'vault', tabs: 'scope', allTitle: 'Every key of the template', title: 'Vault template', icon: 'lock', select: true,
         notes: [exists ? file : `${file} (not written yet: Scan the fleet)`, `${rows.length} key(s)`, `${missing} not in the vault, ${pending} to fill`],
         filters: [
           { id: 'state', label: 'State', options: [{ value: 'filled', label: 'Filled' }, { value: 'pending', label: 'To fill' }, { value: 'missing', label: 'Not in the vault' }, { value: 'partly', label: 'Partly filled' }] },
-          { id: 'scope', label: 'Repository', options: scopes.map((x) => ({ value: x, label: x })) },
         ],
-        columns: [{ id: 'key', label: 'Key', mono: true }, { id: 'scope', label: 'Scope' }, { id: 'envs', label: 'Environments' }, { id: 'state', label: 'In the vault', state: true }, { id: 'kind', label: 'Kind' }, { id: 'note', label: 'Where to find it' }],
+        columns: [{ id: 'key', label: 'Key' }, { id: 'scope', label: 'Scope' }, { id: 'kind', label: 'Kind' }, { id: 'dev', label: 'dev' }, { id: 'staging', label: 'staging' }, { id: 'prod', label: 'prod' }],
         rows,
         empty: 'The template is empty: Scan the fleet to fill it from the repositories.',
         actions: [
@@ -214,7 +219,7 @@ module.exports = {
           { label: 'Add the selection', icon: 'plus', command: 'sync', selection: true },
           ...(keyed.length ? [{ label: 'Copy into the selection', icon: 'copy', command: 'copy', selection: true, title: 'The value of one key of the vault, environment by environment, into every selected line that has none',
             confirm: 'Each selected line takes, in each of its environments, the value of the chosen key in the same environment. A value already there is kept.',
-            fields: [{ id: 'source', label: 'Copy from', type: 'select', value: keyed[0] ? `${keyed[0].scope}|${keyed[0].key}` : '', options: keyed.map((x) => ({ value: `${x.scope}|${x.key}`, label: `${x.key} · ${x.scope}` })) }] }] : []),
+            fields: [{ id: 'source', label: 'Copy from', type: 'picker', value: '', placeholder: 'Choose a key of the vault', options: keyed.map((x) => ({ value: `${x.scope}|${x.key}`, label: x.key, path: [x.scope] })) }] }] : []),
           { label: 'Scan the fleet', icon: 'refresh', command: 'scan' },
         ],
         foot: 'Nothing here holds a value. A key added to the vault waits as "to fill" in the Vault screen, with its link; a value already there is never replaced.',
@@ -228,11 +233,16 @@ module.exports = {
     const id = String(args.ids || '').split(',')[0];
     const e = entriesOf(template).find((x) => `${x.scope}|${x.key}` === id);
     if (!e) throw new Error(`Not in the template: ${id}`);
-    const entries = e.envs.map((env) => {
+    // the environments of the form only (a cell fills one environment, the line fills those still open)
+    const asked = e.envs.filter((env) => env in args || `from_${env}` in args);
+    const entries = asked.map((env) => {
       const from = parseRef(args[`from_${env}`]);
       return { scope: e.scope, key: e.key, env, value: from ? '' : typeof args[env] === 'string' ? args[env].trim() : '', ...(from ? { from } : {}), secret: !!e.secret, note: e.note || '', url: e.url || '' };
     });
+    if (!entries.length) throw new Error('Nothing to fill in this form.');
     const r = await corral.vault.fill(entries);
+    // a Corral older than the copies writes no value for them: said, instead of a silent "to fill"
+    if (entries.some((x) => x.from) && !Array.isArray(r.copied)) await corral.out('This version of Corral cannot copy a value inside the vault yet (update the extension): the copied environments wait as to fill.', 'warn');
     await report(corral, e.key, r);
     return module.exports.open({}, corral);
   },
@@ -247,6 +257,7 @@ module.exports = {
     if (!list.length) throw new Error('Select the lines to fill first.');
     const entries = list.flatMap((e) => e.envs.map((env) => ({ scope: e.scope, key: e.key, env, value: '', from: { scope: source.scope, key: source.key, env }, secret: !!e.secret, note: e.note || '', url: e.url || '' })));
     const r = await corral.vault.fill(entries);
+    if (!Array.isArray(r.copied)) await corral.out('This version of Corral cannot copy a value inside the vault yet (update the extension): the lines wait as to fill.', 'warn');
     await report(corral, `${source.key} · ${source.scope}`, r);
     return module.exports.open({}, corral);
   },
