@@ -21,7 +21,8 @@ The releases of the ecosystem as a flow, in the order of `repos.deps.txt` (see `
   has its own action: **Fill** (the value goes straight into the vault, through Corral, which asks first) or
   **Publish** (Publish of Corral, with its review). A key whose note says "optional" does not block. The release goes
   on when you choose: complete, or anyway. A node of the flow also opens its review alone (Variables and secrets).
-- **Stripe**: a repository with `supabase/stripe/catalog.json` shows it in its review, with **What Stripe lacks** and
+- **Stripe**: a repository with `supabase/stripe/catalog.csv` (the prices, in dollars and euros, that Stripe will
+  hold; the database then copies Stripe) shows it in its review, with **What Stripe lacks** and
   **Inject into Stripe** (`scripts/stripe-sync.mjs` in a terminal, with the vault of the environment). The pipeline
   of the backend injects it on delivery too.
 

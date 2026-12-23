@@ -13,7 +13,7 @@
 const path = require('path');
 
 const TEMPLATE = 'corral.vault-template.json';
-const STRIPE_CATALOG = path.join('supabase', 'stripe', 'catalog.json');
+const STRIPE_CATALOG = path.join('supabase', 'stripe', 'catalog.csv');
 
 /** The GitHub environment of a channel, from the `environments:` map of ci/ci.yml (default latest → production). */
 function environmentOf(channel, ciYaml = '') {
@@ -102,17 +102,19 @@ async function readTemplate(corral) {
   return { shared: {}, repos: {} };
 }
 
-/** The Stripe catalogue of a repository (supabase/stripe/catalog.json), summed up, or null. */
+/** The Stripe catalogue of a repository (supabase/stripe/catalog.csv, one price per line), summed up, or null. */
 async function stripeOf(corral, dir) {
   const text = await corral.readFile(path.join(dir, STRIPE_CATALOG)).catch(() => null);
-  if (!text) return null;
-  try {
-    const c = JSON.parse(text);
-    const prices = (c.products || []).filter((p) => p.stripe !== false).flatMap((p) => p.prices || []);
-    return { products: (c.products || []).filter((p) => p.stripe !== false).length, prices: prices.length, events: (c.webhook?.events || []).length };
-  } catch {
-    return { error: 'supabase/stripe/catalog.json is not valid JSON' };
-  }
+  if (text == null) return null;
+  const lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
+  const head = (lines.shift() || '').toLowerCase();
+  const sep = (head.match(/;/g) || []).length > (head.match(/,/g) || []).length ? ';' : ',';
+  const cols = head.split(sep).map((c) => c.trim());
+  if (!cols.includes('product') || !cols.includes('price_key')) return { error: 'supabase/stripe/catalog.csv has no product and price_key columns' };
+  const at = cols.indexOf('product');
+  // the first cell of a line never holds a quoted separator in this catalogue (a product id), so a split is enough
+  const products = new Set(lines.map((l) => l.split(sep)[at]?.trim()).filter(Boolean));
+  return { products: products.size, prices: lines.length };
 }
 
 /** The whole review: one entry per repository, its environment, its lines, its Stripe catalogue. */

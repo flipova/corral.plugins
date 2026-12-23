@@ -221,10 +221,10 @@ function reviewView(results, ctx) {
         facets: { state: [r.stripe.error ? 'blocking' : 'ready'], repo: r.repo },
         actions: r.stripe.error ? [] : [
           { label: 'What Stripe lacks', icon: 'search', command: 'stripe', args: { repo: r.repo, env: r.env.vault, apply: '' } },
-          { label: 'Inject into Stripe', icon: 'upload', command: 'stripe', args: { repo: r.repo, env: r.env.vault, apply: '1' }, confirm: `Create or update in Stripe (${r.env.vault}) the products, prices and webhook of supabase/stripe/catalog.json of ${r.repo}. The pipeline also does it on delivery.` },
+          { label: 'Inject into Stripe', icon: 'upload', command: 'stripe', args: { repo: r.repo, env: r.env.vault, apply: '1' }, confirm: `Create or update in Stripe (${r.env.vault}) the products, prices and webhook of supabase/stripe/catalog.csv of ${r.repo}. The pipeline also does it on delivery.` },
         ],
         cells: {
-          key: { text: 'Stripe catalogue', kind: 'code', sub: r.stripe.error || `${r.stripe.products} products, ${r.stripe.prices} prices, ${r.stripe.events} webhook events (supabase/stripe/catalog.json)` },
+          key: { text: 'Stripe catalogue', kind: 'code', sub: r.stripe.error || `${r.stripe.products} products, ${r.stripe.prices} prices in dollars and euros (supabase/stripe/catalog.csv); the database copies Stripe` },
           repo: r.repo, env: `${r.env.vault} (${r.env.github})`, kind: { text: 'Stripe', kind: 'tag' },
           vault: key ? (key.vault === 'set' ? 'STRIPE_API_KEY in the vault' : { text: 'STRIPE_API_KEY not in the vault', tone: 'warn' }) : '·',
           github: 'injected on delivery',

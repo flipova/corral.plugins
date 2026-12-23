@@ -45,8 +45,10 @@ test('review: in the vault or not, on GitHub or not, optional or blocking', () =
 });
 
 test('review: the Stripe catalogue of a repository', async () => {
-  const corral = fakeCorral({ files: { '/w/backend/supabase/stripe/catalog.json': JSON.stringify({ products: [{ id: 'a', prices: [{}, {}] }, { id: 'b', stripe: false, prices: [{}] }], webhook: { events: ['x.y'] } }) } });
-  assert.deepEqual(await stripeOf(corral, '/w/backend'), { products: 1, prices: 2, events: 1 });
+  const csv = '\uFEFFproduct;product_name;price_key\na;A;a_monthly\na;A;a_yearly\nb;B;b_once\n';
+  const corral = fakeCorral({ files: { '/w/backend/supabase/stripe/catalog.csv': csv, '/w/bad/supabase/stripe/catalog.csv': 'x,y\n' } });
+  assert.deepEqual(await stripeOf(corral, '/w/backend'), { products: 2, prices: 3 });
+  assert.match((await stripeOf(corral, '/w/bad')).error, /no product and price_key/);
   assert.equal(await stripeOf(corral, '/w/none'), null);
 });
 
