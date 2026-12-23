@@ -22,3 +22,7 @@ Merci de proposer un plugin ou une correction. Tout passe par une pull request :
 ## Après la fusion
 
 Le plugin est publié : Corral le propose à la prochaine mise à jour de la bibliothèque (écran Plugins > Mettre à jour la bibliothèque). Une nouvelle version d'un plugin déjà activé redemande l'approbation à ses utilisateurs.
+
+## Pour les mainteneurs
+
+La protection de `main` (pull request obligatoire, une approbation, conversations résolues, ni suppression ni force-push ; les administrateurs de l'organisation peuvent passer outre) est décrite dans [.github/rulesets/branch-protection.json](.github/rulesets/branch-protection.json), la même que celle de foundation. Pour l'appliquer : Settings > Rules > Rulesets > New ruleset > Import a ruleset, puis ce fichier.
