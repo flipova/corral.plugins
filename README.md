@@ -47,7 +47,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`vault-cloud`](#vault-cloud) | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Vault, next to Publish |
 | [`vault-targets`](#vault-targets) | Vault destinations | 1.0.0 | network, vault, secrets | Vault, next to Publish |
 | [`vault-template`](#vault-template) | Vault template | 1.0.1 | files, vault | Vault, next to Publish; Home, quick actions |
-| [`workflow-runs`](#workflow-runs) | Runs on the forge | 1.0.1 | process | Pipelines of a repository, contract tab; Tools of a repository; Repositories, toolbar menu |
+| [`workflow-runs`](#workflow-runs) | Runs on the forge | 1.0.2 | process | Pipelines of a repository, contract tab; Tools of a repository; Repositories, toolbar menu |
 
 ## Using a plugin
 
@@ -307,7 +307,7 @@ Every key each repository needs, per environment, in a template without values (
 </details>
 
 <a id="workflow-runs"></a>
-### Runs on the forge (`workflow-runs` 1.0.1)
+### Runs on the forge (`workflow-runs` 1.0.2)
 
 The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. GitHub through gh, GitLab through glab, from the origin of each repository. A run in progress is never deleted.
 
@@ -518,7 +518,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `vault-cloud` | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers and Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku through their APIs, Expo (EAS) through its CLI, installed if missing. Adds a destination next to Publish in the Vault screen. |
 | `vault-targets` | Vault destinations | 1.0.0 | network, vault, secrets | Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen. |
 | `vault-template` | Vault template | 1.0.1 | files, vault | Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value. |
-| `workflow-runs` | Runs on the forge | 1.0.1 | process | The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. GitHub through gh, GitLab through glab, from the origin of each repository. A run in progress is never deleted. |
+| `workflow-runs` | Runs on the forge | 1.0.2 | process | The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. GitHub through gh, GitLab through glab, from the origin of each repository. A run in progress is never deleted. |
 <!-- /corral:plugins -->
 
 </details>

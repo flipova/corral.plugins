@@ -239,10 +239,10 @@ module.exports = {
           actions: [
             x.state === 'active' ? { label: 'Run', icon: 'play', command: 'dispatch', fields: [{ id: 'ref', label: 'Branch or tag (empty: the default branch)', value: '' }], confirm: `Run ${x.name} (it must accept workflow_dispatch).` } : null,
             x.state === 'active' ? { label: 'Disable', icon: 'x', command: 'toggle', args: { on: 'false' }, confirm: `Disable ${x.name}? It stops running until enabled again.` } : { label: 'Enable', icon: 'check', command: 'toggle', args: { on: 'true' } },
-            { label: 'Runs', icon: 'list', command: 'runs', args: { workflow: x.path.split('/').pop() } },
+            { label: 'Runs', icon: 'table', command: 'runs', args: { workflow: x.path.split('/').pop() } },
           ].filter(Boolean),
         })),
-        actions: [{ label: 'All runs', icon: 'list', command: 'runs' }, { label: 'Refresh', icon: 'refresh', command: 'workflows' }],
+        actions: [{ label: 'All runs', icon: 'table', command: 'runs' }, { label: 'Refresh', icon: 'refresh', command: 'workflows' }],
       },
     };
   },
@@ -270,7 +270,7 @@ function fleetView(rows, title, columns, names) {
       kind: 'table', icon: 'layers', title, repo: '', select: true,
       notes: [`${rows.length} repositories`],
       columns: [{ id: 'repo', label: 'Repository' }, ...columns],
-      rows: rows.map((r) => ({ id: r.repo, tone: r.tone, url: r.url, cells: { repo: r.repo, ...r.cells }, actions: [{ label: 'Runs', icon: 'list', command: 'runs', args: { repo: r.repo } }] })),
+      rows: rows.map((r) => ({ id: r.repo, tone: r.tone, url: r.url, cells: { repo: r.repo, ...r.cells }, actions: [{ label: 'Runs', icon: 'table', command: 'runs', args: { repo: r.repo } }] })),
       actions: [
         { label: 'Clean up', icon: 'trash', command: 'cleanup', selection: true, kind: 'primary', danger: true, fields: cleanFields(), confirm: 'Deletes from the {n} selected repositories the finished runs that match, with their logs. Runs in progress are never deleted. It cannot be undone.' },
         { label: 'Refresh', icon: 'refresh', command: 'fleet', args: { names: names.join(',') } },
