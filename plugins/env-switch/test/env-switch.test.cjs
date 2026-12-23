@@ -32,3 +32,14 @@ test('env-switch: run opens the vault terminal of the environment', async () => 
   await assert.rejects(plugin.run({ repo: 'app', ids: 'start; rm', env: 'prod' }, corral), /script/);
   await assert.rejects(plugin.run({ repo: 'app', ids: 'start', env: 'qa' }, corral), /Environment/);
 });
+
+test('env-switch: a folder of the fleet that is not a clone (the starter) still opens, and says when it has no package.json', async () => {
+  const corral = fakeCorral({ fleet: [{ name: 'flipova', dir: '/w/flipova', cloned: false, enabled: true }], files: { '/w/flipova/repos.txt': '' } });
+  corral.vault = { keys: async () => ({}) };
+  const { view } = await plugin.open({ repo: 'flipova' }, corral);
+  assert.equal(view.rows.length, 0);
+  assert.match(view.problems[0], /no package\.json/);
+  const gone = fakeCorral({ fleet: [{ name: 'x', dir: '', cloned: false, enabled: true }] });
+  gone.list = async () => { throw new Error('no'); };
+  await assert.rejects(plugin.open({ repo: 'x' }, gone), /not cloned/);
+});

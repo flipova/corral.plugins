@@ -19,7 +19,9 @@ const CHECKS = /^(test|lint|format|typecheck|check|verify|pre|post|prepare|eas-b
 async function repoOf(corral, repo) {
   if (!repo) throw new Error('Choose a repository.');
   const r = (await corral.fleet()).find((x) => x.name === repo);
-  if (!r?.cloned) throw new Error(`${repo}: not cloned.`);
+  if (!r) throw new Error(`${repo} is not in the fleet (repos.txt).`);
+  // the starter folder and a folder opened by hand are on disk without being a clone of the fleet: their folder is enough
+  if (!r.cloned && !(r.dir && (await corral.list(r.dir).then(() => true, () => false)))) throw new Error(`${repo}: not cloned (Repositories screen, Clone).`);
   return r;
 }
 
@@ -36,7 +38,8 @@ module.exports = {
   /** The table: one row per script, one button per environment that has values in the vault. */
   async open({ repo }, corral) {
     const r = await repoOf(corral, repo);
-    const pkg = JSON.parse(await corral.readFile(path.join(r.dir, 'package.json')).catch(() => '{}'));
+    const text = await corral.readFile(path.join(r.dir, 'package.json')).catch(() => null);
+    const pkg = text ? JSON.parse(text) : {};
     const keys = await corral.vault.keys(repo).catch(() => ({}));
     const count = Object.fromEntries(ENVS.map((e) => [e.id, Object.values(keys).filter((k) => k.envs.includes(e.id)).length]));
     const ready = ENVS.filter((e) => count[e.id] > 0);
@@ -44,7 +47,7 @@ module.exports = {
       view: {
         kind: 'table', title: 'Staging or production', icon: 'layers', repo,
         notes: ENVS.map((e) => `${e.label}: ${count[e.id]} key(s)`),
-        problems: ready.length ? [] : [`No value in the vault for ${repo}: add them in the Vault screen first.`],
+        problems: [...(text ? [] : [`${repo} has no package.json: no script to run.`]), ...(ready.length ? [] : [`No value in the vault for ${repo}: add them in the Vault screen first.`])],
         columns: [{ id: 'name', label: 'Script' }, { id: 'command', label: 'Command', mono: true }],
         rows: scriptsOf(pkg).map((s) => ({
           id: s.name,

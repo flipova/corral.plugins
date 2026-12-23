@@ -75,7 +75,11 @@ function validate(m, folderName) {
   return p;
 }
 
-/** SHA-256 of the files of a plugin (names and contents, sorted; .git, node_modules and .DS_Store left out), as Corral computes it. */
+// a text file counts with LF line ends: a checkout that turns them into CRLF (git on Windows) keeps the same SHA-256
+const TEXT = /\.(c?js|mjs|json|md|txt|ya?ml|css|html?|ts|svg|csv)$/i;
+const lf = (name, buf) => (TEXT.test(name) && buf.includes(13) ? Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n'), 'utf8') : buf);
+
+/** SHA-256 of the files of a plugin (names and contents, sorted, text files with LF line ends; .git, node_modules and .DS_Store left out), as Corral computes it. */
 function integrity(dir) {
   const hash = crypto.createHash('sha256');
   const walk = (rel) => {
@@ -84,7 +88,7 @@ function integrity(dir) {
       if (e.name === '.git' || e.name === 'node_modules' || e.name === '.DS_Store') continue;
       const r = rel ? rel + '/' + e.name : e.name;
       if (e.isDirectory()) walk(r);
-      else if (e.isFile()) { hash.update(r + '\0'); hash.update(fs.readFileSync(path.join(dir, r))); hash.update('\0'); }
+      else if (e.isFile()) { hash.update(r + '\0'); hash.update(lf(r, fs.readFileSync(path.join(dir, r)))); hash.update('\0'); }
     }
   };
   walk('');

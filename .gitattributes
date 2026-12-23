@@ -1,0 +1,5 @@
+# LF everywhere, on every system: the SHA-256 of a plugin is computed on its files
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.woff2 binary

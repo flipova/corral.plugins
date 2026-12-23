@@ -1,7 +1,7 @@
 {
   "id": "env-switch",
   "name": "Staging or production",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Runs the scripts of a repository against the development, staging or production values of the vault, in one click: the same code, plugged into the chosen database.",
   "author": "Flipova",
   "main": "index.cjs",
