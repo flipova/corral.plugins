@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-23T11:08:30.859Z",
+  "updated": "2026-12-23T11:09:06.863Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -332,7 +332,7 @@
     {
       "id": "vault-template",
       "name": "Vault template",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value.",
       "author": "Flipova",
       "engines": {
@@ -347,12 +347,17 @@
         "home"
       ],
       "path": "plugins/vault-template",
-      "integrity": "sha256-T+s5witldxlAUHVpeU2tiRoSn7O1AQZ1ZdtAkGOIUPc=",
+      "integrity": "sha256-fmzSwPRq7ME/fzwQ2Jp6OS32t9Jqkcn4Ju2T+YZNU50=",
       "builtin": true,
       "versions": [
         {
           "version": "1.0.0",
           "integrity": "sha256-T+s5witldxlAUHVpeU2tiRoSn7O1AQZ1ZdtAkGOIUPc=",
+          "date": "2026-12-23"
+        },
+        {
+          "version": "1.0.1",
+          "integrity": "sha256-fmzSwPRq7ME/fzwQ2Jp6OS32t9Jqkcn4Ju2T+YZNU50=",
           "date": "2026-12-23"
         }
       ]
