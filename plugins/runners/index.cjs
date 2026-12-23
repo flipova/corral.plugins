@@ -84,6 +84,10 @@ async function installedHere(corral) {
     const agent = (() => { try { return JSON.parse(cfg.replace(/^\uFEFF/, '')).agentName; } catch { return ''; } })();
     if (agent && !kept.some((k) => k.name === agent)) kept.push({ name: agent, dir });
   }
+  // a runner named for this computer (corral-<system>-<host>, as the install names it) is in its usual folder
+  const host = ((await corral.exec('hostname', [], { timeout: 10000 }).catch(() => ({ stdout: '' }))).stdout || '').trim().replace(/[^A-Za-z0-9.-]/g, '').slice(0, 30);
+  const mine = host ? `corral-${corral.os.platform}-${host}`.slice(0, 60) : '';
+  if (mine && base && !kept.some((k) => k.name.toLowerCase() === mine.toLowerCase())) kept.push({ name: mine, dir: path.join(base, mine), guessed: true });
   return kept;
 }
 const HOSTED = JSON.stringify('ubuntu-latest');
@@ -165,7 +169,7 @@ module.exports = {
     const rows = [
       ...sw.repos.map(rowOf),
       ...runners.map((r) => {
-        const mine = here.find((x) => x.name === r.name);
+        const mine = here.find((x) => x.name.toLowerCase() === r.name.toLowerCase());
         return {
           id: `runner:${r.id}`, tone: r.status === 'online' ? (r.busy ? 'info' : 'ok') : 'warn',
           cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}${mine ? ' · on this computer' : ''}` },
@@ -235,7 +239,7 @@ module.exports = {
 
   /** Starts a runner of this computer in a floating window: its log (each job received, its steps, its result) stays in view. */
   async start({ name = '', dir = '' }, corral) {
-    const r = dir ? { name, dir } : (await installedHere(corral)).find((x) => x.name === name);
+    const r = dir ? { name, dir } : (await installedHere(corral)).find((x) => x.name.toLowerCase() === String(name).toLowerCase());
     if (!r) throw new Error(`${name}: not installed on this computer.`);
     const win = corral.os.platform === 'win32';
     await corral.terminal(`runner ${r.name}`, [`cd "${r.dir}"`, win ? '.\\run.cmd' : './run.sh'], { window: true });

@@ -15,5 +15,5 @@ Where the pipelines run: GitHub's machines (minutes counted for private reposito
 - **Public repositories** can run on your runners too (asked first: their minutes are free on GitHub machines). A **pull request from a fork** always runs on GitHub machines, whatever the switch: the code of a stranger never reaches your computer.
 - **When no runner is online**, the jobs wait: the status says so and offers to switch back.
 - **Docker** on the runner is needed by the jobs that run in an image and by the local Supabase of the backend.
-- **Permissions**: process (gh, docker, the runner), network (the release of the runner).
+- **Permissions**: process (gh, docker, the runner), network (the release of the runner), files (the runners installed in the workspace, under .runners).
 - **Needs**: the GitHub CLI signed in with an account that administers the organization; the status offers Authorize when the admin:org scope is missing, and Install Docker when Docker is.
