@@ -1,8 +1,8 @@
 {
   "id": "runners",
   "name": "CI runners",
-  "version": "1.2.0",
-  "description": "The switch between GitHub's hosted runners and your own machines for the private repositories of the organization (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer.",
+  "version": "1.3.0",
+  "description": "The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer.",
   "author": "Flipova",
   "main": "index.cjs",
   "engines": {
@@ -22,13 +22,21 @@
       {
         "id": "use",
         "title": "Switch the runners",
-        "description": "Your runners or GitHub machines, for the private repositories of the organization or one repository.",
+        "description": "Your runners or GitHub machines: the private repositories (default), all of them, or the repositories named.",
         "args": [
           {
-            "id": "target",
-            "label": "Organization (org) or a repository",
-            "type": "text",
-            "required": true
+            "id": "ids",
+            "label": "Repositories (comma-separated; empty: by scope)",
+            "type": "text"
+          },
+          {
+            "id": "scope",
+            "label": "Scope",
+            "type": "select",
+            "options": [
+              "private",
+              "all"
+            ]
           },
           {
             "id": "mode",
@@ -84,9 +92,10 @@
         },
         "use": {
           "title": "Changer de runners",
-          "description": "Vos runners ou les machines de GitHub, pour les dépôts privés de l'organisation ou un dépôt.",
+          "description": "Vos runners ou les machines de GitHub : les dépôts privés (par défaut), tous, ou les dépôts nommés.",
           "args": {
-            "target": "Organisation (org) ou un dépôt",
+            "ids": "Dépôts (séparés par des virgules ; vide : selon la portée)",
+            "scope": "Portée",
             "mode": "Runners"
           }
         },

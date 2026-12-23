@@ -17,25 +17,24 @@ const base = (extra = {}) => fakeCorral({
   },
 });
 
-test('runners: the status shows the switch, the runners and this computer', async () => {
-  const { view } = await plugin.status({}, base());
-  assert.equal(view.rows[0].cells.state, '0 of 1 on your runners');
-  assert.equal(view.rows[1].cells.state, 'online, idle');
-  assert.equal(view.actions[0].label, 'Use my runners');
-  assert.match(plugin.describe(plugin.LOCAL), /your runners/);
-});
-
-test('runners: the organization switch writes the variable on each private repository (free plan)', async () => {
+test('runners: one row per repository, the private ones switched by default', async () => {
   const corral = base();
-  await plugin.use({ target: 'org', mode: 'local' }, corral);
-  const set = corral.calls.find((c) => c.line.startsWith('gh variable set'));
-  assert.match(set.line, /-R example\/app --body \["self-hosted","corral"\]/);
-  await assert.rejects(plugin.use({ target: 'site', mode: 'local' }, corral), /public/);
+  corral.fleet = async () => [{ name: 'app', dir: '/w/app', cloned: true, enabled: true }, { name: 'site', dir: '/w/site', cloned: true, enabled: true }];
+  const { view } = await plugin.status({}, corral);
+  assert.deepEqual(view.rows.slice(0, 2).map((r) => [r.id, r.cells.state]), [['app', 'GitHub machines'], ['site', 'GitHub machines']]);
+  assert.ok(view.rows[1].actions[0].confirm.includes('public'));
+  await plugin.use({ scope: 'private', mode: 'local' }, corral);
+  assert.deepEqual(corral.calls.filter((c) => c.line.startsWith('gh variable set')).map((c) => c.line), ['gh variable set CORRAL_RUNS_ON -R example/app --body ["self-hosted","corral"]']);
+  await plugin.use({ scope: 'all', mode: 'local' }, corral);
+  assert.ok(corral.calls.some((c) => c.line === 'gh variable set CORRAL_RUNS_ON -R example/site --body ["self-hosted","corral"]'));
+  await plugin.use({ ids: 'site', mode: 'hosted' }, corral);
+  assert.ok(corral.calls.some((c) => c.line === 'gh variable set CORRAL_RUNS_ON -R example/site --body "ubuntu-latest"'));
 });
 
-test('runners: from the pipelines of a repository, the switch of that repository is offered', async () => {
+test('runners: from the pipelines of a repository, the table opens on it', async () => {
   const { view } = await plugin.status({ repo: 'app' }, base());
-  assert.deepEqual(view.actions.slice(0, 2).map((a) => a.args), [{ target: 'app', mode: 'local' }, { target: 'app', mode: 'hosted' }]);
+  assert.equal(view.repo, 'app');
+  assert.equal(view.rows.find((r) => r.id === 'app').actions[0].args.ids, 'app');
 });
 
 test('runners: without the admin:org scope nor Docker, one click each', async () => {
@@ -43,7 +42,7 @@ test('runners: without the admin:org scope nor Docker, one click each', async ()
   const { view } = await plugin.status({}, corral);
   const labels = view.actions.map((a) => a.label);
   assert.ok(labels.includes('Authorize gh') && labels.includes('Install Docker'));
-  assert.equal(view.rows.find((r) => r.id === 'gh').cells.state, 'missing the admin:org scope');
+  assert.equal(view.rows.find((r) => r.id === 'system:gh').cells.state, 'missing the admin:org scope');
   await plugin.authorize({}, corral);
   assert.deepEqual(corral.calls.find((c) => c.terminal).lines, ['gh auth refresh -s admin:org']);
 });

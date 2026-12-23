@@ -5,13 +5,13 @@
  * The pipelines Corral generates already read their runner from the variable CORRAL_RUNS_ON
  * (`runs-on: fromJSON(vars.CORRAL_RUNS_ON || '"ubuntu-latest"')`): unset, they run on GitHub's machines (minutes counted
  * for private repositories); set to ["self-hosted","corral"], they run on your runners (free, any repository). This
- * plugin sets that variable on each PRIVATE repository of the fleet (a variable of the organization does not reach
- * private repositories on the free plan; a public repository stays on
- * hosted runners: its minutes are free, and a pull request from a fork must never run on your machine), or on one
- * repository, and installs an official runner on this computer for the whole organization.
+ * plugin sets that variable on the repositories of the fleet: the private ones by default, all of them, a selection, or
+ * one by one (a variable of the organization does not reach private repositories on the free plan); a pull request
+ * from a fork always runs on hosted runners (the pipelines say so). It also installs an official runner on this
+ * computer for the whole organization.
  *
  *   status    the switch, the runners of the organization (online, busy), and what this computer has
- *   use       local or hosted, for the organization (private repositories) or one repository
+ *   use       local, hosted or default, for the private repositories, all, a selection or one repository
  *   install   the official GitHub runner on this computer, registered for the organization, label "corral"
  *
  * Needs the GitHub CLI signed in with an account that administers the organization (gh auth refresh -s admin:org).
@@ -41,17 +41,16 @@ const api = (corral, o, route, { method = 'GET', body } = {}) => sh(corral, 'gh'
 /** The value of CORRAL_RUNS_ON for the organization and for each repository that sets its own. */
 async function switchOf(corral, o) {
   const orgVar = json(await api(corral, o, `orgs/${o.org}/actions/variables/${'CORRAL_RUNS_ON'}`));
-  const repos = {};
-  const priv = [];
+  const repos = [];
   for (const r of await corral.fleet()) {
     const info = json(await api(corral, o, `repos/${o.org}/${r.name}`));
     if (!info) continue;
-    if (info.private) priv.push(r.name);
     const v = json(await api(corral, o, `repos/${o.org}/${r.name}/actions/variables/CORRAL_RUNS_ON`));
-    if (v?.value) repos[r.name] = v.value;
+    repos.push({ name: r.name, private: !!info.private, value: v?.value || '' });
   }
-  return { org: orgVar ? { value: orgVar.value, visibility: orgVar.visibility } : null, repos, private: priv };
+  return { org: orgVar ? { value: orgVar.value } : null, repos };
 }
+const HOSTED = JSON.stringify('ubuntu-latest');
 const describe = (value) => {
   if (!value) return 'hosted (GitHub, ubuntu-latest)';
   try { const v = JSON.parse(value); return Array.isArray(v) && v.includes('self-hosted') ? `your runners (${v.join(', ')})` : `hosted (${v})`; } catch { return `unreadable: ${value}`; }
@@ -112,78 +111,80 @@ module.exports = {
     const runners = list?.runners || [];
     const online = runners.filter((r) => r.status === 'online' && r.labels?.some((l) => l.name === LABEL));
     const docker = (await corral.exec('docker', ['version', '--format', '{{.Server.Version}}'], { timeout: 15000 }).catch(() => ({ code: 1 }))).code === 0;
-    const onLocal = sw.private.filter((n) => sw.repos[n] === LOCAL);
-    const local = onLocal.length > 0 && onLocal.length >= sw.private.filter((n) => sw.repos[n] !== JSON.stringify('ubuntu-latest')).length;
     const scopes = await scopesOf(corral, o);
     const admin = !!list || (scopes || []).includes('admin:org');
+    const onLocal = sw.repos.filter((r) => r.value === LOCAL);
+    const priv = sw.repos.filter((r) => r.private);
+    const rowOf = (r) => ({
+      id: r.name,
+      tone: r.value === LOCAL ? (online.length ? 'ok' : 'bad') : '',
+      cells: { what: r.name, state: r.value === LOCAL ? 'your runners' : r.value ? 'GitHub machines (set)' : 'GitHub machines', detail: (r.private ? 'private' : 'public: pull requests from forks stay on GitHub machines') + (r.value === LOCAL && !online.length ? ' · no runner online: the jobs wait' : '') },
+      actions: [
+        ...(r.value === LOCAL ? [] : [{ label: 'My runners', text: true, icon: 'server', command: 'use', args: { ids: r.name, mode: 'local' }, ...(r.private ? {} : { confirm: `${r.name} is public: its minutes are free on GitHub machines. Run it on your runners anyway? Pull requests from forks stay on GitHub machines.` }) }]),
+        ...(r.value === LOCAL ? [{ label: 'GitHub', text: true, icon: 'globe', command: 'use', args: { ids: r.name, mode: 'hosted' } }] : []),
+        ...(r.value ? [{ label: 'Default', text: true, icon: 'sync', command: 'use', args: { ids: r.name, mode: 'inherit' } }] : []),
+      ],
+    });
     const rows = [
-      { id: 'org', tone: onLocal.length && !online.length ? 'bad' : 'ok', cells: { what: `Organization ${o.org} (private repositories)`, state: `${onLocal.length} of ${sw.private.length} on your runners`, detail: onLocal.length && !online.length ? 'no runner "corral" online: the jobs wait. Switch back to GitHub machines, or start a runner' : sw.org ? 'a variable of the organization is set too: it does not reach private repositories on the free plan' : 'public repositories always run on GitHub machines' } },
-      ...Object.entries(sw.repos).map(([name, value]) => ({ id: name, tone: value === LOCAL ? 'ok' : 'info', cells: { what: name, state: describe(value), detail: sw.private.includes(name) ? 'private' : 'public' }, actions: [{ label: 'Remove its setting', icon: 'sync', command: 'use', args: { target: name, mode: 'inherit' } }] })),
-      ...runners.map((r) => ({ id: `runner-${r.id}`, tone: r.status === 'online' ? (r.busy ? 'info' : 'ok') : 'warn', cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}` } })),
-      { id: 'gh', tone: admin ? 'ok' : 'warn', cells: { what: 'GitHub CLI', state: scopes === null ? 'not signed in' : admin ? 'can manage the runners' : 'missing the admin:org scope', detail: admin ? '' : 'one click: Authorize, then follow the terminal' }, actions: admin ? [] : [{ label: 'Authorize', text: true, icon: 'key', command: 'authorize' }] },
-      { id: 'here', tone: docker ? 'ok' : 'warn', cells: { what: 'This computer', state: docker ? 'Docker ready' : 'no Docker', detail: docker ? `${corral.os.platform} ${corral.os.arch}` : 'the jobs that run in an image or start Supabase need Docker on the runner' }, actions: docker ? [] : [{ label: 'Install Docker', text: true, icon: 'download', command: 'docker' }] },
+      ...sw.repos.map(rowOf),
+      ...runners.map((r) => ({ id: `runner:${r.id}`, tone: r.status === 'online' ? (r.busy ? 'info' : 'ok') : 'warn', cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}` } })),
+      { id: 'system:gh', tone: admin ? 'ok' : 'warn', cells: { what: 'GitHub CLI', state: scopes === null ? 'not signed in' : admin ? 'can manage the runners' : 'missing the admin:org scope', detail: admin ? '' : 'one click: Authorize, then follow the terminal' }, actions: admin ? [] : [{ label: 'Authorize', text: true, icon: 'key', command: 'authorize' }] },
+      { id: 'system:here', tone: docker ? 'ok' : 'warn', cells: { what: 'This computer', state: docker ? 'Docker ready' : 'no Docker', detail: docker ? `${corral.os.platform} ${corral.os.arch}` : 'the jobs that run in an image or start Supabase need Docker on the runner' }, actions: docker ? [] : [{ label: 'Install Docker', text: true, icon: 'download', command: 'docker' }] },
     ];
+    const none = online.length ? '' : ' No runner "corral" is online: the jobs will wait until one starts.';
     return {
       view: {
-        kind: 'table', icon: 'server', title: 'CI runners', repo,
-        notes: [`${online.length} runner(s) "corral" online`, local ? 'private repositories on your runners' : 'on GitHub machines'],
-        columns: [{ id: 'what', label: 'What' }, { id: 'state', label: 'State', state: true }, { id: 'detail', label: 'Detail' }],
+        kind: 'table', icon: 'server', title: 'CI runners', repo, select: true,
+        notes: [`${online.length} runner(s) "corral" online`, `${onLocal.length} of ${sw.repos.length} repositories on your runners`],
+        columns: [{ id: 'what', label: 'Repository or machine' }, { id: 'state', label: 'Runs on', state: true }, { id: 'detail', label: 'Detail' }],
         rows,
         problems: list ? [] : [scopes === null ? 'The GitHub CLI is not signed in: gh auth login, then Authorize' : `The runners of ${o.org} cannot be read: Authorize (admin:org), with an account that administers ${o.org}`],
         actions: [
-          ...(repo ? [
-            { label: `${repo}: my runners`, icon: 'server', command: 'use', args: { target: repo, mode: 'local' }, confirm: `Run the jobs of ${repo} on your runners labelled "corral"?` },
-            { label: `${repo}: GitHub machines`, icon: 'globe', command: 'use', args: { target: repo, mode: 'hosted' } },
-          ] : []),
-          local
-            ? { label: 'Back to GitHub machines', icon: 'globe', command: 'use', args: { target: 'org', mode: 'hosted' }, confirm: 'Run the private repositories on GitHub machines again (minutes counted)?' }
-            : { label: 'Use my runners', icon: 'server', command: 'use', args: { target: 'org', mode: 'local' }, kind: 'primary', confirm: online.length ? 'Run the jobs of the private repositories on your runners labelled "corral"? Public repositories stay on GitHub machines.' : 'No runner "corral" is online: the jobs will wait until one starts. Switch anyway?' },
-          ...(admin ? [] : [{ label: 'Authorize gh', icon: 'key', command: 'authorize', kind: 'primary' }]),
+          { label: 'Private ones: my runners', icon: 'server', command: 'use', kind: 'primary', args: { scope: 'private', mode: 'local' }, confirm: `Run the ${priv.length} private repositories on your runners labelled "corral"?${none}` },
+          { label: 'All: my runners', icon: 'server', command: 'use', args: { scope: 'all', mode: 'local' }, confirm: `Run the ${sw.repos.length} repositories, public ones too, on your runners? The minutes of public repositories are free on GitHub machines; pull requests from forks always stay there.${none}` },
+          { label: 'Selection: my runners', icon: 'server', command: 'use', selection: true, args: { mode: 'local' }, confirm: `Run the {n} selected repositories on your runners?${none}` },
+          { label: 'Selection: GitHub', icon: 'globe', command: 'use', selection: true, args: { mode: 'hosted' } },
+          ...(onLocal.length ? [{ label: 'All: GitHub machines', icon: 'globe', command: 'use', args: { scope: 'all', mode: 'inherit' }, confirm: 'Run every repository on GitHub machines again (minutes counted for private ones)?' }] : []),
+          ...(admin ? [] : [{ label: 'Authorize gh', icon: 'key', command: 'authorize' }]),
           ...(docker ? [] : [{ label: 'Install Docker', icon: 'download', command: 'docker' }]),
           { label: 'Install a runner here', icon: 'download', command: 'install' },
           { label: 'Refresh', icon: 'refresh', command: 'status' },
         ],
-        foot: 'The switch is the variable CORRAL_RUNS_ON, read by the pipelines Corral generates: nothing to regenerate. A public repository never runs on your machines.',
+        foot: 'The switch is the variable CORRAL_RUNS_ON of each repository, read by the pipelines Corral generates: nothing to regenerate. Default: the private repositories. A pull request from a fork always runs on GitHub machines.',
       },
     };
   },
 
-  /** target: org (private repositories) or a repository; mode: local, hosted, inherit (a repository only). */
-  async use({ target = 'org', mode = 'local' }, corral) {
+  /**
+   * mode: local (your runners), hosted (GitHub machines, set), inherit (the setting removed: GitHub machines by default).
+   * Which repositories: ids (a selection, comma-separated), target (one repository, from its pipelines screen), or
+   * scope: private (default) or all. A scope never changes a repository set by hand to GitHub machines.
+   */
+  async use({ target = '', ids = '', scope = '', mode = 'local' }, corral) {
     const o = await orgOf(corral);
     if (!['local', 'hosted', 'inherit'].includes(mode)) throw new Error('mode: local, hosted or inherit.');
-    let r;
-    if (target === 'org') {
-      // the variable is written on each private repository of the fleet: on the free plan of GitHub, a variable of the
-      // organization does not reach private repositories (their jobs would stay on GitHub machines)
-      const sw = await switchOf(corral, o);
-      const done = [], failed = [];
-      for (const name of sw.private) {
-        const cur = sw.repos[name];
-        if (mode === 'local' && cur === JSON.stringify('ubuntu-latest')) continue; // a repository kept on GitHub machines by hand
-        if (mode !== 'local' && cur !== LOCAL) continue;
-        const x = mode === 'local'
-          ? await sh(corral, 'gh', ['variable', 'set', 'CORRAL_RUNS_ON', '-R', `${o.org}/${name}`, '--body', LOCAL])
-          : await sh(corral, 'gh', ['variable', 'delete', 'CORRAL_RUNS_ON', '-R', `${o.org}/${name}`]);
-        (x.code === 0 ? done : failed).push(name);
-      }
-      if (sw.org) await sh(corral, 'gh', ['variable', 'delete', 'CORRAL_RUNS_ON', '--org', o.org]);
-      await corral.storage.set('org', mode).catch(() => {});
-      if (failed.length) await corral.out(`not changed: ${failed.join(', ')}`, 'warn');
-      await corral.out(`${done.length} private repositories: ${mode === 'local' ? 'your runners' : 'GitHub machines'}`, 'ok');
-      return module.exports.status({}, corral);
-    } else {
-      const repo = `${o.org}/${target}`;
-      if (mode === 'inherit') r = await sh(corral, 'gh', ['variable', 'delete', 'CORRAL_RUNS_ON', '-R', repo]);
-      else {
-        const vis = json(await api(corral, o, `repos/${repo}`))?.visibility;
-        if (mode === 'local' && vis === 'public') throw new Error(`${target} is public: its minutes are free, and a pull request from a fork must not run on your machine.`);
-        r = await sh(corral, 'gh', ['variable', 'set', 'CORRAL_RUNS_ON', '-R', repo, '--body', mode === 'local' ? LOCAL : JSON.stringify('ubuntu-latest')]);
-      }
+    const sw = await switchOf(corral, o);
+    const named = String(ids || (target && target !== 'org' ? target : '')).split(',').map((x) => x.trim()).filter((x) => x && !x.includes(':'));
+    let list;
+    if (named.length) list = sw.repos.filter((r) => named.includes(r.name));
+    else {
+      const all = scope === 'all' || (target === 'org' && scope === 'all');
+      list = sw.repos.filter((r) => (all || r.private) && !(mode === 'local' && r.value === HOSTED));
+      if (mode !== 'local') list = list.filter((r) => r.value === LOCAL);
     }
-    if (r.code !== 0 && !/not found|404/i.test(why(r))) throw new Error(`gh: ${why(r)}`);
-    await corral.out(`${target === 'org' ? `${o.org} (private repositories)` : target}: ${mode === 'inherit' ? 'follows the organization' : mode === 'local' ? 'your runners' : 'GitHub machines'}`, 'ok');
-    return module.exports.status({ repo: target === 'org' ? '' : target }, corral);
+    if (!list.length) { await corral.out('No repository to change.', 'dim'); return module.exports.status({}, corral); }
+    const done = [], failed = [];
+    for (const r of list) {
+      const x = mode === 'inherit'
+        ? await sh(corral, 'gh', ['variable', 'delete', 'CORRAL_RUNS_ON', '-R', `${o.org}/${r.name}`])
+        : await sh(corral, 'gh', ['variable', 'set', 'CORRAL_RUNS_ON', '-R', `${o.org}/${r.name}`, '--body', mode === 'local' ? LOCAL : HOSTED]);
+      (x.code === 0 || /not found|404/i.test(why(x)) ? done : failed).push(r.name);
+    }
+    // a variable of the organization reaches no private repository on the free plan: the repositories carry the switch
+    if (sw.org) await sh(corral, 'gh', ['variable', 'delete', 'CORRAL_RUNS_ON', '--org', o.org]);
+    if (failed.length) await corral.out(`not changed: ${failed.join(', ')}`, 'warn');
+    await corral.out(`${done.join(', ')}: ${mode === 'local' ? 'your runners' : 'GitHub machines'}`, 'ok');
+    return module.exports.status({ repo: named.length === 1 ? named[0] : '' }, corral);
   },
 
   /** Installs the official runner on this computer and registers it for the organization (label corral). */
