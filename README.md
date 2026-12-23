@@ -4,7 +4,7 @@
 
 <!-- README.md is written by `npm run sync` from tools/readme.template.md and plugins/: edit the template or the manifests, never README.md (the CI checks it is up to date). -->
 
-The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 12 plugins are available here.
+The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 13 plugins are available here.
 
 - Extension: [flipova/corral](https://github.com/flipova/corral) · documentation: [flipova.github.io/corral](https://flipova.github.io/corral/)
 - This library: each `plugins/<id>` folder is a plugin, `catalog.json` gives their versions and their SHA-256 fingerprint.
@@ -45,6 +45,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`release-graph`](#release-graph) | Versions graph | 1.0.0 | process | Versions, header |
 | [`vault-cloud`](#vault-cloud) | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Vault, next to Publish |
 | [`vault-targets`](#vault-targets) | Vault destinations | 1.0.0 | network, vault, secrets | Vault, next to Publish |
+| [`vault-template`](#vault-template) | Vault template | 1.0.0 | files, vault | Vault, next to Publish; Home, quick actions |
 | [`workflow-runs`](#workflow-runs) | Runs on the forge | 1.0.1 | process | Pipelines of a repository, contract tab; Tools of a repository; Repositories, toolbar menu |
 
 ## Using a plugin
@@ -270,6 +271,23 @@ Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vau
 
 </details>
 
+<a id="vault-template"></a>
+### Vault template (`vault-template` 1.0.0)
+
+Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value.
+
+- **Permissions**: `files` (read and write files of the workspace), `vault` (read values of the vault (asked each time)).
+- **Where**: **Vault template** in Vault, next to Publish; **Vault template** in Home, quick actions.
+- **Files**: [plugins/vault-template](plugins/vault-template) · [README](plugins/vault-template/README.md)
+
+<details><summary>Commands</summary>
+
+- `open` **Vault template**: The template beside the vault: filled, to fill, not in the vault.
+- `scan` **Scan the fleet**: Reads ENVIRONMENT.md and ci/ci.yml of each repository and completes the template (never removes a line).
+- `sync` **Add the template to the vault**: Every key of the template not in the vault yet, as a key to fill (no value).
+
+</details>
+
 <a id="workflow-runs"></a>
 ### Runs on the forge (`workflow-runs` 1.0.1)
 
@@ -399,6 +417,7 @@ module.exports = {
 | `corral.run(line)` | `corral` | run a corral command |
 | `corral.connector(id, action, args)` | `connectors` | a connector of the fleet (Slack, Matrix…) |
 | `corral.vault.resolve(repo, env, purpose), corral.vault.plan(repo, env), corral.vault.keys(repo)` | `vault` | the values of the vault, after the user agrees |
+| `corral.vault.inventory(), corral.vault.declare(entries)` | `vault` | names only (with what is still to fill), and keys to fill without a value (a value already there is never replaced) |
 | `corral.secrets.get(key), corral.secrets.set(key, value)` | `secrets` | the secrets of the plugin, kept by VS Code |
 
 ### Permissions
@@ -479,6 +498,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `release-graph` | Versions graph | 1.0.0 | process | The versions of a repository as a graph: one lane per channel (stable, rc, beta, alpha), a wire to the next version and from a prerelease to the stable version it became; a click shows the date, the author and the commits since the version before. |
 | `vault-cloud` | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers and Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku through their APIs, Expo (EAS) through its CLI, installed if missing. Adds a destination next to Publish in the Vault screen. |
 | `vault-targets` | Vault destinations | 1.0.0 | network, vault, secrets | Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen. |
+| `vault-template` | Vault template | 1.0.0 | files, vault | Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value. |
 | `workflow-runs` | Runs on the forge | 1.0.1 | process | The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. GitHub through gh, GitLab through glab, from the origin of each repository. A run in progress is never deleted. |
 <!-- /corral:plugins -->
 

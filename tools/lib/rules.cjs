@@ -48,6 +48,7 @@ const API = [
   ['corral.run(line)', 'corral', 'run a corral command'],
   ['corral.connector(id, action, args)', 'connectors', 'a connector of the fleet (Slack, Matrix…)'],
   ['corral.vault.resolve(repo, env, purpose), corral.vault.plan(repo, env), corral.vault.keys(repo)', 'vault', 'the values of the vault, after the user agrees'],
+  ['corral.vault.inventory(), corral.vault.declare(entries)', 'vault', 'names only (with what is still to fill), and keys to fill without a value (a value already there is never replaced)'],
   ['corral.secrets.get(key), corral.secrets.set(key, value)', 'secrets', 'the secrets of the plugin, kept by VS Code'],
 ];
 const ID = /^[a-z][a-z0-9-]{1,39}$/;

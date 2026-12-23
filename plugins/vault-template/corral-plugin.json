@@ -1,0 +1,63 @@
+{
+  "id": "vault-template",
+  "name": "Vault template",
+  "version": "1.0.0",
+  "description": "Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "files",
+    "vault"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "open",
+        "title": "Vault template",
+        "description": "The template beside the vault: filled, to fill, not in the vault."
+      },
+      {
+        "id": "scan",
+        "title": "Scan the fleet",
+        "description": "Reads ENVIRONMENT.md and ci/ci.yml of each repository and completes the template (never removes a line)."
+      },
+      {
+        "id": "sync",
+        "title": "Add the template to the vault",
+        "description": "Every key of the template not in the vault yet, as a key to fill (no value)."
+      }
+    ],
+    "actions": [
+      {
+        "id": "vault-template",
+        "slot": "vault.publish",
+        "command": "open",
+        "title": "Vault template"
+      },
+      {
+        "id": "home-template",
+        "slot": "home",
+        "command": "open",
+        "title": "Vault template"
+      }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Modèle de coffre",
+      "description": "Toutes les clés dont chaque dépôt a besoin, par environnement, dans un modèle sans valeur (corral.vault-template.json dans le starter) : relevé dans la flotte, avec où trouver chaque clé, puis ajouté au coffre en clés à remplir sans jamais remplacer une valeur.",
+      "commands": {
+        "open": { "title": "Modèle de coffre", "description": "Le modèle à côté du coffre : rempli, à remplir, absent du coffre." },
+        "scan": { "title": "Relever la flotte", "description": "Lit ENVIRONMENT.md et ci/ci.yml de chaque dépôt et complète le modèle (ne retire jamais une ligne)." },
+        "sync": { "title": "Ajouter le modèle au coffre", "description": "Chaque clé du modèle absente du coffre, en clé à remplir (sans valeur)." }
+      },
+      "actions": {
+        "vault-template": "Modèle de coffre",
+        "home-template": "Modèle de coffre"
+      }
+    }
+  }
+}
