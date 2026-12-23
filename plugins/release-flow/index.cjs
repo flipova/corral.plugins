@@ -13,7 +13,27 @@ const WORKFLOW = 'release.yml';
 const BUDGET_MS = 8 * 60 * 1000; // a command of a plugin has ten minutes: the flow stops before, and resumes
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const bumpOf = (info) => (info?.bump === 'major' || info?.bump === 'minor' || info?.bump === 'patch' ? info.bump : info?.commits ? 'patch' : '');
+const advisedOf = (info) => (info?.bump === 'major' || info?.bump === 'minor' || info?.bump === 'patch' ? info.bump : info?.commits ? 'patch' : '');
+const CHANNELS = ['latest', 'rc', 'beta', 'alpha'];
+const KINDS = ['advised', 'patch', 'minor', 'major', 'next'];
+const KIND_LABEL = { advised: 'advised (from the commits of each repository)', patch: 'patch', minor: 'minor', major: 'major', next: 'next (the next pre-release, or its stable version on latest)' };
+const fields = (channel, kind, { exact = false } = {}) => [
+  { id: 'channel', label: 'Channel', type: 'select', value: channel, options: CHANNELS.map((c) => ({ value: c, label: c === 'latest' ? 'latest (stable)' : c })) },
+  { id: 'kind', label: 'Kind of version', type: 'select', value: kind, options: (exact ? KINDS.filter((k) => k !== 'advised') : KINDS).map((k) => ({ value: k, label: KIND_LABEL[k] })) },
+  ...(exact ? [{ id: 'version', label: 'Exact version instead (1.4.0, 2.0.0-rc.1): empty to compute it', mono: true }] : []),
+];
+
+/** The version the pipeline will compute (the same rule as the step "the next version" of release.yml). */
+function predict(latest, bump, channel) {
+  const m = /^(.*?)(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$/.exec(latest || '');
+  const prefix = m ? m[1] : 'v';
+  let core = m ? [+m[2], +m[3], +m[4]] : [0, 0, 0];
+  const ch = m?.[5] || '', n = +(m?.[6] || 0);
+  const next = bump === 'next' && ch;
+  if (!next) core = bump === 'major' ? [core[0] + 1, 0, 0] : bump === 'minor' ? [core[0], core[1] + 1, 0] : [core[0], core[1], core[2] + 1];
+  const base = core.join('.');
+  return prefix + (channel === 'latest' ? base : next && ch === channel ? `${base}-${channel}.${n + 1}` : `${base}-${channel}.1`);
+}
 
 /** The dependencies that matter: one reached through another dependency is implied. */
 function direct(nodes) {
@@ -22,7 +42,7 @@ function direct(nodes) {
   return Object.fromEntries(nodes.map((n) => [n.name, n.deps.filter((d) => !n.deps.some((o) => o !== d && reach(o).has(d)))]));
 }
 
-async function plan(corral, channel = 'latest') {
+async function plan(corral, channel = 'latest', kind = 'advised') {
   const eco = await corral.ecosystem();
   if (eco.problems?.length) throw new Error('repos.deps.txt: ' + eco.problems.slice(0, 3).join(' · '));
   const linked = eco.nodes.filter((n) => !n.isolated);
@@ -33,9 +53,10 @@ async function plan(corral, channel = 'latest') {
   }
   const rows = linked.map((n) => {
     const info = infos[n.name];
-    const bump = bumpOf(info);
-    const next = info?.next ? (channel === 'latest' ? info.next[bump] : info.next[channel]) : '';
-    return { ...n, latest: info?.latest || '', commits: info?.commits || 0, bump, next: bump ? next : '', error: info?.error || '' };
+    const advised = advisedOf(info);
+    // advised: only what changed is released; a kind chosen for all releases each repository that has commits since its last version
+    const bump = kind === 'advised' ? advised : info?.commits || !info?.latest ? kind : '';
+    return { ...n, latest: info?.latest || '', commits: info?.commits || 0, advised, bump, next: bump && info ? predict(info.latest, bump, channel) : '', error: info?.error || '' };
   });
   return { eco, rows, waves: eco.waves };
 }
@@ -89,9 +110,9 @@ function place(rows, keep, waves) {
   return { pos, via };
 }
 
-function view(p, state, { repo, channel }) {
+function view(p, state, { repo, channel, kind }) {
   const keep = direct(p.rows);
-  const nodes = [{ id: 'start', label: 'Release the ecosystem', kind: 'trigger', group: 'start', detail: { what: `${p.waves.length} waves · channel ${channel}`, how: state ? `In progress: wave ${state.wave + 1}, ${state.done.length} repositories released` : 'Run the flow to release wave by wave.' } }];
+  const nodes = [{ id: 'start', label: 'Start', kind: 'trigger', group: 'start', detail: { what: `${p.waves.length} waves · channel ${channel} · ${kind === 'advised' ? 'advised version per repository' : kind}`, how: state ? `In progress: wave ${state.wave + 1}, ${state.done.length} repositories released` : 'Run the flow to release wave by wave.' } }];
   const groups = [{ id: 'start', label: '' }, ...p.waves.map((_, i) => ({ id: `w${i}`, label: `Wave ${i + 1}` })), { id: 'end', label: '' }];
   const edges = [];
   for (const r of p.rows) {
@@ -105,10 +126,10 @@ function view(p, state, { repo, channel }) {
       sub: done ? `released ${state.versions?.[r.name] || ''}`.trim() : failed ? 'failed: see its pipeline' : sub,
       detail: {
         what: [r.kind !== 'other' ? r.kind : '', r.note].filter(Boolean).join(' · ') || r.name,
-        how: [`Needs: ${r.deps.join(', ') || 'nothing in the ecosystem'}`, `Needed by: ${r.dependents.join(', ') || 'nothing'}`, r.next ? `Next: ${r.next} (${r.bump}, ${r.commits} commit(s) since ${r.latest || 'the start'})` : 'Nothing to release', `Pipeline: ${WORKFLOW}, dispatched with release=${r.bump || 'patch'} channel=${channel}`].join('\n'),
+        how: [`Needs: ${r.deps.join(', ') || 'nothing in the ecosystem'}`, `Needed by: ${r.dependents.join(', ') || 'nothing'}`, r.next ? `Next: ${r.next} (${r.bump}${r.advised && r.advised !== r.bump ? `, advised ${r.advised}` : ''}, ${r.commits} commit(s) since ${r.latest || 'the start'})` : 'Nothing to release', `Pipeline: ${WORKFLOW}, dispatched with release=${r.bump || r.advised || 'patch'} channel=${channel}`].join('\n'),
         url: r.url || undefined,
       },
-      actions: r.next && r.cloned ? [{ label: `Release ${r.next}`, command: 'release', args: { target: r.name, channel }, confirm: `Dispatch the pipeline of ${r.name} to release ${r.next}?` }] : [],
+      actions: r.cloned ? [{ label: r.next ? `Release ${r.next}` : 'Release…', command: 'release', args: { target: r.name }, fields: fields(channel, r.bump || r.advised || 'patch', { exact: true }), confirm: `Dispatch the pipeline of ${r.name} (${WORKFLOW}).` }] : [],
     });
     if (r.wave === 0) edges.push(['start', r.name]);
     for (const d of keep[r.name]) edges.push([d, r.name]);
@@ -119,21 +140,22 @@ function view(p, state, { repo, channel }) {
   return {
     view: {
       kind: 'graph', title: 'Release flow of the ecosystem', repo, nodes, edges, groups, ...place(p.rows, keep, p.waves),
-      notes: [`${toRelease} repositories to release`, state ? `run in progress (wave ${state.wave + 1})` : '', p.eco.isolated.length ? `${p.eco.isolated.length} not linked yet (not in the flow)` : ''].filter(Boolean),
+      notes: [`channel ${channel}`, kind === 'advised' ? 'advised versions' : `${kind} for all`, `${toRelease} repositories to release`, state ? `run in progress (wave ${state.wave + 1})` : '', p.eco.isolated.length ? `${p.eco.isolated.length} not linked yet (not in the flow)` : ''].filter(Boolean),
       legend: { deliver: 'to release', verify: 'nothing new', docs: 'released', security: 'failed' },
       actions: [
-        { label: state ? 'Resume the run' : 'Release the ecosystem', command: 'run', args: { channel }, kind: 'primary', icon: 'rocket', confirm: `Release ${toRelease} repositories, wave by wave, on the channel ${channel}? Each wave waits until the one before is delivered.` },
-        state ? { label: 'Forget the run', command: 'reset', icon: 'x' } : null,
-        { label: 'Refresh', command: 'flow', args: { channel }, icon: 'refresh' },
+        { label: state ? 'Resume the run' : 'Release the ecosystem', command: 'run', kind: 'primary', icon: 'rocket', fields: state ? null : fields(channel, kind), args: state ? { channel: state.channel, kind: state.kind } : {}, confirm: state ? `Resume the run on the channel ${state.channel}, from wave ${state.wave + 1}?` : 'Wave by wave: each wave waits until the one before is delivered.' },
+        state ? { label: 'Forget the run', command: 'reset', args: { channel, kind }, icon: 'x' } : null,
+        { label: 'Channel and version', command: 'flow', fields: fields(channel, kind), icon: 'tag' },
+        { label: 'Refresh', command: 'flow', args: { channel, kind }, icon: 'refresh' },
       ].filter(Boolean),
     },
   };
 }
 
 /** Dispatch the pipeline of one repository; returns the time of the dispatch (to find its runs). */
-async function dispatch(corral, row, channel) {
+async function dispatch(corral, row, channel, version = '') {
   const at = new Date(Date.now() - 5000).toISOString();
-  const args = ['workflow', 'run', WORKFLOW, '-f', `release=${row.bump || 'patch'}`, '-f', `channel=${channel}`];
+  const args = ['workflow', 'run', WORKFLOW, '-f', `release=${row.bump || row.advised || 'patch'}`, '-f', `channel=${channel}`, ...(version ? ['-f', `version=${version}`] : [])];
   const r = await corral.exec('gh', args, { cwd: row.dir, timeout: 60000 });
   if (r.code !== 0) throw new Error(`${row.name}: ${(r.stderr || r.stdout).trim().slice(0, 300)}`);
   return at;
@@ -154,32 +176,35 @@ async function runsSince(corral, row, since) {
 }
 
 module.exports = {
-  async flow({ repo = '', channel = 'latest' }, corral) {
-    const p = await plan(corral, channel);
-    return view(p, await corral.storage.get('run'), { repo, channel });
+  async flow({ repo = '', channel = 'latest', kind = 'advised' }, corral) {
+    const p = await plan(corral, channel, kind);
+    return view(p, await corral.storage.get('run'), { repo, channel, kind });
   },
 
-  async release({ target, channel = 'latest', repo = '' }, corral) {
-    const p = await plan(corral, channel);
+  async release({ target, channel = 'latest', kind = 'patch', version = '', repo = '' }, corral) {
+    if (version && !/^\d+\.\d+\.\d+(-(alpha|beta|rc)\.\d+)?$/.test(version)) throw new Error(`version ${version}: x.y.z or x.y.z-rc.N`);
+    const p = await plan(corral, channel, kind === 'advised' ? 'advised' : kind);
     const row = p.rows.find((r) => r.name === target);
     if (!row) throw new Error(`${target} is not in the flow`);
     if (!row.cloned) throw new Error(`${target} is not cloned`);
-    await dispatch(corral, row, channel);
-    corral.out(`${target}: pipeline dispatched (release=${row.bump || 'patch'}, channel=${channel})`, 'ok');
-    return view(p, await corral.storage.get('run'), { repo, channel });
+    row.bump = kind === 'advised' ? row.advised || 'patch' : kind;
+    await dispatch(corral, row, channel, version);
+    corral.out(`${target}: pipeline dispatched (${version || predict(row.latest, row.bump, channel)}, release=${row.bump}, channel=${channel})`, 'ok');
+    return view(await plan(corral, channel), await corral.storage.get('run'), { repo, channel, kind: 'advised' });
   },
 
-  async reset({ repo = '', channel = 'latest' }, corral) {
+  async reset({ repo = '', channel = 'latest', kind = 'advised' }, corral) {
     await corral.storage.set('run', null);
-    return view(await plan(corral, channel), null, { repo, channel });
+    return view(await plan(corral, channel, kind), null, { repo, channel, kind });
   },
 
-  async run({ channel = 'latest', only = '', repo = '' }, corral) {
+  async run({ channel = 'latest', kind = 'advised', only = '', repo = '' }, corral) {
     const started = Date.now();
-    const p = await plan(corral, channel);
+    const saved = await corral.storage.get('run');
+    if (saved) { channel = saved.channel; kind = saved.kind || 'advised'; } // a run resumes with what it started with
+    const p = await plan(corral, channel, kind);
     const wanted = only ? new Set(only.split(',').map((x) => x.trim()).filter(Boolean)) : null;
-    let state = (await corral.storage.get('run')) || { wave: 0, done: [], versions: {}, dispatched: {}, channel };
-    if (state.channel !== channel) state = { wave: 0, done: [], versions: {}, dispatched: {}, channel };
+    const state = saved || { wave: 0, done: [], versions: {}, dispatched: {}, channel, kind };
     for (; state.wave < p.waves.length; state.wave++) {
       const rows = p.rows.filter((r) => r.wave === state.wave && r.cloned && r.enabled && r.next && !state.done.includes(r.name) && (!wanted || wanted.has(r.name)));
       if (!rows.length) continue;
@@ -201,7 +226,7 @@ module.exports = {
             state.failed = row.name;
             await corral.storage.set('run', state);
             corral.out(`${row.name}: the pipeline failed (${s.failed[0]}). The flow stops here: fix it, then resume.`, 'bad');
-            return view(p, state, { repo, channel });
+            return view(p, state, { repo, channel, kind });
           }
           if (!s.pending && s.delivered) { state.done.push(row.name); corral.out(`${row.name}: ${row.next} delivered`, 'ok'); await corral.storage.set('run', state); }
           else waiting++;
@@ -210,7 +235,7 @@ module.exports = {
         if (Date.now() - started > BUDGET_MS) {
           await corral.storage.set('run', state);
           corral.out(`Still running (wave ${state.wave + 1}). Resume the flow in a moment: it goes on from here.`, 'warn');
-          return view(p, state, { repo, channel });
+          return view(p, state, { repo, channel, kind });
         }
         await sleep(20000);
       }
@@ -219,6 +244,6 @@ module.exports = {
     }
     corral.out(`The ecosystem is released: ${state.done.length} repositories.`, 'ok');
     await corral.storage.set('run', null);
-    return view(await plan(corral, channel), null, { repo, channel });
+    return view(await plan(corral, channel, kind), null, { repo, channel, kind });
   },
 };

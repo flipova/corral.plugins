@@ -5,8 +5,12 @@ The releases of the ecosystem as a flow, in the order of `repos.deps.txt` (see `
 - **Flow**: a start, one column per wave, a wire per dependency that matters, an end. Each repository shows its last
   version, the commits since and the advised next version, or "nothing new". A node opens its repository on the forge
   and can be released alone.
+- **Channel and version**: the channel (latest, rc, beta, alpha) and the kind of version (advised per repository from
+  its commits, patch, minor, major, next), as in the releases of Corral; each node shows the version the pipeline will
+  compute. A repository released alone can also take an exact version.
+- Arrows run in the direction of the flow: from a repository to the ones that need it.
 - **Release the ecosystem**: wave by wave, the pipeline of each repository (`release.yml`) is dispatched with its
-  advised bump and the chosen channel; the flow waits until every run of the wave is finished and the run on the new
+  chosen kind of version and channel; the flow waits until every run of the wave is finished and the run on the new
   tag has delivered, then starts the next wave. A failed pipeline stops the flow. Progress is kept: a run cut short
   resumes where it stopped (Resume the run), or starts again after Forget the run.
 
