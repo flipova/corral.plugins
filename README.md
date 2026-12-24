@@ -50,7 +50,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`vault-rotate`](#vault-rotate) | Rolled keys | 1.0.1 | files, vault, network, secrets, process | Vault, next to Publish; Home, quick actions |
 | [`vault-targets`](#vault-targets) | Vault destinations | 1.0.0 | network, vault, secrets | Vault, next to Publish |
 | [`vault-template`](#vault-template) | Vault template | 1.3.1 | files, vault | Vault, next to Publish; Home, quick actions |
-| [`workflow-runs`](#workflow-runs) | Runs on the forge | 1.0.2 | process | Pipelines of a repository, contract tab; Tools of a repository; Repositories, toolbar menu |
+| [`workflow-runs`](#workflow-runs) | Runs on the forge | 1.1.0 | process, forge | Pipelines of a repository, contract tab; Tools of a repository; Repositories, toolbar menu |
 
 ## Using a plugin
 
@@ -359,11 +359,11 @@ Every key each repository needs, per environment, in a template without values (
 </details>
 
 <a id="workflow-runs"></a>
-### Runs on the forge (`workflow-runs` 1.0.2)
+### Runs on the forge (`workflow-runs` 1.1.0)
 
-The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. GitHub through gh, GitLab through glab, from the origin of each repository. A run in progress is never deleted.
+The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. Through Corral's forge client: GitHub, GitLab, Gitea and Forgejo, with the token of Corral; with an older Corral, gh and glab. A run in progress is never deleted.
 
-- **Permissions**: `process` (run programs and open terminals).
+- **Permissions**: `process` (run programs and open terminals), `forge` (use the forge of the fleet: names of the CI secrets and variables, publishing from the vault and deleting (asked each time), CI runs).
 - **Where**: **Runs on the forge** in Pipelines of a repository, contract tab; **Runs on the forge** in Tools of a repository; **Runs on the forge** in Repositories, toolbar menu.
 - **Files**: [plugins/workflow-runs](plugins/workflow-runs) · [README](plugins/workflow-runs/README.md)
 
@@ -578,7 +578,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `vault-rotate` | Rolled keys | 1.0.1 | files, vault, network, secrets, process | Brings keys rolled on their provider back into the vault: a table of mappings (corral.vault-rotation.json, no value) says where each key comes from (Supabase, an https JSON address, a command); a check compares them with the vault and offers to update what changed. |
 | `vault-targets` | Vault destinations | 1.0.0 | network, vault, secrets | Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen. |
 | `vault-template` | Vault template | 1.3.1 | files, vault | Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value. |
-| `workflow-runs` | Runs on the forge | 1.0.2 | process | The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. GitHub through gh, GitLab through glab, from the origin of each repository. A run in progress is never deleted. |
+| `workflow-runs` | Runs on the forge | 1.1.0 | process, forge | The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. Through Corral's forge client: GitHub, GitLab, Gitea and Forgejo, with the token of Corral; with an older Corral, gh and glab. A run in progress is never deleted. |
 <!-- /corral:plugins -->
 
 </details>

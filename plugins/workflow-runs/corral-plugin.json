@@ -1,15 +1,16 @@
 {
   "id": "workflow-runs",
   "name": "Runs on the forge",
-  "version": "1.0.2",
-  "description": "The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. GitHub through gh, GitLab through glab, from the origin of each repository. A run in progress is never deleted.",
+  "version": "1.1.0",
+  "description": "The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. Through Corral's forge client: GitHub, GitLab, Gitea and Forgejo, with the token of Corral; with an older Corral, gh and glab. A run in progress is never deleted.",
   "author": "Flipova",
   "main": "index.cjs",
   "engines": {
     "corral": ">=3.0.0"
   },
   "permissions": [
-    "process"
+    "process",
+    "forge"
   ],
   "contributes": {
     "commands": [

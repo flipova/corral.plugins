@@ -2,8 +2,8 @@
 /**
  * The runs of the pipelines on the forge, beside the pipelines of Corral: list them, filter them, rerun, cancel,
  * delete, and clean in bulk what failed or was cancelled, for one repository or the whole fleet; the workflows can be
- * run, enabled or disabled. GitHub through the GitHub CLI (gh), GitLab through glab (its API): the forge comes from the
- * origin of each repository. A run in progress is never deleted; deleting asks first and says how many.
+ * run, enabled or disabled. Through Corral's forge client (GitHub, GitLab, Gitea, Forgejo, its own token, permission
+ * forge); with an older Corral, GitHub through gh and GitLab through glab, from the origin of each repository. A run in progress is never deleted; deleting asks first and says how many.
  */
 const BUDGET_MS = 8 * 60 * 1000; // a command of a plugin has ten minutes: a long cleanup stops before and says what is left
 const STATUSES = ['all', 'failure', 'cancelled', 'success', 'in_progress', 'queued', 'skipped'];
@@ -28,6 +28,11 @@ async function where(corral, repo) {
   if (!repo) throw new Error('Choose a repository.');
   const r = (await corral.fleet()).find((x) => x.name === repo);
   if (!r?.cloned) throw new Error(`${repo}: not cloned.`);
+  // a Corral with the forge API: every forge it knows (GitHub, GitLab, Gitea, Forgejo), its own token, no CLI
+  if (corral.forge) {
+    const info = await corral.forge.info(repo);
+    return { kind: 'corral', label: info.label, forgeKind: info.kind, host: info.host, slug: `${info.org}/${info.repo}`, dir: r.dir, repo };
+  }
   const o = (await corral.exec('git', ['remote', 'get-url', 'origin'], { cwd: r.dir, timeout: 15000 })).stdout.trim();
   const m = /^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/(?:[^@/]+@)?|[^@/]+@)([^/:]+)(?::\d+)?[:/](.+?)(?:\.git)?\/?$/.exec(o);
   if (!m) throw new Error(`${repo}: origin ${o || '(none)'} is not a forge address.`);
@@ -42,7 +47,36 @@ const GL_STATUS = { success: ['completed', 'success'], failed: ['completed', 'fa
 const glPath = (w) => `projects/${encodeURIComponent(w.slug)}`;
 const glab = (corral, w, args) => sh(corral, 'glab', ['api', ...(w.host !== 'gitlab.com' ? ['--hostname', w.host] : []), ...args]);
 
+const fc = (corral, w, route, init) => corral.forge.call(w.repo, route, init);
+const shape = (r) => ({ id: String(r.id), number: r.run_number, title: r.display_title || r.name || `run ${r.id}`, workflow: r.name || 'pipeline', status: r.status, conclusion: r.conclusion || '', branch: r.head_branch, event: r.event, created: r.created_at, updated: r.updated_at, url: r.html_url, attempt: r.run_attempt || 1 });
+
 const forge = {
+  // through Corral (permission forge): GitHub-shaped routes, translated by Corral for GitLab, Gitea and Forgejo
+  corral: {
+    async runs(corral, w, { status = 'all', workflow = '', branch = '', limit = 100 } = {}) {
+      const out = [];
+      for (let page = 1; out.length < limit && page <= 10; page++) {
+        const q = new URLSearchParams({ per_page: String(Math.min(100, limit)), page: String(page), ...(status !== 'all' ? { status } : {}), ...(branch ? { branch } : {}) });
+        const r = await fc(corral, w, `${workflow ? `/actions/workflows/${encodeURIComponent(workflow)}/runs` : '/actions/runs'}?${q}`);
+        const list = r?.workflow_runs || [];
+        out.push(...list);
+        if (list.length < Math.min(100, limit)) break;
+      }
+      return out.slice(0, limit).map(shape);
+    },
+    del: (corral, w, id) => fc(corral, w, `/actions/runs/${id}`, { method: 'DELETE' }),
+    rerun: (corral, w, id, failedOnly) => fc(corral, w, `/actions/runs/${id}/${failedOnly ? 'rerun-failed-jobs' : 'rerun'}`, { method: 'POST' }),
+    cancel: (corral, w, id) => fc(corral, w, `/actions/runs/${id}/cancel`, { method: 'POST' }),
+    async workflows(corral, w) {
+      const r = await fc(corral, w, '/actions/workflows?per_page=100');
+      return (r?.workflows || []).map((x) => ({ id: String(x.id), name: x.name, path: x.path, state: x.state }));
+    },
+    toggle: (corral, w, id, on) => fc(corral, w, `/actions/workflows/${encodeURIComponent(id)}/${on ? 'enable' : 'disable'}`, { method: 'PUT' }),
+    async dispatch(corral, w, id, ref) {
+      const branch = ref || (await fc(corral, w, '/'))?.default_branch || 'main';
+      return fc(corral, w, `/actions/workflows/${encodeURIComponent(id)}/dispatches`, { method: 'POST', body: { ref: branch } });
+    },
+  },
   github: {
     async runs(corral, w, { status = 'all', workflow = '', branch = '', limit = 100 } = {}) {
       const args = ['run', 'list', '-R', w.slug, '-L', String(limit), '--json', GH_FIELDS];
@@ -133,7 +167,7 @@ function runsView(w, runs, f, notes = []) {
         id: r.id, tone: tone(r), url: r.url,
         cells: { title: `${r.title}${r.number ? ` #${r.number}` : ''}${r.attempt > 1 ? ` (attempt ${r.attempt})` : ''}`, workflow: r.workflow, branch: r.branch, event: r.event, result: result(r), started: ago(r.created), took: took(r) },
         actions: [
-          failed(r) && w.kind === 'github' ? { label: 'Rerun the failed jobs', icon: 'refresh', command: 'rerun', args: { failed: 'true', ...f } } : null,
+          failed(r) && (w.kind === 'github' || (w.kind === 'corral' && w.forgeKind !== 'gitlab')) ? { label: 'Rerun the failed jobs', icon: 'refresh', command: 'rerun', args: { failed: 'true', ...f } } : null,
           r.status === 'completed' ? { label: 'Rerun', icon: 'play', command: 'rerun', args: { ...f } } : { label: 'Cancel', icon: 'x', command: 'cancel', args: { ...f } },
           r.status === 'completed' ? { label: 'Delete', icon: 'trash', command: 'delete', args: { ...f }, danger: true, confirm: 'Delete this run and its logs from the forge? It cannot be undone.' } : null,
         ].filter(Boolean),
@@ -149,7 +183,7 @@ function runsView(w, runs, f, notes = []) {
         { label: 'Rerun', icon: 'play', command: 'rerun', selection: true, args: { ...f } },
         { label: 'Cancel', icon: 'x', command: 'cancel', selection: true, args: { ...f } },
         { label: 'Clean up', icon: 'trash', command: 'cleanup', kind: 'primary', danger: true, fields: cleanFields(), confirm: `Deletes from ${w.repo} the finished runs that match, with their logs. Runs in progress are never deleted. It cannot be undone.` },
-        w.kind === 'github' ? { label: 'Workflows', icon: 'flow', command: 'workflows' } : null,
+        w.kind === 'github' || (w.kind === 'corral' && w.forgeKind !== 'gitlab') ? { label: 'Workflows', icon: 'flow', command: 'workflows' } : null,
         { label: 'Refresh', icon: 'refresh', command: 'runs', args: { ...f } },
       ].filter(Boolean),
       empty: 'No run matches.',
