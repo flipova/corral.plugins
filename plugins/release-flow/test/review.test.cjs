@@ -52,29 +52,57 @@ test('review: the Stripe catalogue of a repository', async () => {
   assert.equal(await stripeOf(corral, '/w/none'), null);
 });
 
-test('release-flow: a release shows the review first, then dispatches once reviewed', async () => {
+test('release-flow: one click asks what the vault lacks, writes it, sends it to GitHub, then releases', async () => {
   const eco = { problems: [], isolated: [], waves: [['site']], nodes: [{ name: 'site', dir: '/w/site', cloned: true, enabled: true, deps: [], dependents: [], wave: 0, kind: 'app' }] };
   const corral = fakeCorral({
     fleet: [{ name: 'site', dir: '/w/site', cloned: true, enabled: true }],
     ecosystem: eco,
     release: { site: { latest: 'v1.0.0', commits: 3, bump: 'minor' } },
     files: { 'repos.txt': '', 'corral.vault-template.json': JSON.stringify(template), '/w/site/ci/ci.yml': CI },
-    exec: { 'git remote': { stdout: 'https://github.com/flipova/site.git\n' }, 'gh api': { code: 1, stderr: 'no' } },
+    exec: { 'git remote': { stdout: 'https://github.com/flipova/site.git\n' }, 'gh api repos/flipova/site/environments/production/secrets': { stdout: 'CLOUDFLARE_API_TOKEN\n' }, 'gh api': { stdout: '' } },
   });
   corral.list = async (dir) => (dir === '.' ? ['repos.txt'] : []);
-  corral.vault.inventory = async () => inventory;
+  let inv = inventory;
+  corral.vault.inventory = async () => inv;
   corral.vault.targets = async () => targets;
+  let written;
+  corral.vault.fill = async (entries) => { written = entries; inv = [inventory[0], { scope: 'site', keys: [{ key: 'VITE_SUPABASE_URL', envs: ['staging', 'prod'] }] }]; return { set: entries, pending: [], kept: [] }; };
+  corral.vault.plan = async () => ({ entries: [{ key: 'VITE_SUPABASE_URL', value: 'https://x.supabase.co', secret: false, level: 'environment', environment: 'production' }], missing: [] });
   const first = await plugin.release({ target: 'site', channel: 'latest', kind: 'advised' }, corral);
-  assert.equal(first.view.title, 'Review before the release');
-  assert.ok(!corral.calls.some((c) => c.line?.startsWith('gh workflow run')), 'nothing dispatched before the review');
+  assert.equal(first.view.title, 'Before the release');
+  assert.ok(!corral.calls.some((c) => c.line?.startsWith('gh workflow run')), 'nothing dispatched before the keys');
   const go = first.view.actions[0];
-  assert.match(go.label, /^Release site v1\.1\.0 anyway$/);
-  assert.equal(go.args.reviewed, '1');
-  assert.match(first.view.problems[0], /GitHub could not be read/);
-  const fill = first.view.rows.find((r) => r.id === 'site|VITE_SUPABASE_URL').actions[0];
-  assert.deepEqual([fill.command, fill.args.env, fill.args.scope, fill.fields[0].type], ['fill', 'prod', 'site', 'text']);
-  await plugin.release({ ...go.args }, corral);
+  assert.equal(go.command, 'prepare');
+  assert.match(go.label, /^Fill, send to GitHub and release site v1\.1\.0$/);
+  assert.deepEqual(go.fields.map((f) => [f.label.split(' · ')[0], f.type]), [['VITE_SUPABASE_URL', 'text']], 'the blocking key only (VITE_SITE_URL is optional)');
+  await plugin.prepare({ k0: ' https://x.supabase.co ' }, corral);
+  assert.deepEqual(written.map((e) => [e.key, e.env, e.value]), [['VITE_SUPABASE_URL', 'prod', 'https://x.supabase.co']]);
+  assert.ok(corral.calls.some((c) => c.line === 'gh variable set VITE_SUPABASE_URL --repo flipova/site --env production --body https://x.supabase.co'), 'sent to GitHub by the plugin itself');
   assert.ok(corral.calls.some((c) => c.line === 'gh workflow run release.yml -f release=minor -f channel=latest'));
+});
+
+test('release-flow: the ecosystem goes by dependencies, several at once, and one failure stops only what needs it', async () => {
+  const node = (name, deps, wave) => ({ name, dir: `/w/${name}`, cloned: true, enabled: true, deps, dependents: [], wave });
+  const eco = { problems: [], isolated: [], waves: [['a', 'b'], ['c', 'd']], nodes: [node('a', [], 0), node('b', [], 0), node('c', ['a'], 1), node('d', ['b'], 1)] };
+  const release = Object.fromEntries(['a', 'b', 'c', 'd'].map((n) => [n, { latest: 'v1.0.0', commits: 1, bump: 'patch', tags: [{ name: 'v1.0.0', series: true, onForge: true }] }]));
+  const corral = fakeCorral({ ecosystem: eco, release });
+  const done = [{ status: 'completed', conclusion: 'success', event: 'push', headBranch: 'v1.0.1' }];
+  const runs = { a: done, c: done, b: [{ status: 'completed', conclusion: 'failure', event: 'workflow_dispatch', headBranch: 'main', url: 'u' }] };
+  const dispatched = [];
+  corral.exec = async (program, args, o = {}) => {
+    const line = [program, ...args].join(' ');
+    corral.calls.push({ line, options: o });
+    const repo = (o.cwd || '').split('/').pop();
+    if (line.startsWith('gh workflow run')) { dispatched.push(repo); return { code: 0, stdout: '' }; }
+    if (line.startsWith('gh run list')) return { code: 0, stdout: JSON.stringify((runs[repo] || [{ status: 'in_progress', conclusion: '', event: 'workflow_dispatch' }]).map((r) => ({ createdAt: '9999', ...r }))) };
+    return { code: 0, stdout: '' };
+  };
+  const r = await plugin.run({ reviewed: '1' }, corral);
+  assert.deepEqual(dispatched.slice(0, 2).sort(), ['a', 'b'], 'the first two at once');
+  assert.ok(dispatched.includes('c'), 'c starts as soon as a is delivered, without waiting for b');
+  assert.ok(!dispatched.includes('d'), 'd waits on b, which failed');
+  assert.ok(corral.lines.some((l) => /Failed: b; waiting on them: d/.test(l.text)));
+  assert.ok(r.view);
 });
 
 test('release-flow: a value typed in the review goes to the vault, the review comes back', async () => {
@@ -153,4 +181,16 @@ test('release-flow: a self-hosted runner that is offline is said before anything
   const flow = await plugin.flow({}, corral);
   assert.match(flow.view.problems[0], /^a runs on a self-hosted runner \(CORRAL_RUNS_ON\) and none is online/);
   assert.ok(flow.view.actions.some((x) => x.command === 'runners'));
+});
+
+test('release-flow: the local runner containers are started when the pipelines wait for a self-hosted runner', async () => {
+  const corral = fakeCorral({
+    exec: {
+      'docker ps': { stdout: 'corral-runner-ab12\texited\n' },
+      'docker inspect': { stdout: 'PATH=/usr/bin\nCORRAL_COUNT=3\n' },
+    },
+  });
+  await plugin.wakeRunners(corral, { selfHosted: ['a'], online: 0, busy: 0, total: 1, known: true }, { pause: 0 });
+  assert.ok(corral.calls.some((c) => c.line === 'docker start corral-runner-ab12'));
+  assert.ok(corral.lines.some((l) => /corral-runner-ab12: started \(3 job\(s\) side by side\)/.test(l.text)));
 });

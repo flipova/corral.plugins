@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-24T11:36:00.718Z",
+  "updated": "2026-12-24T12:58:45.281Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -264,8 +264,8 @@
     {
       "id": "release-flow",
       "name": "Release flow of the ecosystem",
-      "version": "1.4.0",
-      "description": "The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), a channel (latest, rc, beta, alpha) and a kind of version (advised per repository, patch, minor, major, next) as in the releases of Corral, and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one. Before each release, a review of the variables and secrets of each repository for the environment of the channel (what the vault holds, what GitHub has, what is missing), with a fill or a publish per gap and the choice to release complete or not, and its Stripe catalogue (supabase/stripe/catalog.csv) to check or inject.",
+      "version": "2.0.0",
+      "description": "The releases of the ecosystem in one click: the variables and secrets of each repository checked, what GitHub lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.",
       "author": "Flipova",
       "engines": {
         "corral": ">=3.0.0"
@@ -281,7 +281,7 @@
         "fleet"
       ],
       "path": "plugins/release-flow",
-      "integrity": "sha256-NFdpukhiC+TLiKg8RmdlT94Zp5BAEy9DDqlLedAoeM4=",
+      "integrity": "sha256-oh15OJwcYPr1Q3MPXerzITA+LvOGNBepxpzfMmRGOn4=",
       "builtin": true,
       "versions": [
         {
@@ -322,6 +322,11 @@
         {
           "version": "1.4.0",
           "integrity": "sha256-NFdpukhiC+TLiKg8RmdlT94Zp5BAEy9DDqlLedAoeM4=",
+          "date": "2026-12-24"
+        },
+        {
+          "version": "2.0.0",
+          "integrity": "sha256-oh15OJwcYPr1Q3MPXerzITA+LvOGNBepxpzfMmRGOn4=",
           "date": "2026-12-24"
         }
       ]

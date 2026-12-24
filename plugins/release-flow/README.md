@@ -2,6 +2,15 @@
 
 The releases of the ecosystem as a flow, in the order of `repos.deps.txt` (see `corral ecosystem`).
 
+- **One click** (Release the ecosystem, or Release on a repository): the variables and secrets of every repository to
+  release are checked for the environment of the channel. What the vault holds and GitHub lacks is sent to GitHub by
+  the flow itself (gh, the values handed over by Corral for that purpose only, never shown). What the vault lacks and a
+  pipeline needs is asked in one form (a field per key, a password field for a secret, empty to release without it):
+  written into the vault, sent to GitHub, then the release. Nothing to ask: the release starts at once.
+- **Several at once**: each repository starts as soon as the repositories it needs are delivered (not wave after wave);
+  a failure stops only what needs it, the others go on, and Resume tries the failed ones again.
+- **Local runners**: when the pipelines go to self-hosted runners (CORRAL_RUNS_ON) and none is online, the runner
+  containers of this computer (installed by the Runners plugin) are started, each taking several jobs side by side.
 - **Opens at once**: no dialog first (the channel and the kind of version are chosen in the flow). What each
   repository would release is read eight at a time and kept ten minutes: reopening the flow or changing its channel
   answers at once, Refresh reads everything again. A tag that only the clone holds (never pushed) is not counted.
