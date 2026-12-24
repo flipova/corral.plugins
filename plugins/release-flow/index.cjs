@@ -100,7 +100,8 @@ async function plan(corral, channel = 'latest', kind = 'advised', options = {}) 
     const bump = kind === 'advised' ? advised : info?.commits || !info?.latest ? kind : '';
     return { ...n, latest: info?.latest || '', commits: info?.commits || 0, advised, bump, next: bump && info && !info.error ? predict(info.latest, bump, channel) : '', error: info?.error || '', localOnly: info?.localOnly || [] };
   });
-  return { eco, rows, waves: eco.waves, at };
+  const runners = await runnersOf(corral, rows, { fresh: !!options.fresh }).catch(() => null);
+  return { eco, rows, waves: eco.waves, at, runners };
 }
 
 /** x.y.z(-pre.n) compared as versions, whatever the prefix (v, @scope/name@). */
@@ -185,6 +186,53 @@ function place(rows, keep, waves) {
   return { pos, via };
 }
 
+const RUNNER_TTL = 60 * 1000;
+
+/**
+ * Where the pipelines of the repositories to release will run: the variable CORRAL_RUNS_ON (of the repository, else
+ * of the organization) sends them to a self-hosted runner, and then a job only starts when one is online. Read with
+ * `gh` (kept one minute): { selfHosted: [names], online, busy, total, known } ; known false when GitHub cannot say.
+ */
+async function runnersOf(corral, rows, { fresh = false } = {}) {
+  const repos = rows.filter((r) => r.cloned && r.enabled && r.next);
+  if (!repos.length) return null;
+  const saved = await corral.storage.get('runners');
+  if (!fresh && saved && Date.now() - saved.at < RUNNER_TTL && saved.key === repos.map((r) => r.name).join(',')) return saved.value;
+  const gh = async (api, jq) => {
+    const r = await corral.exec('gh', ['api', api, '--jq', jq], { timeout: 15000 }).catch(() => ({ code: 1 }));
+    return r.code === 0 ? String(r.stdout || '').trim() : null;
+  };
+  const origin = (await corral.exec('git', ['remote', 'get-url', 'origin'], { cwd: repos[0].dir, timeout: 10000 }).catch(() => ({}))).stdout || '';
+  const org = /github\.com[:/]([^/]+)\//.exec(origin)?.[1];
+  if (!org) return null;
+  const orgValue = (await gh(`orgs/${org}/actions/variables/CORRAL_RUNS_ON`, '.value')) || '';
+  const values = await pool(repos, 6, async (r) => (await gh(`repos/${org}/${r.name}/actions/variables/CORRAL_RUNS_ON`, '.value')) || orgValue);
+  const selfHosted = repos.filter((_, i) => /self-hosted/.test(values[i])).map((r) => r.name);
+  let value = { selfHosted, online: 0, busy: 0, total: 0, known: true };
+  if (selfHosted.length) {
+    const list = await gh(`orgs/${org}/actions/runners?per_page=100`, '[.runners[] | {status, busy}]');
+    if (list === null) value.known = false;
+    else {
+      const runners = JSON.parse(list || '[]');
+      value = { ...value, total: runners.length, online: runners.filter((x) => x.status === 'online').length, busy: runners.filter((x) => x.status === 'online' && x.busy).length };
+    }
+  }
+  await corral.storage.set('runners', { at: Date.now(), key: repos.map((r) => r.name).join(','), value });
+  return value;
+}
+
+/** The warning of the runner, for the flow and before a dispatch; '' when the pipelines will start. */
+function runnerWarning(rn, only) {
+  if (!rn?.selfHosted?.length) return '';
+  const names = only ? rn.selfHosted.filter((n) => only.includes(n)) : rn.selfHosted;
+  if (!names.length) return '';
+  const who = names.length === 1 ? names[0] : `${names.length} repositories`;
+  if (!rn.known) return `${who} run${names.length === 1 ? 's' : ''} on a self-hosted runner (CORRAL_RUNS_ON) and GitHub does not say whether one is online (gh needs admin:org): if none is started, the pipeline waits in the queue.`;
+  if (!rn.online) return `${who} run${names.length === 1 ? 's' : ''} on a self-hosted runner (CORRAL_RUNS_ON) and none is online: the pipeline waits in the queue until one starts. Start it (Runners plugin, Start) or send the pipelines to GitHub's machines (Runners, Use).`;
+  if (rn.busy >= rn.online) return `Every self-hosted runner is busy (${rn.busy}/${rn.online}): ${who} wait${names.length === 1 ? 's' : ''} for one to be free.`;
+  return '';
+}
+
 function view(p, state, { repo, channel, kind }) {
   const keep = direct(p.rows);
   const nodes = [{ id: 'start', label: 'Start', kind: 'trigger', group: 'start', detail: { what: `${p.waves.length} waves · channel ${channel} · ${kind === 'advised' ? 'advised version per repository' : kind}`, how: state ? `In progress: wave ${state.wave + 1}, ${state.done.length} repositories released` : 'Run the flow to release wave by wave.' } }];
@@ -220,6 +268,7 @@ function view(p, state, { repo, channel, kind }) {
   return {
     view: {
       kind: 'graph', title: 'Release flow of the ecosystem', repo, nodes, edges, groups, ...place(p.rows, keep, p.waves),
+      problems: [runnerWarning(p.runners)].filter(Boolean),
       notes: [p.at ? `read at ${new Date(p.at).toTimeString().slice(0, 5)}` : '', `channel ${channel}`, kind === 'advised' ? 'advised versions' : `${kind} for all`, `${toRelease} repositories to release`, state ? `run in progress (wave ${state.wave + 1})` : '', p.eco.isolated.length ? `${p.eco.isolated.length} not linked yet (not in the flow)` : ''].filter(Boolean),
       legend: { deliver: 'to release', verify: 'nothing new', docs: 'released', security: 'failed' },
       actions: [
@@ -227,6 +276,7 @@ function view(p, state, { repo, channel, kind }) {
         state ? { label: 'Forget the run', command: 'reset', args: { channel, kind }, icon: 'x' } : null,
         { label: 'Channel and version', command: 'flow', fields: fields(channel, kind), icon: 'tag' },
         { label: 'Refresh', command: 'flow', args: { channel, kind, fresh: '1' }, icon: 'refresh' },
+        ...(runnerWarning(p.runners) ? [{ label: 'Runners', command: 'runners', args: {}, icon: 'server' }] : []),
       ].filter(Boolean),
     },
   };
@@ -343,6 +393,11 @@ async function showReview(corral, ctx) {
 module.exports = {
   reviewView,
 
+  /** The Runners plugin (its state, Start, Use): where the pipelines run. */
+  async runners(_args, corral) {
+    await corral.run('plugin run runners status');
+  },
+
   /** Deletes from the clone the tags of its series that the forge does not have (never pushed), then the flow again. */
   async droptags({ target, channel = 'latest', kind = 'advised', repo = '' }, corral) {
     const p = await plan(corral, channel, kind);
@@ -410,6 +465,8 @@ module.exports = {
     row.bump = kind === 'advised' ? row.advised || 'patch' : kind;
     await dispatch(corral, row, channel, version);
     corral.out(`${target}: pipeline dispatched (${version || predict(row.latest, row.bump, channel)}, release=${row.bump}, channel=${channel})`, 'ok');
+    const waiting = runnerWarning(await runnersOf(corral, [row], { fresh: true }).catch(() => null));
+    if (waiting) corral.out(waiting, 'warn');
     return view(await plan(corral, channel, 'advised', { only: [target] }), await corral.storage.get('run'), { repo, channel, kind: 'advised' });
   },
 
@@ -431,6 +488,8 @@ module.exports = {
       return showReview(corral, { repos, channel, command: 'run', args: { channel, kind, only, repo }, label: `Release the ecosystem (${repos.length} repositories)` });
     }
     const state = saved || { wave: 0, done: [], versions: {}, dispatched: {}, channel, kind };
+    const waiting = runnerWarning(p.runners);
+    if (waiting) corral.out(waiting, 'warn');
     for (; state.wave < p.waves.length; state.wave++) {
       const rows = p.rows.filter((r) => r.wave === state.wave && r.cloned && r.enabled && r.next && !state.done.includes(r.name) && (!wanted || wanted.has(r.name)));
       if (!rows.length) continue;

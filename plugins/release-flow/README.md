@@ -5,6 +5,9 @@ The releases of the ecosystem as a flow, in the order of `repos.deps.txt` (see `
 - **Opens at once**: no dialog first (the channel and the kind of version are chosen in the flow). What each
   repository would release is read eight at a time and kept ten minutes: reopening the flow or changing its channel
   answers at once, Refresh reads everything again. A tag that only the clone holds (never pushed) is not counted.
+- **Runner**: when CORRAL_RUNS_ON sends the pipelines to a self-hosted runner, the flow says it if none is online
+  (or all are busy) before anything waits in the queue, again right after a dispatch, with a button to the Runners
+  plugin (start one, or send the pipelines back to GitHub's machines).
 - **Flow**: a start, one column per wave, a wire per dependency that matters, an end. Each repository shows its last
   version, the commits since and the advised next version, or "nothing new". A node opens its repository on the forge
   and can be released alone.

@@ -137,3 +137,20 @@ test('release-flow: opens without asking anything, and a second opening answers 
   await plugin.flow({ fresh: '1' }, corral);
   assert.equal(reads, 4, 'Refresh reads again');
 });
+
+test('release-flow: a self-hosted runner that is offline is said before anything waits in the queue', async () => {
+  const eco = { problems: [], isolated: [], waves: [['a']], nodes: [{ name: 'a', dir: '/w/a', cloned: true, enabled: true, deps: [], dependents: [], wave: 0 }] };
+  const corral = fakeCorral({
+    ecosystem: eco,
+    release: { a: { latest: 'v1.0.0', commits: 2, bump: 'patch', tags: [{ name: 'v1.0.0', series: true, onForge: true }] } },
+    exec: {
+      'git remote': { stdout: 'https://github.com/flipova/a.git\n' },
+      'gh api orgs/flipova/actions/variables/CORRAL_RUNS_ON': { stdout: '["self-hosted","linux","corral"]\n' },
+      'gh api repos/flipova/a/actions/variables/CORRAL_RUNS_ON': { code: 1, stderr: 'HTTP 404' },
+      'gh api orgs/flipova/actions/runners?per_page=100': { stdout: '[{"status":"offline","busy":false}]\n' },
+    },
+  });
+  const flow = await plugin.flow({}, corral);
+  assert.match(flow.view.problems[0], /^a runs on a self-hosted runner \(CORRAL_RUNS_ON\) and none is online/);
+  assert.ok(flow.view.actions.some((x) => x.command === 'runners'));
+});
