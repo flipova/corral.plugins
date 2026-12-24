@@ -101,3 +101,18 @@ test('vault-drift: a key empty in the vault is filled from the table, then the c
   await plugin.publish({ repo: 'site', env: 'prod', key: 'K' }, corral);
   assert.ok(corral.calls.some((c) => c.run === 'vault publish --repo site --env prod --only K'));
 });
+
+test('vault-drift: a key only the forge holds is copied into the vault (a variable with its value, a secret typed)', async () => {
+  const keys = [{ level: 'environment', environment: 'production', key: 'APP_URL', kind: 'variable', value: 'https://app.flipova.fr' }, { level: 'repository', environment: '', key: 'API_TOKEN', kind: 'secret' }];
+  const corral = fakeCorral({ fleet: [{ name: 'site', dir: '/w/site', cloned: true, enabled: true }], forge: { keys: { site: keys } } });
+  corral.vault.targets = async () => ({ entries: [], missing: [{ key: 'APP_URL', kind: 'variable' }, { key: 'API_TOKEN', kind: 'secret' }] });
+  const written = [];
+  corral.vault.fill = async (e) => { written.push(...e); return { set: e, pending: [], kept: [] }; };
+  const { view } = await plugin.check({}, corral);
+  const copy = (key) => view.rows.find((r) => r.cells.key === key && r.cells.env === 'staging').actions.find((a) => a.command === 'import');
+  assert.ok(!copy('APP_URL').fields, 'a variable needs nothing typed');
+  assert.equal(copy('API_TOKEN').fields[0].type, 'password');
+  await plugin.import(copy('APP_URL').args, corral);
+  await plugin.import({ ...copy('API_TOKEN').args, value: ' s3cr3t ' }, corral);
+  assert.deepEqual(written, [{ scope: 'site', key: 'APP_URL', env: 'staging', value: 'https://app.flipova.fr', secret: false }, { scope: 'site', key: 'API_TOKEN', env: 'staging', value: 's3cr3t', secret: true }]);
+});

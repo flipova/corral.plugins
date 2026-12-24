@@ -32,6 +32,10 @@ The vault plan says where each key belongs; a copy anywhere else is a duplicate,
 
 - **Vault column**: for each key and environment, filled, empty (declared without a value) or absent.
 - **Fill**: a key empty or absent is filled from the table; Corral writes it into the vault after its confirmation.
+- **Copy to the vault**: a key the workflows read that only the forge holds (not in the vault, on the forge only).
+  A variable is copied with its value, read on the forge by Corral; a secret cannot be read back from any forge, so
+  its value is pasted in the field (empty: declared in the vault, to fill). Corral asks before writing, and a value
+  the vault already holds is kept.
 - **Publish**: a key missing on the forge, at another level or with another value is published alone
   (`corral vault publish --repo <r> --env <e> --only <KEY>`, the review of Corral first).
 - **Delete from the forge**: one line (an extra, a copy at the wrong level, a duplicate, an unused environment, a key

@@ -17,7 +17,8 @@
  *
  * Beside each key, its state in the vault for that environment: filled, empty (declared, no value yet) or absent.
  * The cleaning deletes what nothing reads (one by one, or all at once: Corral asks first, naming each key), publishes
- * one key alone (Publish of Corral with --only), fills the vault from the table. Never the organization level.
+ * one key alone (Publish of Corral with --only), fills the vault from the table, and copies into the vault a key only
+ * the forge holds (a variable with its value; a secret typed again, a forge never gives it back). Never the organization level.
  * Names and dates only: a secret cannot be read back from a forge, and the plugin never sees a value of the vault.
  */
 const ENVS = ['staging', 'prod'];
@@ -194,7 +195,15 @@ module.exports = {
     }
     const rows = all.map((x, i) => {
       const actions = [];
-      if (x.env && x.vault !== 'filled')
+      const onForge = x.state === 'novault' && x.onGithub && x.env && x.at;
+      if (onForge)
+        actions.push(x.at.kind === 'variable'
+          ? { label: 'Copy to the vault', icon: 'download', command: 'import', args: { repo: x.repo, scope: x.scope, key: x.key, env: x.env, level: x.at.level, environment: x.at.environment || '' },
+            confirm: `${x.key}: the value of the forge (${x.level}) written into the vault for ${x.env} (${x.scope}) by Corral` }
+          : { label: 'Copy to the vault', icon: 'download', command: 'import', args: { repo: x.repo, scope: x.scope, key: x.key, env: x.env, level: x.at.level, environment: x.at.environment || '', secret: '1' },
+            confirm: `${x.key}: a forge never gives back the value of a secret. Paste it to keep it in the vault (${x.scope} · ${x.env}); empty, the key is declared there, to fill.`,
+            fields: [{ id: 'value', label: `${x.key} (${x.env})`, type: 'password', placeholder: 'empty: declared in the vault, to fill' }] });
+      if (x.env && x.vault !== 'filled' && !onForge)
         actions.push({ label: 'Fill', icon: 'edit', command: 'fill', args: { repo: x.repo, scope: x.scope, key: x.key, env: x.env, secret: x.kind === 'secret' ? '1' : '' },
           confirm: `${x.key} · ${x.scope} · ${x.env}: written into the vault by Corral`, fields: [{ id: 'value', label: `${x.key} (${x.env})`, type: x.kind === 'secret' ? 'password' : 'text' }] });
       if (['missing', 'elsewhere', 'different'].includes(x.state) && x.env && x.vault === 'filled')
@@ -247,6 +256,25 @@ module.exports = {
     if (!repo || !ENVS.includes(env)) throw new Error('A repository and an environment (staging or prod).');
     if (key && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new Error(`${key}: not a key name`);
     await corral.run(`vault publish --repo ${repo} --env ${env}${key ? ` --only ${key}` : ''}`);
+    return module.exports.check(await corral.storage.get('last') || {}, corral);
+  },
+
+  /**
+   * A key the workflows read and only the forge holds, brought into the vault: a variable with its value read on the
+   * forge (by Corral, at the level it was found), a secret with the value typed (a forge never gives it back) or
+   * declared to fill. Corral asks before writing; what the vault already holds is kept.
+   */
+  async import({ repo, scope, key, env, level = 'repository', environment = '', secret = '', value = '' }, corral) {
+    needForge(corral);
+    if (!key || !ENVS.includes(env)) throw new Error('A key and an environment (staging or prod).');
+    let v = String(value).trim();
+    if (secret !== '1') {
+      const found = (await corral.forge.keys(repo)).keys?.find((x) => x.key === key && x.kind === 'variable' && x.level === level && (x.environment || '') === environment);
+      if (!found) throw new Error(`${key}: no longer on the forge at the ${level}${environment ? ` ${environment}` : ''} level`);
+      v = String(found.value ?? '');
+    }
+    const r = await corral.vault.fill([{ scope: scope || repo, key, env, value: v, secret: secret === '1' }]);
+    await corral.out(`${key} · ${env}: ${r.set?.length ? 'copied into the vault' : r.pending?.length ? 'declared in the vault, still empty' : 'already in the vault (kept)'}`, 'ok');
     return module.exports.check(await corral.storage.get('last') || {}, corral);
   },
 
