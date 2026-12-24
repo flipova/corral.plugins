@@ -80,9 +80,16 @@ async function remoteOf(corral, s) {
 const where = r => LEVEL[r.level] + (r.environment ? ' ' + r.environment : '');
 
 module.exports = {
-  async publish({ repo, env = 'prod' }, corral) {
+  async publish({ repo, env = 'prod', only = '' }, corral) {
     const s = await slugOf(corral, repo);
     const p = await corral.vault.plan(repo, env, 'To publish to GitHub (' + s.slug + ') with the GitHub CLI.');
+    // --only KEY[,KEY]: these keys alone (the review and the confirmation still come)
+    const keep = String(only || '').split(',').map(x => x.trim()).filter(Boolean);
+    if (keep.length) {
+      p.entries = p.entries.filter(e => keep.includes(e.key));
+      p.missing = p.missing.filter(m => keep.includes(m.key));
+      if (!p.entries.length) { corral.out(keep.join(', ') + ': not in the vault for ' + repo + ' · ' + env + ' (empty or absent): fill it first.', 'warn'); return; }
+    }
     for (const m of p.missing) corral.out('Read by the pipeline but not in the vault: ' + m.key + (m.dependabot ? ' (Dependabot)' : '') + ' (corral vault set)', 'warn');
     if (!p.entries.length) { corral.out('Nothing in the vault for ' + repo + ' · ' + env + '.', 'warn'); return; }
     const picks = await corral.pick(p.entries.map(e => ({ id: e.key, label: e.key, description: (e.secret ? 'secret' : 'variable') + ' → ' + where(e) + (e.dependabot ? ' + Dependabot' : '') + ' · ' + e.why })), { title: 'Publish to ' + s.slug + ' · ' + env, many: true });

@@ -10,6 +10,14 @@
  *   extra       on GitHub, unknown to the vault and to the workflows
  *   stale       published more than DRIFT_STALE_DAYS days ago (default 180)
  *
+ * Beside each key, its state in the vault for that environment: filled, empty (declared, no value yet: Publish would
+ * send nothing) or absent.
+ *
+ * The cleaning: a key GitHub holds and nothing needs (extra), or a copy at the wrong level (elsewhere), is deleted from
+ * GitHub (one by one, or all the extras at once, each time after a confirmation); a missing key is published alone
+ * (Publish of Corral with --only); an empty or absent key is filled from the table (written into the vault by Corral).
+ * The organization level is never deleted from here: it is shared by every repository.
+ *
  * Names and dates only: the values of the secrets cannot be read back from GitHub, and the plugin never sees a value
  * of the vault (variables are compared by Corral, inside the vault).
  */
@@ -59,7 +67,7 @@ function drift({ repo, slug, plans, found, inVault, now = Date.now(), staleDays 
   const at = (level, env, key) => found[`${level}:${env}:${key}`];
   const where = (level, env) => (level === 'environment' ? `environment ${env}` : level);
   const settings = `https://github.com/${slug}/settings/secrets/actions`;
-  const push = (row) => { const old = row.updated ? age(row.updated) : null; const stale = old !== null && old > staleDays; rows.push({ ...row, repo, age: old, stale, url: settings }); };
+  const push = (row) => { const old = row.updated ? age(row.updated) : null; const stale = old !== null && old > staleDays; rows.push({ ...row, repo, slug, age: old, stale, url: settings }); };
   for (const env of ENVS) {
     const plan = plans[env];
     if (!plan) continue;
@@ -75,7 +83,7 @@ function drift({ repo, slug, plans, found, inVault, now = Date.now(), staleDays 
       const base = { key: e.key, env, kind: e.secret ? 'secret' : 'variable', level: where(level, target) };
       if (here) push({ ...base, state: 'published', updated: here.updated, compare: here.kind === 'variable' ? { repo, key: e.key, env, value: here.value ?? '' } : null });
       else if (org) push({ ...base, state: 'published', detail: 'by the organization', updated: org.updated });
-      else if (other) push({ ...base, state: 'elsewhere', detail: `found at the ${where(other.level, other.environment)} level`, updated: other.updated });
+      else if (other) push({ ...base, state: 'elsewhere', detail: `found at the ${where(other.level, other.environment)} level`, updated: other.updated, at: { level: other.level, environment: other.environment, kind: other.kind } });
       else push({ ...base, state: 'missing' });
       if (e.dependabot) {
         const d = at('dependabot', '', e.key);
@@ -87,14 +95,14 @@ function drift({ repo, slug, plans, found, inVault, now = Date.now(), staleDays 
       if (seen.has(`missing:${m.key}`)) continue;
       seen.add(`missing:${m.key}`);
       const anywhere = Object.values(found).find((f) => f.key === m.key);
-      push({ key: m.key, env, kind: m.kind, level: anywhere ? where(anywhere.level, anywhere.environment) : '', state: 'novault', detail: anywhere ? 'on GitHub only' : 'nowhere', updated: anywhere?.updated, onGithub: !!anywhere });
+      push({ key: m.key, env, kind: m.kind, level: anywhere ? where(anywhere.level, anywhere.environment) : '', state: 'novault', detail: anywhere ? 'on GitHub only' : 'nowhere', updated: anywhere?.updated, onGithub: !!anywhere, at: anywhere ? { level: anywhere.level, environment: anywhere.environment, kind: anywhere.kind } : null });
       if (anywhere) seen.add(`${anywhere.level}:${anywhere.environment}:${m.key}`);
     }
   }
   const known = new Set([...rows.map((r) => r.key), ...inVault]);
   for (const f of Object.values(found)) {
     if (f.level === 'organization' || seen.has(`${f.level}:${f.environment}:${f.key}`) || known.has(f.key)) continue;
-    push({ key: f.key, env: '', kind: f.kind, level: where(f.level, f.environment), state: 'extra', updated: f.updated });
+    push({ key: f.key, env: '', kind: f.kind, level: where(f.level, f.environment), state: 'extra', updated: f.updated, at: { level: f.level, environment: f.environment, kind: f.kind } });
   }
   return rows;
 }
@@ -109,12 +117,43 @@ async function pool(items, n, fn) {
   return out;
 }
 
+/** The state of a key in the vault for one environment: filled, empty (declared, no value) or absent. */
+function vaultState(inventory, repo, key, env) {
+  for (const scope of [repo, 'shared']) {
+    const k = inventory.find((x) => x.scope === scope)?.keys?.find((x) => x.key === key);
+    if (k?.envs?.includes(env)) return { state: 'filled', scope };
+    if (k?.pending?.includes(env)) return { state: 'empty', scope };
+  }
+  return { state: 'absent', scope: repo };
+}
+
+/** The GitHub API path of one secret or variable, at its level; null for the organization (never deleted here). */
+function pathOf(slug, { level, environment, kind }, key) {
+  const what = kind === 'variable' ? 'variables' : 'secrets';
+  const k = encodeURIComponent(key);
+  if (level === 'repository') return `repos/${slug}/actions/${what}/${k}`;
+  if (level === 'environment') return `repos/${slug}/environments/${encodeURIComponent(environment)}/${what}/${k}`;
+  if (level === 'dependabot') return `repos/${slug}/dependabot/secrets/${k}`;
+  return null;
+}
+
+/** Deletes one secret or variable from GitHub; '' when done, else the reason. */
+async function remove(corral, slug, at, key) {
+  const path = pathOf(slug, at, key);
+  if (!path) return 'the organization level is shared by every repository: delete it in the settings of the organization';
+  const r = await corral.exec('gh', ['api', '-X', 'DELETE', path], { timeout: 30000 });
+  return r.code ? ((r.stderr || r.stdout || '').trim().split('\n')[0] || `exit ${r.code}`) : '';
+}
+
+const VAULT = { filled: 'filled', empty: 'empty (no value)', absent: 'absent' };
+
 module.exports = {
-  drift, published,
+  drift, published, vaultState, pathOf,
 
   /** The table: every repository of the fleet hosted on GitHub (or the one given). */
   async check({ repo } = {}, corral) {
     const staleDays = Number(await corral.env('DRIFT_STALE_DAYS')) || 180;
+    await corral.storage.set('last', { repo: repo || '' });
     const fleet = (await corral.fleet()).filter((r) => r.cloned && r.enabled !== false && (!repo || r.name === repo));
     const inventory = await corral.vault.inventory().catch(() => []);
     const shared = new Set((inventory.find((s) => s.scope === 'shared')?.keys || []).map((k) => k.key));
@@ -136,39 +175,95 @@ module.exports = {
       compares.forEach((x, i) => { if (states[i]?.state === 'different') x.state = 'different'; });
     }
     for (const x of all) delete x.compare;
-    const rows = all.map((x, i) => ({
-      id: `${x.repo}|${x.env}|${x.level}|${x.key}|${i}`,
-      tone: x.state === 'published' && x.stale ? 'warn' : TONE[x.state],
-      url: x.url, urlTitle: 'Secrets and variables on GitHub',
-      facets: { state: [x.state, ...(x.stale ? ['stale'] : [])], repo: x.repo },
-      actions: ['missing', 'elsewhere', 'different'].includes(x.state) && x.env ? [{ label: 'Publish', icon: 'upload', command: 'publish', args: { repo: x.repo, env: x.env } }] : [],
-      cells: { key: x.key, repo: x.repo, env: x.env || '·', level: x.level || '·', state: LABEL[x.state] + (x.detail ? ` (${x.detail})` : ''), kind: x.kind, updated: x.updated ? `${x.updated.slice(0, 10)}${x.age !== null ? ` (${x.age} d)` : ''}` : '·' },
-    }));
+    for (const x of all) {
+      const v = x.env ? vaultState(inventory, x.repo, x.key, x.env) : null;
+      x.vault = v?.state || '';
+      x.scope = v?.scope || x.repo;
+    }
+    const rows = all.map((x, i) => {
+      const actions = [];
+      if (x.env && x.vault !== 'filled')
+        actions.push({ label: 'Fill', icon: 'edit', command: 'fill', args: { repo: x.repo, scope: x.scope, key: x.key, env: x.env, secret: x.kind === 'secret' ? '1' : '' },
+          confirm: `${x.key} · ${x.scope} · ${x.env}: written into the vault by Corral`, fields: [{ id: 'value', label: `${x.key} (${x.env})`, type: x.kind === 'secret' ? 'password' : 'text' }] });
+      if (['missing', 'elsewhere', 'different'].includes(x.state) && x.env && x.vault === 'filled')
+        actions.push({ label: 'Publish', icon: 'upload', command: 'publish', args: { repo: x.repo, env: x.env, key: x.key } });
+      if (x.at && x.slug && ['extra', 'elsewhere', 'novault'].includes(x.state) && x.at.level !== 'organization')
+        actions.push({ label: 'Delete from GitHub', icon: 'trash', command: 'remove', args: { repo: x.repo, slug: x.slug, key: x.key, level: x.at.level, environment: x.at.environment || '', kind: x.at.kind },
+          confirm: `Delete ${x.key} from ${x.slug} (${x.level}) on GitHub? ${x.state === 'extra' ? 'Nothing in the vault nor in the workflows needs it.' : x.state === 'elsewhere' ? 'The vault publishes it at another level.' : 'The workflows read it and the vault does not have it: fill the vault first if it is still needed.'}` });
+      return {
+        id: `${x.repo}|${x.env}|${x.level}|${x.key}|${i}`,
+        tone: x.state === 'published' && x.stale ? 'warn' : x.state === 'published' && x.vault === 'empty' ? 'warn' : TONE[x.state],
+        url: x.url, urlTitle: 'Secrets and variables on GitHub',
+        facets: { state: [x.state, ...(x.stale ? ['stale'] : []), ...(x.vault && x.vault !== 'filled' ? ['vault-' + x.vault] : [])], repo: x.repo },
+        actions,
+        cells: {
+          key: x.key, repo: x.repo, env: x.env || '·', level: x.level || '·',
+          state: LABEL[x.state] + (x.detail ? ` (${x.detail})` : ''),
+          vault: x.vault ? { text: VAULT[x.vault], tone: x.vault === 'filled' ? 'ok' : 'bad' } : '·',
+          kind: x.kind, updated: x.updated ? `${x.updated.slice(0, 10)}${x.age !== null ? ` (${x.age} d)` : ''}` : '·',
+        },
+      };
+    });
+    const extras = all.filter((x) => x.state === 'extra' && x.at && x.at.level !== 'organization' && x.slug);
+    await corral.storage.set('extras', extras.map((x) => ({ repo: x.repo, slug: x.slug, key: x.key, at: x.at })));
     const count = (s) => all.filter((x) => x.state === s).length;
     const skipped = results.filter((x) => x.skipped || x.error).map((x) => `${x.repo}: ${x.skipped || x.error}`);
     const problems = results.flatMap((x) => (x.problems || []).map((p) => `${x.repo}: ${p}`));
     return {
       view: {
         kind: 'table', title: 'Vault and GitHub', icon: 'lock',
-        notes: [`${fleet.length} repositories`, `${count('missing')} missing, ${count('novault')} not in the vault, ${count('different')} different, ${count('elsewhere')} elsewhere`, `${all.filter((x) => x.stale).length} older than ${staleDays} days`],
+        notes: [`${fleet.length} repositories`, `${count('missing')} missing, ${count('novault')} not in the vault, ${count('different')} different, ${count('elsewhere')} elsewhere, ${count('extra')} extra`, `${all.filter((x) => x.vault === 'empty').length} empty in the vault`, `${all.filter((x) => x.stale).length} older than ${staleDays} days`],
         filters: [
-          { id: 'state', label: 'State', options: Object.keys(LABEL).map((k) => ({ value: k, label: LABEL[k] })).concat([{ value: 'stale', label: `older than ${staleDays} days` }]) },
+          { id: 'state', label: 'State', options: Object.keys(LABEL).map((k) => ({ value: k, label: LABEL[k] })).concat([{ value: 'stale', label: `older than ${staleDays} days` }, { value: 'vault-empty', label: 'empty in the vault' }, { value: 'vault-absent', label: 'absent from the vault' }]) },
           { id: 'repo', label: 'Repository', options: [...new Set(all.map((x) => x.repo))].sort().map((x) => ({ value: x, label: x })) },
         ],
-        columns: [{ id: 'key', label: 'Key', mono: true }, { id: 'repo', label: 'Repository' }, { id: 'env', label: 'Env' }, { id: 'level', label: 'On GitHub' }, { id: 'state', label: 'State', state: true }, { id: 'kind', label: 'Kind' }, { id: 'updated', label: 'Published' }],
+        columns: [{ id: 'key', label: 'Key', mono: true }, { id: 'repo', label: 'Repository' }, { id: 'env', label: 'Env' }, { id: 'level', label: 'On GitHub' }, { id: 'state', label: 'GitHub', state: true }, { id: 'vault', label: 'Vault', state: true }, { id: 'kind', label: 'Kind' }, { id: 'updated', label: 'Published' }],
         rows,
         problems: [...skipped, ...problems].slice(0, 8),
         empty: 'Nothing to compare: no repository of the fleet on GitHub.',
-        actions: [{ label: 'Read again', icon: 'refresh', command: 'check', args: repo ? { repo } : {} }],
-        foot: 'Secrets cannot be read back from GitHub: they are compared by name and date. Variables are compared with the vault by Corral, without any value reaching the plugin. Publish opens the review of Corral for that repository and environment.',
+        actions: [
+          { label: 'Read again', icon: 'refresh', command: 'check', args: repo ? { repo } : {} },
+          ...(extras.length ? [{ label: `Delete the ${extras.length} extra on GitHub`, icon: 'trash', command: 'cleanup', args: {}, confirm: `Delete from GitHub ${extras.length} secret(s) and variable(s) that nothing needs (neither the vault nor the workflows): ${extras.slice(0, 12).map((x) => `${x.repo} ${x.key}`).join(', ')}${extras.length > 12 ? '…' : ''}. The organization level is left alone.` }] : []),
+        ],
+        foot: 'Secrets cannot be read back from GitHub: they are compared by name and date. Variables are compared with the vault by Corral, without any value reaching the plugin. Vault: filled, empty (declared without a value: Publish sends nothing) or absent. Publish sends that key alone (Corral asks first); Fill writes into the vault; Delete removes it from GitHub, never at the organization level.',
       },
     };
   },
 
-  /** Publish of Corral (its review first) for one repository and one environment. */
-  async publish({ repo, env }, corral) {
+  /** Publish of Corral (its review first) for one repository and one environment, for one key when given. */
+  async publish({ repo, env, key = '' }, corral) {
     if (!repo || !ENVS.includes(env)) throw new Error('A repository and an environment (staging or prod).');
-    await corral.run(`vault publish --repo ${repo} --env ${env}`);
-    return module.exports.check({}, corral);
+    if (key && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new Error(`${key}: not a key name`);
+    await corral.run(`vault publish --repo ${repo} --env ${env}${key ? ` --only ${key}` : ''}`);
+    return module.exports.check(await corral.storage.get('last') || {}, corral);
+  },
+
+  /** One value written into the vault by Corral (which asks first); empty: declared, to fill later. */
+  async fill({ repo, scope, key, env, value = '', secret = '' }, corral) {
+    if (!key || !ENVS.includes(env)) throw new Error('A key and an environment (staging or prod).');
+    const r = await corral.vault.fill([{ scope: scope || repo, key, env, value: String(value).trim(), secret: secret === '1' }]);
+    await corral.out(`${key} · ${env}: ${r.set?.length ? 'written to the vault' : r.pending?.length ? 'declared, still empty' : 'already in the vault (kept)'}`, 'ok');
+    return module.exports.check(await corral.storage.get('last') || {}, corral);
+  },
+
+  /** Deletes one secret or variable from GitHub (never at the organization level). */
+  async remove({ repo, slug, key, level, environment = '', kind }, corral) {
+    if (!slug || !key || !level) throw new Error('A repository, a key and a level.');
+    const why = await remove(corral, slug, { level, environment, kind }, key);
+    await corral.out(why ? `${repo} ${key}: not deleted (${why})` : `${repo} ${key}: deleted from GitHub (${level}${environment ? ` ${environment}` : ''})`, why ? 'bad' : 'ok');
+    return module.exports.check(await corral.storage.get('last') || {}, corral);
+  },
+
+  /** Deletes from GitHub every extra of the last check (nothing needs them), then the check again. */
+  async cleanup(_args, corral) {
+    const extras = (await corral.storage.get('extras')) || [];
+    let done = 0;
+    for (const x of extras) {
+      const why = await remove(corral, x.slug, x.at, x.key);
+      if (why) await corral.out(`${x.repo} ${x.key}: not deleted (${why})`, 'bad');
+      else done++;
+    }
+    await corral.out(`${done} of ${extras.length} deleted from GitHub`, done === extras.length ? 'ok' : 'warn');
+    return module.exports.check(await corral.storage.get('last') || {}, corral);
   },
 };

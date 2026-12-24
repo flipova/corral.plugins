@@ -12,3 +12,5 @@ When the plugin is enabled, the **Publish** button of the Vault screen goes thro
 Commands: `publish`, `remote` (every level of a repository compared with the vault), `set` and `delete` (one variable or secret), `clean` (what neither the vault nor the pipeline knows). A secret is given to `gh` on its standard input, never as an argument.
 
 Permissions: `process` (gh, git), `vault`.
+
+Publish takes `--only KEY[,KEY]` (from `corral vault publish --only`): these keys alone, still with the review and the confirmation.

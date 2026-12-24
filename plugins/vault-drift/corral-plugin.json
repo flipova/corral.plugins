@@ -1,29 +1,105 @@
 {
   "id": "vault-drift",
   "name": "Vault and GitHub",
-  "version": "1.0.0",
-  "description": "Compares the vault with what is really published on GitHub (secrets and variables of each repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, extra, published long ago.",
+  "version": "1.1.0",
+  "description": "Compares the vault with what is really published on GitHub (secrets and variables of each repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning deletes from GitHub what nothing needs (one by one or all the extras), publishes one key alone, and fills the vault from the table.",
   "author": "Flipova",
   "main": "index.cjs",
-  "engines": { "corral": ">=3.0.0" },
-  "permissions": ["process", "vault", "corral"],
+  "engines": {
+    "corral": ">=3.0.0"
+  },
+  "permissions": [
+    "process",
+    "vault",
+    "corral"
+  ],
   "contributes": {
     "commands": [
-      { "id": "check", "title": "Vault and GitHub", "description": "Every repository of the fleet on GitHub: what the vault would publish beside what GitHub holds.", "args": [{ "id": "repo", "label": "Repository (empty: the whole fleet)", "type": "text" }] },
-      { "id": "publish", "title": "Publish a repository and an environment", "description": "Publish of Corral, with its review.", "hidden": true }
+      {
+        "id": "check",
+        "title": "Vault and GitHub",
+        "description": "Every repository of the fleet on GitHub: what the vault would publish beside what GitHub holds.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository (empty: the whole fleet)",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "publish",
+        "title": "Publish a repository and an environment",
+        "description": "Publish of Corral, with its review.",
+        "hidden": true
+      },
+      {
+        "id": "fill",
+        "title": "Fill a key",
+        "description": "One value written into the vault.",
+        "hidden": true
+      },
+      {
+        "id": "remove",
+        "title": "Delete from GitHub",
+        "description": "One secret or variable deleted from GitHub (never the organization level).",
+        "hidden": true
+      },
+      {
+        "id": "cleanup",
+        "title": "Delete the extras on GitHub",
+        "description": "Every secret and variable of the last check that nothing needs, deleted from GitHub.",
+        "hidden": true
+      }
     ],
     "actions": [
-      { "id": "drift-vault", "slot": "vault.publish", "command": "check", "title": "Vault and GitHub" },
-      { "id": "drift-home", "slot": "home", "command": "check", "title": "Vault and GitHub" }
+      {
+        "id": "drift-vault",
+        "slot": "vault.publish",
+        "command": "check",
+        "title": "Vault and GitHub"
+      },
+      {
+        "id": "drift-home",
+        "slot": "home",
+        "command": "check",
+        "title": "Vault and GitHub"
+      }
     ]
   },
-  "l10n": { "fr": {
-    "name": "Coffre et GitHub",
-    "description": "Compare le coffre avec ce qui est réellement publié sur GitHub (secrets et variables de chaque dépôt, de ses environnements, de Dependabot et de l’organisation) : manquant, pas à son niveau, valeur différente, lu par les workflows mais absent du coffre, en trop, publié il y a longtemps.",
-    "commands": {
-      "check": { "title": "Coffre et GitHub", "description": "Chaque dépôt de la flotte sur GitHub : ce que le coffre publierait à côté de ce que GitHub contient.", "args": { "repo": "Dépôt (vide : toute la flotte)" } },
-      "publish": { "title": "Publier un dépôt et un environnement", "description": "La publication de Corral, avec sa relecture." }
-    },
-    "actions": { "drift-vault": "Coffre et GitHub", "drift-home": "Coffre et GitHub" }
-  } }
+  "l10n": {
+    "fr": {
+      "name": "Coffre et GitHub",
+      "description": "Compare le coffre avec ce qui est réellement publié sur GitHub (secrets et variables de chaque dépôt, de ses environnements, de Dependabot et de l’organisation) : manquant, pas à son niveau, valeur différente, lu par les workflows mais absent du coffre, en trop, publié il y a longtemps. À côté de chaque clé, son état dans le coffre (remplie, vide, absente) ; le ménage supprime de GitHub ce dont rien n’a besoin (une à une ou tout le surplus), publie une seule clé, et remplit le coffre depuis le tableau.",
+      "commands": {
+        "check": {
+          "title": "Coffre et GitHub",
+          "description": "Chaque dépôt de la flotte sur GitHub : ce que le coffre publierait à côté de ce que GitHub contient.",
+          "args": {
+            "repo": "Dépôt (vide : toute la flotte)"
+          }
+        },
+        "publish": {
+          "title": "Publier un dépôt et un environnement",
+          "description": "La publication de Corral, avec sa relecture."
+        },
+        "fill": {
+          "title": "Remplir une clé",
+          "description": "Une valeur écrite dans le coffre."
+        },
+        "remove": {
+          "title": "Supprimer de GitHub",
+          "description": "Un secret ou une variable supprimé de GitHub (jamais au niveau de l’organisation)."
+        },
+        "cleanup": {
+          "title": "Supprimer le surplus sur GitHub",
+          "description": "Chaque secret et variable de la dernière vérification dont rien n’a besoin, supprimé de GitHub."
+        }
+      },
+      "actions": {
+        "drift-vault": "Coffre et GitHub",
+        "drift-home": "Coffre et GitHub"
+      }
+    }
+  }
 }

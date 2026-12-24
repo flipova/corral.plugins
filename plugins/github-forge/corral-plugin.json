@@ -1,7 +1,7 @@
 {
   "id": "github-forge",
   "name": "GitHub forge",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Publishes the vault (the Publish button of the Vault screen, when this plugin is enabled) to GitHub through the GitHub CLI without mixing the levels: repository (what every job reads, checks and installs included), environment (what only the deliveries read), organization (offered where GitHub allows it), and Dependabot for the secrets its updates need. Lists, changes and deletes the variables and secrets already on GitHub, and cleans up those neither the vault nor the pipeline knows.",
   "author": "Flipova",
   "main": "index.cjs",

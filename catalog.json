@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-24T02:10:39.440Z",
+  "updated": "2026-12-24T11:36:00.718Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -203,7 +203,7 @@
     {
       "id": "github-forge",
       "name": "GitHub forge",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Publishes the vault (the Publish button of the Vault screen, when this plugin is enabled) to GitHub through the GitHub CLI without mixing the levels: repository (what every job reads, checks and installs included), environment (what only the deliveries read), organization (offered where GitHub allows it), and Dependabot for the secrets its updates need. Lists, changes and deletes the variables and secrets already on GitHub, and cleans up those neither the vault nor the pipeline knows.",
       "author": "Flipova",
       "engines": {
@@ -217,13 +217,18 @@
         "vault.publish"
       ],
       "path": "plugins/github-forge",
-      "integrity": "sha256-6nOiQPJYK1r5vvpphQ4SwItAvYPatLjgauSeWHf5uxg=",
+      "integrity": "sha256-NxPkrwq8uH++PH9hrnOjMLpgcEYXj8H6BR4sD4QHTdU=",
       "builtin": true,
       "versions": [
         {
           "version": "1.0.0",
           "integrity": "sha256-6nOiQPJYK1r5vvpphQ4SwItAvYPatLjgauSeWHf5uxg=",
           "date": "2026-12-22"
+        },
+        {
+          "version": "1.1.0",
+          "integrity": "sha256-NxPkrwq8uH++PH9hrnOjMLpgcEYXj8H6BR4sD4QHTdU=",
+          "date": "2026-12-24"
         }
       ]
     },
@@ -433,8 +438,8 @@
     {
       "id": "vault-drift",
       "name": "Vault and GitHub",
-      "version": "1.0.0",
-      "description": "Compares the vault with what is really published on GitHub (secrets and variables of each repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, extra, published long ago.",
+      "version": "1.1.0",
+      "description": "Compares the vault with what is really published on GitHub (secrets and variables of each repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning deletes from GitHub what nothing needs (one by one or all the extras), publishes one key alone, and fills the vault from the table.",
       "author": "Flipova",
       "engines": {
         "corral": ">=3.0.0"
@@ -449,13 +454,18 @@
         "home"
       ],
       "path": "plugins/vault-drift",
-      "integrity": "sha256-+KncoY3CyXvjOnVznMed+RuILLkeDBeA6ZnszyWwWaI=",
+      "integrity": "sha256-m7hnp9M7kyJc0GO4e7un+gGlOpZPdqjx2a0RihWAJC4=",
       "builtin": true,
       "versions": [
         {
           "version": "1.0.0",
           "integrity": "sha256-+KncoY3CyXvjOnVznMed+RuILLkeDBeA6ZnszyWwWaI=",
           "date": "2026-12-23"
+        },
+        {
+          "version": "1.1.0",
+          "integrity": "sha256-m7hnp9M7kyJc0GO4e7un+gGlOpZPdqjx2a0RihWAJC4=",
+          "date": "2026-12-24"
         }
       ]
     },
