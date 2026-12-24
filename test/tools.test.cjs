@@ -12,7 +12,7 @@ const { fakeCorral } = require('../tools/fake-corral.cjs');
 const ROOT = path.resolve(__dirname, '..');
 
 test('the rules are those of Corral: permissions, slots, manifest checks', () => {
-  assert.deepEqual(Object.keys(R.PERMISSIONS), ['process', 'network', 'files', 'corral', 'connectors', 'vault', 'secrets']);
+  assert.deepEqual(Object.keys(R.PERMISSIONS), ['process', 'network', 'files', 'corral', 'connectors', 'vault', 'forge', 'secrets']);
   assert.deepEqual(Object.keys(R.SLOTS), ['vault.publish', 'fleet', 'repo.tools', 'repo.ci', 'repo.runners', 'branches.commit', 'branches.ref', 'branches.drop', 'docs', 'releases', 'security', 'home']);
   assert.deepEqual(R.validate({ id: 'x', name: '', version: '1', main: '../a.js', permissions: ['root'], contributes: { commands: [], actions: [{ id: 'a', slot: 'nowhere', command: 'z' }] } }, 'y').length, 9);
 });

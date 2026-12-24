@@ -2,11 +2,11 @@
 /**
  * The review of a release: for each repository about to be released, the variables and secrets its environment needs
  * (from the vault template, and from what its workflows read), whether the vault holds a value there, and whether
- * GitHub has it where the pipeline reads it. Names and states only: no value ever reaches the plugin (a value typed in
+ * the forge has it where the pipeline reads it. Names and states only: no value ever reaches the plugin (a value typed in
  * the review goes straight to the vault through Corral, which asks before writing).
  *
  *   vault   set · to fill (declared, no value) · missing (not in the vault)
- *   github  published · missing (the pipeline will not see it) · not read by the pipeline · unknown (GitHub unreadable)
+ *   github  published · missing (the pipeline will not see it) · not read by the pipeline · unknown (the forge unreadable)
  *
  * A line blocks unless it is optional (its note says so): the review says so, and the release can still go on.
  */
@@ -15,7 +15,7 @@ const path = require('path');
 const TEMPLATE = 'corral.vault-template.json';
 const STRIPE_CATALOG = path.join('supabase', 'stripe', 'catalog.csv');
 
-/** The GitHub environment of a channel, from the `environments:` map of ci/ci.yml (default latest → production). */
+/** The deployment environment of a channel, from the `environments:` map of ci/ci.yml (default latest → production). */
 function environmentOf(channel, ciYaml = '') {
   const block = /^environments:\s*\n((?:[ \t]+[a-z]+:\s*[A-Za-z0-9_-]+\s*\n?)+)/m.exec(ciYaml)?.[1] || '';
   const map = Object.fromEntries([...block.matchAll(/([a-z]+):\s*([A-Za-z0-9_-]+)/g)].map((m) => [m[1], m[2]]));
@@ -38,8 +38,8 @@ function vaultState(inventory, scopes, key, env) {
 /**
  * The lines of the review of one repository: [{ key, kind, scope, vault, github, optional, blocking, note, url, why }].
  * `targets` is what Corral would publish (corral.vault.targets): its entries (in the vault, read by the pipeline) and
- * its missing (read by the pipeline, absent from the vault). `found` is what GitHub holds ('environment:<env>:KEY',
- * 'repository::KEY', 'organization::KEY'), or null when GitHub could not be read.
+ * its missing (read by the pipeline, absent from the vault). `found` is what the forge holds ('environment:<env>:KEY',
+ * 'repository::KEY', 'organization::KEY'), or null when the forge could not be read.
  */
 function reviewRows({ repo, env, githubEnv, template, inventory, targets, found }) {
   const rows = new Map();
@@ -67,29 +67,14 @@ function reviewRows({ repo, env, githubEnv, template, inventory, targets, found 
   }).sort((a, b) => Number(b.blocking) - Number(a.blocking) || a.key.localeCompare(b.key));
 }
 
-/** The names GitHub holds for one repository and one environment (secrets and variables), or null if unreadable. */
-async function published(corral, dir, githubEnv) {
-  const o = (await corral.exec('git', ['remote', 'get-url', 'origin'], { cwd: dir, timeout: 15000 })).stdout?.trim() || '';
-  const slug = /github\.com[:/](.+?)(?:\.git)?\/?$/.exec(o)?.[1];
-  if (!slug) return null;
+/** The names the forge holds for one repository and one environment (secrets and variables, read by Corral), or null if unreadable. */
+async function published(corral, repo, githubEnv) {
+  if (!corral.forge) return null;
+  const r = await corral.forge.keys(repo);
+  if (!r?.keys || (r.problems?.length && !r.keys.length)) return null;
   const found = {};
-  let read = 0;
-  const list = async (api, field, level, env) => {
-    const r = await corral.exec('gh', ['api', '--paginate', api, '--jq', `.${field}[].name`], { timeout: 25000 });
-    if (r.code) return;
-    read++;
-    for (const name of String(r.stdout || '').split('\n').map((x) => x.trim()).filter(Boolean)) found[`${level}:${env}:${name}`] = true;
-  };
-  const e = encodeURIComponent(githubEnv);
-  await Promise.all([
-    list(`repos/${slug}/environments/${e}/secrets?per_page=100`, 'secrets', 'environment', githubEnv),
-    list(`repos/${slug}/environments/${e}/variables?per_page=30`, 'variables', 'environment', githubEnv),
-    list(`repos/${slug}/actions/secrets?per_page=100`, 'secrets', 'repository', ''),
-    list(`repos/${slug}/actions/variables?per_page=30`, 'variables', 'repository', ''),
-    list(`repos/${slug}/actions/organization-secrets?per_page=100`, 'secrets', 'organization', ''),
-    list(`repos/${slug}/actions/organization-variables?per_page=30`, 'variables', 'organization', ''),
-  ]);
-  return read ? { slug, found } : null;
+  for (const x of r.keys) if (x.level !== 'environment' || x.environment === githubEnv) found[`${x.level === 'dependabot' ? 'dependabot' : x.level}:${x.level === 'environment' ? githubEnv : ''}:${x.key}`] = true;
+  return { slug: repo, label: r.label, found };
 }
 
 /** The vault template of the workspace (the starter folder holds it beside repos.txt), or an empty one. */
@@ -124,17 +109,17 @@ const within = (promise, ms) => Promise.race([promise, new Promise((r) => setTim
 
 const GITHUB_TTL = 2 * 60 * 1000;
 
-/** What GitHub holds for a repository and an environment, kept two minutes (a fill or a re-read answers at once). */
+/** What the forge holds for a repository and an environment, kept two minutes (a fill or a re-read answers at once). */
 async function githubOf(corral, r, githubEnv, { fresh = false } = {}) {
   const key = `github:${r.name}:${githubEnv}`;
   const saved = await corral.storage.get(key);
   if (!fresh && saved && Date.now() - saved.at < GITHUB_TTL) return saved.value;
-  const value = await within(published(corral, r.dir, githubEnv).catch(() => null), 30000);
+  const value = await within(published(corral, r.name, githubEnv).catch(() => null), 30000);
   if (value) await corral.storage.set(key, { at: Date.now(), value });
   return value;
 }
 
-/** Forgets what GitHub held for a repository (after a publish). */
+/** Forgets what the forge held for a repository (after a publish). */
 async function forgetGithub(corral, repo) {
   for (const env of ['production', 'staging', 'development']) await corral.storage.set(`github:${repo}:${env}`, null);
 }
@@ -142,7 +127,7 @@ async function forgetGithub(corral, repo) {
 /**
  * The whole review: one entry per repository, its environment, its lines, its Stripe catalogue. It says what it reads
  * as it goes; the vault comes first (Corral asks its passphrase, at the top of the window, when it is closed), then
- * GitHub for every repository at once, each read given at most 30 seconds.
+ * the forge for every repository at once, each read given at most 30 seconds.
  */
 async function review(corral, repos, channel, { fresh = false } = {}) {
   const problems = [];
@@ -156,7 +141,7 @@ async function review(corral, repos, channel, { fresh = false } = {}) {
     const targets = inventory.length ? await corral.vault.targets(r.name, env.vault).catch(() => null) : null;
     return { r, env, targets };
   }));
-  await corral.out(`Review: reading GitHub for ${repos.length} ${repos.length === 1 ? 'repository' : 'repositories'}…`, 'info');
+  await corral.out(`Review: reading the forge for ${repos.length} ${repos.length === 1 ? 'repository' : 'repositories'}…`, 'info');
   const out = await Promise.all(prepared.map(async ({ r, env, targets }) => {
     const gh = await githubOf(corral, r, env.github, { fresh });
     const rows = reviewRows({ repo: r.name, env: env.vault, githubEnv: env.github, template, inventory, targets, found: gh?.found || null });

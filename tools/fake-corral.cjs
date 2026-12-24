@@ -9,7 +9,7 @@
  *     exec: { 'gh run list': { stdout: '[]' } } });
  *   const result = await plugin.mycommand({ repo: 'app' }, corral);
  */
-function fakeCorral({ fleet = [], env = {}, exec = {}, answers = {}, files = {}, ecosystem = null, release = {} } = {}) {
+function fakeCorral({ fleet = [], env = {}, exec = {}, answers = {}, files = {}, ecosystem = null, release = {}, forge = {} } = {}) {
   const lines = [];
   const calls = [];
   const store = new Map();
@@ -41,6 +41,14 @@ function fakeCorral({ fleet = [], env = {}, exec = {}, answers = {}, files = {},
     release: async (repo) => release[repo] ?? null,
     connector: async () => null,
     vault: { resolve: async () => ({}), plan: async () => [], keys: async () => [], inventory: async () => [], targets: async () => ({ entries: [], missing: [] }), compare: async (entries) => entries.map((e) => ({ ...e, value: undefined, state: 'absent' })), update: async (entries) => ({ updated: entries.map((e) => ({ scope: e.scope, key: e.key, env: e.env, was: 'different' })), same: [] }) },
+    // the forge of the fleet: forge.kind (github by default), forge.keys { repo: [entries] }, forge.call(repo, route, init)
+    forge: {
+      info: async (repo) => ({ kind: forge.kind || 'github', label: forge.label || 'GitHub', host: 'github.com', org: 'flipova', repo, web: `https://github.com/flipova/${repo}`, settings: `https://github.com/flipova/${repo}/settings/secrets/actions`, environments: forge.kind !== 'gitea', orgLevel: true }),
+      keys: async (repo) => ({ kind: forge.kind || 'github', label: forge.label || 'GitHub', keys: (forge.keys || {})[repo] || [], problems: [] }),
+      publish: async (repo, envName, keys) => { calls.push({ publish: { repo, env: envName, keys } }); return forge.publish ? forge.publish(repo, envName, keys) : { sent: keys, empty: [], failed: [] }; },
+      remove: async (entries) => { calls.push({ remove: entries }); return { removed: entries, failed: [] }; },
+      call: async (repo, route, init = {}) => { calls.push({ forge: `${init.method || 'GET'} ${route}`, repo, body: init.body }); return forge.call ? forge.call(repo, route, init) : null; },
+    },
     secrets: { get: async (k) => store.get('secret:' + k) ?? '', set: async (k, v) => { store.set('secret:' + k, v); } },
     storage: { get: async (k) => store.get(k) ?? null, set: async (k, v) => { store.set(k, v); } },
   };

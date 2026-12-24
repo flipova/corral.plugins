@@ -16,6 +16,7 @@ const PERMISSIONS = {
   corral: { en: 'run corral commands', fr: 'lancer des commandes corral' },
   connectors: { en: 'use the connectors of the fleet', fr: 'utiliser les connecteurs de la flotte' },
   vault: { en: 'read values of the vault (asked each time)', fr: 'lire des valeurs du coffre (demandé à chaque fois)' },
+  forge: { en: 'use the forge of the fleet: names of the CI secrets and variables, publishing from the vault and deleting (asked each time), CI runs', fr: 'utiliser la forge de la flotte : noms des secrets et variables de la CI, publication depuis le coffre et suppression (demandé à chaque fois), exécutions de la CI' },
   secrets: { en: 'keep its own secrets in VS Code', fr: 'garder ses propres secrets dans VS Code' },
 };
 const SLOTS = {

@@ -1,32 +1,46 @@
 # vault-drift
 
-The vault beside what is really published on GitHub, for every repository of the fleet (or the one open in the Vault screen).
+The vault beside what is really published on the forge, for every repository of the fleet (or the one open in the
+Vault screen). GitHub, GitLab, Gitea or Forgejo: Corral reads the forge with its own client (the token of
+Corral : Forge), the plugin sees names, dates and the values of variables only.
 
 | State | Meaning |
 |---|---|
-| missing on GitHub | the vault has the key and Publish would send it there; GitHub does not have it |
+| missing on the forge | the vault has the key and Publish would send it there; the forge does not have it |
 | not at its level | published, but at the repository level instead of the environment (or the reverse) |
-| different value | a variable whose value on GitHub is not the one of the vault |
-| not in the vault | read by the workflows (`vars.X`, `secrets.X`), absent from the vault: on GitHub only, or nowhere |
-| extra on GitHub | known neither to the vault nor to the workflows |
+| different value | a variable whose value on the forge is not the one of the vault |
+| not in the vault | read by the workflows (`vars.X`, `secrets.X`), absent from the vault: on the forge only, or nowhere |
+| duplicate | a second copy of a key the vault puts elsewhere, with whether it is read (below) |
+| unused environment | in a deployment environment no workflow of the repository runs in (read in `.github/workflows`, `.gitea/workflows`, `.forgejo/workflows`, `.gitlab-ci.yml`) |
+| extra on the forge | known neither to the vault nor to the workflows |
 | older than N days | published more than `DRIFT_STALE_DAYS` days ago (corral.env, default 180) |
 
-- **Where**: Vault screen, next to Publish (the repository shown); Home (the whole fleet).
-- **Actions**: Publish on a line opens the Publish review of Corral for that repository and environment; the link of a line opens the secrets page of the repository on GitHub. Filters by state and by repository.
-- **Permissions**: process (`gh api` and `git remote`), vault (where Publish sends each key and the comparison of variables, names only), corral (Publish).
-- **Values**: GitHub never gives back the value of a secret, so secrets are compared by name and date; variables are compared with the vault by Corral, and no value of the vault reaches the plugin.
-- **Needs**: the GitHub CLI signed in (`gh auth login`) with access to the secrets of the repositories (admin of the repository).
+## Duplicates: relevant or not
+
+The vault plan says where each key belongs; a copy anywhere else is a duplicate, and the line says whether a job can read it:
+
+- **repository copy, environment copies in every environment that needs it**: the environment value wins in each job
+  that runs in an environment, and the vault puts the key nowhere at the repository level: no job reads that copy,
+  it can go (the case of `CLOUDFLARE_API_TOKEN` at the repository level beside `staging` and `production`).
+- **environment copy of a key the vault keeps at the repository level**: it overrides the repository value in that
+  environment, and the two may differ: it can go.
+- **Dependabot copy** the vault does not send: it can go.
+- **repository copy overriding the organization one**: kept (the organization value is shared by other repositories),
+  said on the organization line.
 
 ## Cleaning
 
-- **Vault column**: for each key and environment, filled, empty (declared without a value: Publish would send
-  nothing) or absent. Filter "empty in the vault" or "absent from the vault" to see what is left to fill.
-- **Fill**: a key empty or absent is filled from the table (password field for a secret); Corral writes it into the
-  vault after its confirmation.
-- **Publish**: a key missing on GitHub, at another level or with another value is published alone
+- **Vault column**: for each key and environment, filled, empty (declared without a value) or absent.
+- **Fill**: a key empty or absent is filled from the table; Corral writes it into the vault after its confirmation.
+- **Publish**: a key missing on the forge, at another level or with another value is published alone
   (`corral vault publish --repo <r> --env <e> --only <KEY>`, the review of Corral first).
-- **Delete from GitHub**: an extra key (neither the vault nor the workflows need it), a copy at the wrong level, or a
-  key the vault does not have is deleted from GitHub after a confirmation that says why. **Delete the N extra on
-  GitHub** removes every extra of the last check at once. The organization level is never deleted from here: it is
-  shared by every repository.
+- **Delete from the forge**: one line (an extra, a copy at the wrong level, a duplicate, an unused environment, a key
+  the vault does not have). **Delete the N that nothing reads** removes at once the extras, the duplicates no job reads
+  and the keys of unused environments. Corral asks first, naming each key. The organization level is never deleted
+  from here.
 
+- **Where**: Vault screen, next to Publish (the repository shown); Home (the whole fleet).
+- **Permissions**: forge (names of the CI keys, deleting, through Corral), files (the workflows, for the environments
+  they run in), vault (where Publish sends each key and the comparison of variables, names only), corral (Publish).
+- **Values**: a forge never gives back the value of a secret, so secrets are compared by name and date; variables are
+  compared with the vault by Corral, and no value of the vault reaches the plugin.

@@ -1,8 +1,8 @@
 {
   "id": "release-flow",
   "name": "Release flow of the ecosystem",
-  "version": "2.0.0",
-  "description": "The releases of the ecosystem in one click: the variables and secrets of each repository checked, what GitHub lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.",
+  "version": "2.1.0",
+  "description": "The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.",
   "author": "Flipova",
   "main": "index.cjs",
   "engines": {
@@ -12,7 +12,8 @@
     "process",
     "files",
     "vault",
-    "corral"
+    "corral",
+    "forge"
   ],
   "contributes": {
     "commands": [
@@ -29,7 +30,7 @@
       {
         "id": "review",
         "title": "Variables and secrets",
-        "description": "The review before a release: for each repository, the keys of the environment of the channel, in the vault and on GitHub."
+        "description": "The review before a release: for each repository, the keys of the environment of the channel, in the vault and on the forge."
       },
       {
         "id": "release",
@@ -74,7 +75,7 @@
       {
         "id": "prepare",
         "title": "Fill and release",
-        "description": "The keys a release lacks: written into the vault, sent to GitHub, then the release.",
+        "description": "The keys a release lacks: written into the vault, sent to the forge, then the release.",
         "hidden": true
       }
     ],
@@ -96,7 +97,7 @@
   "l10n": {
     "fr": {
       "name": "Flow de release de l’écosystème",
-      "description": "Les releases de l’écosystème en un clic : les variables et secrets de chaque dépôt vérifiés, ce qui manque sur GitHub envoyé depuis le coffre, ce qui manque au coffre demandé une seule fois ; puis chaque dépôt publié dès que ce dont il dépend est livré, plusieurs à la fois, sur les runners locaux réveillés quand les pipelines y vont.",
+      "description": "Les releases de l’écosystème en un clic : les variables et secrets de chaque dépôt vérifiés, ce qui manque sur la forge envoyé depuis le coffre, ce qui manque au coffre demandé une seule fois ; puis chaque dépôt publié dès que ce dont il dépend est livré, plusieurs à la fois, sur les runners locaux réveillés quand les pipelines y vont.",
       "commands": {
         "flow": {
           "title": "Flow de release",
@@ -116,7 +117,7 @@
         },
         "review": {
           "title": "Variables et secrets",
-          "description": "La revue avant une release : pour chaque dépôt, les clés de l’environnement du canal, dans le coffre et sur GitHub."
+          "description": "La revue avant une release : pour chaque dépôt, les clés de l’environnement du canal, dans le coffre et sur la forge."
         },
         "fill": {
           "title": "Remplir une clé",
@@ -140,7 +141,7 @@
         },
         "prepare": {
           "title": "Remplir et publier",
-          "description": "Les clés qui manquent à une release : écrites dans le coffre, envoyées sur GitHub, puis la release."
+          "description": "Les clés qui manquent à une release : écrites dans le coffre, envoyées sur la forge, puis la release."
         }
       },
       "actions": {

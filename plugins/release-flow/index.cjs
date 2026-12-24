@@ -10,12 +10,11 @@
  * progress is kept: a run cut short (time limit, closed window) resumes where it stopped.
  *
  * Before a release, the review (review.cjs): for each repository, the variables and secrets of the environment of
- * the channel, what the vault holds and what GitHub has, and its Stripe catalogue when it has one. Each gap can be
+ * the channel, what the vault holds and what the forge has, and its Stripe catalogue when it has one. Each gap can be
  * filled (straight into the vault, through Corral) or published from there; the release goes on when the reader
  * chooses, complete or not.
  */
 const { review: reviewOf, forgetGithub } = require('./review.cjs');
-const { publishKeys } = require('./github.cjs');
 
 const WORKFLOW = 'release.yml';
 const BUDGET_MS = 8 * 60 * 1000; // a command of a plugin has ten minutes: the flow stops before, and resumes
@@ -192,29 +191,25 @@ const RUNNER_TTL = 60 * 1000;
 /**
  * Where the pipelines of the repositories to release will run: the variable CORRAL_RUNS_ON (of the repository, else
  * of the organization) sends them to a self-hosted runner, and then a job only starts when one is online. Read with
- * `gh` (kept one minute): { selfHosted: [names], online, busy, total, known } ; known false when GitHub cannot say.
+ * Corral from the forge (kept one minute): { selfHosted: [names], online, busy, total, known } ; known false when the forge cannot say.
  */
 async function runnersOf(corral, rows, { fresh = false } = {}) {
   const repos = rows.filter((r) => r.cloned && r.enabled && r.next);
   if (!repos.length) return null;
   const saved = await corral.storage.get('runners');
   if (!fresh && saved && Date.now() - saved.at < RUNNER_TTL && saved.key === repos.map((r) => r.name).join(',')) return saved.value;
-  const gh = async (api, jq) => {
-    const r = await corral.exec('gh', ['api', api, '--jq', jq], { timeout: 15000 }).catch(() => ({ code: 1 }));
-    return r.code === 0 ? String(r.stdout || '').trim() : null;
-  };
-  const origin = (await corral.exec('git', ['remote', 'get-url', 'origin'], { cwd: repos[0].dir, timeout: 10000 }).catch(() => ({}))).stdout || '';
-  const org = /github\.com[:/]([^/]+)\//.exec(origin)?.[1];
-  if (!org) return null;
-  const orgValue = (await gh(`orgs/${org}/actions/variables/CORRAL_RUNS_ON`, '.value')) || '';
-  const values = await pool(repos, 6, async (r) => (await gh(`repos/${org}/${r.name}/actions/variables/CORRAL_RUNS_ON`, '.value')) || orgValue);
+  if (!corral.forge) return null;
+  const variable = async (repo, route) => (await corral.forge.call(repo, route).catch(() => null))?.value || '';
+  const orgValue = await variable(repos[0].name, '/org/actions/variables/CORRAL_RUNS_ON');
+  const values = await pool(repos, 6, async (r) => (await variable(r.name, '/actions/variables/CORRAL_RUNS_ON')) || orgValue);
   const selfHosted = repos.filter((_, i) => /self-hosted/.test(values[i])).map((r) => r.name);
   let value = { selfHosted, online: 0, busy: 0, total: 0, known: true };
   if (selfHosted.length) {
-    const list = await gh(`orgs/${org}/actions/runners?per_page=100`, '[.runners[] | {status, busy}]');
-    if (list === null) value.known = false;
+    const list = (await corral.forge.call(selfHosted[0], '/org/actions/runners?per_page=100').catch(() => null))
+      || (await corral.forge.call(selfHosted[0], '/actions/runners?per_page=100').catch(() => null));
+    if (!Array.isArray(list?.runners)) value.known = false;
     else {
-      const runners = JSON.parse(list || '[]');
+      const runners = list.runners;
       value = { ...value, total: runners.length, online: runners.filter((x) => x.status === 'online').length, busy: runners.filter((x) => x.status === 'online' && x.busy).length };
     }
   }
@@ -228,8 +223,8 @@ function runnerWarning(rn, only) {
   const names = only ? rn.selfHosted.filter((n) => only.includes(n)) : rn.selfHosted;
   if (!names.length) return '';
   const who = names.length === 1 ? names[0] : `${names.length} repositories`;
-  if (!rn.known) return `${who} run${names.length === 1 ? 's' : ''} on a self-hosted runner (CORRAL_RUNS_ON) and GitHub does not say whether one is online (gh needs admin:org): if none is started, the pipeline waits in the queue.`;
-  if (!rn.online) return `${who} run${names.length === 1 ? 's' : ''} on a self-hosted runner (CORRAL_RUNS_ON) and none is online: the pipeline waits in the queue until one starts. Start it (Runners plugin, Start) or send the pipelines to GitHub's machines (Runners, Use).`;
+  if (!rn.known) return `${who} run${names.length === 1 ? 's' : ''} on a self-hosted runner (CORRAL_RUNS_ON) and the forge does not say whether one is online (reading the runners needs an admin token): if none is started, the pipeline waits in the queue.`;
+  if (!rn.online) return `${who} run${names.length === 1 ? 's' : ''} on a self-hosted runner (CORRAL_RUNS_ON) and none is online: the pipeline waits in the queue until one starts. Start it (Runners plugin, Start) or send the pipelines to the machines of the forge (Runners, Use).`;
   if (rn.busy >= rn.online) return `Every self-hosted runner is busy (${rn.busy}/${rn.online}): ${who} wait${names.length === 1 ? 's' : ''} for one to be free.`;
   return '';
 }
@@ -273,7 +268,7 @@ function view(p, state, { repo, channel, kind }) {
       notes: [p.at ? `read at ${new Date(p.at).toTimeString().slice(0, 5)}` : '', `channel ${channel}`, kind === 'advised' ? 'advised versions' : `${kind} for all`, `${toRelease} repositories to release`, state ? `run in progress (${state.done.length} released)` : '', p.eco.isolated.length ? `${p.eco.isolated.length} not linked yet (not in the flow)` : ''].filter(Boolean),
       legend: { deliver: 'to release', verify: 'nothing new', docs: 'released', security: 'failed' },
       actions: [
-        { label: state ? 'Resume the run' : 'Release the ecosystem', command: 'run', kind: 'primary', icon: 'rocket', fields: state ? null : fields(channel, kind), args: state ? { channel: state.channel, kind: state.kind } : {}, confirm: state ? `Resume the run on the channel ${state.channel}?` : 'The variables and secrets of every repository are checked first (what is missing is asked once, written into the vault and sent to GitHub), then each repository is released as soon as what it needs is delivered, several at once.' },
+        { label: state ? 'Resume the run' : 'Release the ecosystem', command: 'run', kind: 'primary', icon: 'rocket', fields: state ? null : fields(channel, kind), args: state ? { channel: state.channel, kind: state.kind } : {}, confirm: state ? `Resume the run on the channel ${state.channel}?` : 'The variables and secrets of every repository are checked first (what is missing is asked once, written into the vault and sent to the forge), then each repository is released as soon as what it needs is delivered, several at once.' },
         state ? { label: 'Forget the run', command: 'reset', args: { channel, kind }, icon: 'x' } : null,
         { label: 'Channel and version', command: 'flow', fields: fields(channel, kind), icon: 'tag' },
         { label: 'Refresh', command: 'flow', args: { channel, kind, fresh: '1' }, icon: 'refresh' },
@@ -283,31 +278,34 @@ function view(p, state, { repo, channel, kind }) {
   };
 }
 
-/** Dispatch the pipeline of one repository; returns the time of the dispatch (to find its runs). */
+/** Starts the pipeline of one repository on its default branch, through the forge; returns the time of the dispatch (to find its runs). */
 async function dispatch(corral, row, channel, version = '') {
   const at = new Date(Date.now() - 5000).toISOString();
-  const args = ['workflow', 'run', WORKFLOW, '-f', `release=${row.bump || row.advised || 'patch'}`, '-f', `channel=${channel}`, ...(version ? ['-f', `version=${version}`] : [])];
-  const r = await corral.exec('gh', args, { cwd: row.dir, timeout: 60000 });
-  if (r.code !== 0) throw new Error(`${row.name}: ${(r.stderr || r.stdout).trim().slice(0, 300)}`);
+  const repo = await corral.forge.call(row.name, '/').catch(() => null);
+  const ref = repo?.default_branch || 'main';
+  const inputs = { release: row.bump || row.advised || 'patch', channel, ...(version ? { version } : {}) };
+  try { await corral.forge.call(row.name, `/actions/workflows/${WORKFLOW}/dispatches`, { method: 'POST', body: { ref, inputs } }); } catch (e) {
+    throw new Error(`${row.name}: ${String(e.message || e).slice(0, 300)}`);
+  }
   return at;
 }
 
-/** The runs of the pipeline started since a time: { pending, failed, succeeded }. */
+/** The runs of the pipeline started since a time: { pending, failed, delivered, total }. */
 async function runsSince(corral, row, since) {
-  const r = await corral.exec('gh', ['run', 'list', '--workflow', WORKFLOW, '--limit', '20', '--json', 'status,conclusion,createdAt,event,headBranch,url'], { cwd: row.dir, timeout: 60000 });
-  if (r.code !== 0) return { pending: 1, failed: [], succeeded: 0 };
-  const runs = JSON.parse(r.stdout || '[]').filter((x) => x.createdAt >= since);
+  const r = await corral.forge.call(row.name, `/actions/workflows/${WORKFLOW}/runs?per_page=20`).catch(() => null);
+  if (!Array.isArray(r?.workflow_runs)) return { pending: 1, failed: [], succeeded: 0 };
+  const runs = r.workflow_runs.filter((x) => (x.created_at || '') >= since);
   return {
     pending: runs.filter((x) => x.status !== 'completed').length,
-    failed: runs.filter((x) => x.status === 'completed' && !['success', 'skipped', 'neutral'].includes(x.conclusion)).map((x) => x.url),
+    failed: runs.filter((x) => x.status === 'completed' && !['success', 'skipped', 'neutral'].includes(x.conclusion)).map((x) => x.html_url),
     // the run on the new tag is the delivery: pushed by the pipeline, or dispatched on the tag (its branch is a version)
-    delivered: runs.some((x) => x.status === 'completed' && x.conclusion === 'success' && (x.event === 'push' || /\d+\.\d+\.\d+/.test(x.headBranch || ''))),
+    delivered: runs.some((x) => x.status === 'completed' && x.conclusion === 'success' && (x.event === 'push' || /\d+\.\d+\.\d+/.test(x.head_branch || ''))),
     total: runs.length,
   };
 }
 
 const VAULT = { set: 'in the vault', to_fill: 'to fill', missing: 'not in the vault' };
-const GITHUB = { published: 'published', missing: 'missing on GitHub', not_read: 'not read by the pipeline', unknown: 'GitHub unreadable' };
+const GITHUB = { published: 'published', missing: 'missing on the forge', not_read: 'not read by the pipeline', unknown: 'the forge unreadable' };
 
 /** The review as a table: each line its gap and what to do about it, then the release itself (complete or not). */
 function reviewView(results, ctx) {
@@ -356,7 +354,7 @@ function reviewView(results, ctx) {
   const all = results.flatMap((r) => r.rows);
   const blocking = all.filter((x) => x.blocking).length;
   const optionalGaps = all.filter((x) => !x.blocking && (x.vault !== 'set' || x.github === 'missing')).length;
-  const unread = [...(results.problems || []).map((p) => `${p} · open the vault (Vault screen) and read again`), ...results.filter((r) => !r.github).map((r) => `${r.repo}: GitHub could not be read (gh signed in? the repository on GitHub?), only the vault is reviewed`)];
+  const unread = [...(results.problems || []).map((p) => `${p} · open the vault (Vault screen) and read again`), ...results.filter((r) => !r.github).map((r) => `${r.repo}: the forge could not be read (a token in Corral : Forge? the repository on the forge?), only the vault is reviewed`)];
   return {
     view: {
       kind: 'table', title: 'Review before the release', icon: 'lock',
@@ -370,7 +368,7 @@ function reviewView(results, ctx) {
         { id: 'state', label: 'State', options: [{ value: 'blocking', label: 'to complete' }, { value: 'optional', label: 'optional, not set' }, { value: 'ready', label: 'ready' }] },
         { id: 'repo', label: 'Repository', options: results.map((r) => ({ value: r.repo, label: r.repo })) },
       ],
-      columns: [{ id: 'key', label: 'Key', mono: true }, { id: 'repo', label: 'Repository' }, { id: 'env', label: 'Environment' }, { id: 'kind', label: 'Kind' }, { id: 'vault', label: 'Vault', state: true }, { id: 'github', label: 'GitHub', state: true }],
+      columns: [{ id: 'key', label: 'Key', mono: true }, { id: 'repo', label: 'Repository' }, { id: 'env', label: 'Environment' }, { id: 'kind', label: 'Kind' }, { id: 'vault', label: 'Vault', state: true }, { id: 'github', label: 'Forge', state: true }],
       rows,
       problems: unread.slice(0, 6),
       empty: 'Nothing to review: these repositories need no variable nor secret.',
@@ -379,7 +377,7 @@ function reviewView(results, ctx) {
         { label: 'Read again', command: 'review', icon: 'refresh', args: { fresh: '1' } },
         { label: 'Back to the flow', command: 'flow', icon: 'arrow-left', args: { channel: ctx.channel } },
       ],
-      foot: 'Names and states only: no value reaches this plugin. Fill writes into the vault through Corral (it asks first); Publish sends the vault to GitHub with the review of Corral. A key whose note says "optional" does not block.',
+      foot: 'Names and states only: no value reaches this plugin. Fill writes into the vault through Corral (it asks first); Publish sends the vault to the forge with the review of Corral. A key whose note says "optional" does not block.',
     },
   };
 }
@@ -392,7 +390,7 @@ async function showReview(corral, ctx) {
 }
 
 /**
- * Before a release: the review of its repositories. What the vault holds and GitHub lacks is sent at once; what the
+ * Before a release: the review of its repositories. What the vault holds and the forge lacks is sent at once; what the
  * vault lacks (a key that blocks) is asked in one form. Returns { view } when something must be typed, else {}.
  */
 async function prepare(corral, repos, channel, ctx) {
@@ -413,25 +411,25 @@ async function prepare(corral, repos, channel, ctx) {
       columns: [{ id: 'key', label: 'Key', mono: true }, { id: 'repo', label: 'Repository' }, { id: 'env', label: 'Environment' }, { id: 'kind', label: 'Kind' }, { id: 'note', label: 'Where to find it' }],
       rows: ask.map((x, i) => ({ id: `k${i}`, tone: 'bad', url: x.url || undefined, cells: { key: x.key, repo: x.repo, env: x.env, kind: x.secret ? 'Secret' : 'Plain', note: x.note || '·' } })),
       actions: [
-        { label: `Fill, send to GitHub and ${ctx.label.charAt(0).toLowerCase()}${ctx.label.slice(1)}`, command: 'prepare', kind: 'primary', icon: 'rocket',
+        { label: `Fill, send to the forge and ${ctx.label.charAt(0).toLowerCase()}${ctx.label.slice(1)}`, command: 'prepare', kind: 'primary', icon: 'rocket',
           fields: ask.map((x, i) => ({ id: `k${i}`, label: `${x.key} · ${x.repo} · ${x.env}${x.note ? ` (${x.note.slice(0, 80)})` : ''}`, type: x.secret ? 'password' : 'text', placeholder: 'empty: released without it' })) },
         { label: 'Release without them', command: ctx.command, icon: 'skip', args: { ...ctx.args, reviewed: '1' }, confirm: `${ask.length} key(s) stay missing: the pipelines that read them may fail or deliver without them.` },
         { label: 'Back to the flow', command: 'flow', icon: 'arrow-left', args: { channel } },
       ],
-      foot: 'The values go into the vault through Corral (it asks first), then to GitHub by gh, without being shown; the plugin keeps none of them.',
+      foot: 'The values go into the vault through Corral (it asks first), then to the forge by Corral, without being shown; the plugin keeps none of them.',
     },
   };
 }
 
-/** Sends to GitHub, repository by repository, the keys the vault holds and GitHub lacks (from the review). */
+/** Sends to the forge, repository by repository, the keys the vault holds and the forge lacks (from the review). */
 async function sendMissing(corral, repos, channel, results = null) {
   const res = results || (await reviewOf(corral, repos, channel, { fresh: true }));
   for (const r of res) {
     const keys = r.rows.filter((x) => x.vault === 'set' && x.github === 'missing').map((x) => x.key);
     if (!keys.length) continue;
-    const dir = repos.find((x) => x.name === r.repo)?.dir || r.dir;
-    const out = await publishKeys(corral, r.repo, dir, r.env.vault, keys).catch((e) => ({ sent: [], failed: keys.map((key) => ({ key, why: e.message })), empty: [] }));
-    if (out.sent.length) await corral.out(`${r.repo}: ${out.sent.join(', ')} sent to GitHub (${r.env.github})`, 'ok');
+    const out = await corral.forge.publish(r.repo, r.env.vault, keys, `The release flow sends ${keys.join(', ')} before releasing.`).catch((e) => ({ sent: [], failed: keys.map((key) => ({ key, why: e.message })), empty: [] }));
+    if (out.sent.length) await corral.out(`${r.repo}: ${out.sent.join(', ')} sent to the forge (${r.env.github})`, 'ok');
+    for (const n of out.notes || []) await corral.out(`${r.repo}: ${n}`, 'warn');
     for (const f of out.failed) await corral.out(`${r.repo}: ${f.key} not sent (${f.why})`, 'bad');
     await forgetGithub(corral, r.repo);
   }
@@ -451,7 +449,7 @@ async function localRunners(corral) {
 
 /**
  * The pipelines go to self-hosted runners and none is online: the runner containers of this computer are started
- * (several jobs side by side each), then GitHub is asked again. Said when there is nothing to start.
+ * (several jobs side by side each), then the forge is asked again. Said when there is nothing to start.
  */
 async function wakeRunners(corral, rn, { pause = 15000 } = {}) {
   if (!rn?.selfHosted?.length || !rn.known) return;
@@ -543,7 +541,7 @@ module.exports = {
     if (!row) throw new Error(`${target} is not in the flow`);
     if (!row.cloned) throw new Error(`${target} is not cloned`);
     if (reviewed !== '1') {
-      // one click: its keys checked (what GitHub lacks sent, what the vault lacks asked once), then the release
+      // one click: its keys checked (what the forge lacks sent, what the vault lacks asked once), then the release
       const next = version || predict(row.latest, kind === 'advised' ? row.advised || 'patch' : kind, channel);
       const ready = await prepare(corral, [row], channel, { command: 'release', args: { target, channel, kind, version, repo }, label: `Release ${target} ${next}` });
       if (ready.view) return ready;
@@ -563,7 +561,7 @@ module.exports = {
   },
 
   /**
-   * One click: the keys of every repository to release are checked; what the vault holds and GitHub lacks is sent
+   * One click: the keys of every repository to release are checked; what the vault holds and the forge lacks is sent
    * there; what the vault lacks is asked once (one form), written into the vault and sent; then each repository is
    * released as soon as the repositories it needs are delivered, several at once (the local runners are woken up).
    */
@@ -631,7 +629,7 @@ module.exports = {
     return view(await plan(corral, channel, kind, { fresh: true }), null, { repo, channel, kind });
   },
 
-  /** The form of the missing keys: written into the vault, sent to GitHub, then the release it was for. */
+  /** The form of the missing keys: written into the vault, sent to the forge, then the release it was for. */
   async prepare(args, corral) {
     const ctx = await corral.storage.get('prepare');
     if (!ctx) throw new Error('Nothing to prepare: start the release again.');
@@ -642,7 +640,7 @@ module.exports = {
     }
     const skipped = ctx.ask.length - entries.length;
     if (skipped) await corral.out(`${skipped} key(s) left empty: the release goes on without them`, 'warn');
-    // everything the vault now holds and GitHub lacks goes there, then the release
+    // everything the vault now holds and the forge lacks goes there, then the release
     await sendMissing(corral, ctx.repos, ctx.channel);
     return module.exports[ctx.command]({ ...ctx.args, reviewed: '1' }, corral);
   },

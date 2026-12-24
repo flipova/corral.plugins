@@ -1,24 +1,25 @@
 {
   "id": "vault-drift",
-  "name": "Vault and GitHub",
-  "version": "1.1.0",
-  "description": "Compares the vault with what is really published on GitHub (secrets and variables of each repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning deletes from GitHub what nothing needs (one by one or all the extras), publishes one key alone, and fills the vault from the table.",
+  "name": "Vault and forge",
+  "version": "2.0.0",
+  "description": "Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning deletes what nothing reads (one by one or all at once), publishes one key alone, and fills the vault from the table.",
   "author": "Flipova",
   "main": "index.cjs",
   "engines": {
     "corral": ">=3.0.0"
   },
   "permissions": [
-    "process",
     "vault",
-    "corral"
+    "corral",
+    "forge",
+    "files"
   ],
   "contributes": {
     "commands": [
       {
         "id": "check",
-        "title": "Vault and GitHub",
-        "description": "Every repository of the fleet on GitHub: what the vault would publish beside what GitHub holds.",
+        "title": "Vault and forge",
+        "description": "Every repository of the fleet on its forge: what the vault would publish beside what the forge holds.",
         "args": [
           {
             "id": "repo",
@@ -41,14 +42,14 @@
       },
       {
         "id": "remove",
-        "title": "Delete from GitHub",
-        "description": "One secret or variable deleted from GitHub (never the organization level).",
+        "title": "Delete from the forge",
+        "description": "One secret or variable deleted from the forge (never the organization level).",
         "hidden": true
       },
       {
         "id": "cleanup",
-        "title": "Delete the extras on GitHub",
-        "description": "Every secret and variable of the last check that nothing needs, deleted from GitHub.",
+        "title": "Delete what nothing reads",
+        "description": "Extras, duplicates no job reads and keys of unused environments, deleted from the forge in one confirmation.",
         "hidden": true
       }
     ],
@@ -57,24 +58,24 @@
         "id": "drift-vault",
         "slot": "vault.publish",
         "command": "check",
-        "title": "Vault and GitHub"
+        "title": "Vault and forge"
       },
       {
         "id": "drift-home",
         "slot": "home",
         "command": "check",
-        "title": "Vault and GitHub"
+        "title": "Vault and forge"
       }
     ]
   },
   "l10n": {
     "fr": {
-      "name": "Coffre et GitHub",
-      "description": "Compare le coffre avec ce qui est réellement publié sur GitHub (secrets et variables de chaque dépôt, de ses environnements, de Dependabot et de l’organisation) : manquant, pas à son niveau, valeur différente, lu par les workflows mais absent du coffre, en trop, publié il y a longtemps. À côté de chaque clé, son état dans le coffre (remplie, vide, absente) ; le ménage supprime de GitHub ce dont rien n’a besoin (une à une ou tout le surplus), publie une seule clé, et remplit le coffre depuis le tableau.",
+      "name": "Coffre et forge",
+      "description": "Compare le coffre avec ce qui est réellement publié sur la forge de chaque dépôt, GitHub, GitLab, Gitea ou Forgejo (secrets et variables du dépôt, de ses environnements, de Dependabot et de l’organisation) : manquant, pas à son niveau, valeur différente, lu par les workflows mais absent du coffre, en double (et si la copie est lue ou non), dans un environnement où aucun pipeline ne tourne, en trop, publié il y a longtemps. À côté de chaque clé, son état dans le coffre (remplie, vide, absente) ; le ménage supprime ce que rien ne lit (une à une ou tout d’un coup), publie une seule clé, et remplit le coffre depuis le tableau.",
       "commands": {
         "check": {
-          "title": "Coffre et GitHub",
-          "description": "Chaque dépôt de la flotte sur GitHub : ce que le coffre publierait à côté de ce que GitHub contient.",
+          "title": "Coffre et forge",
+          "description": "Chaque dépôt de la flotte sur sa forge : ce que le coffre publierait à côté de ce que la forge contient.",
           "args": {
             "repo": "Dépôt (vide : toute la flotte)"
           }
@@ -88,17 +89,17 @@
           "description": "Une valeur écrite dans le coffre."
         },
         "remove": {
-          "title": "Supprimer de GitHub",
-          "description": "Un secret ou une variable supprimé de GitHub (jamais au niveau de l’organisation)."
+          "title": "Supprimer de la forge",
+          "description": "Un secret ou une variable supprimé de la forge (jamais au niveau de l’organisation)."
         },
         "cleanup": {
-          "title": "Supprimer le surplus sur GitHub",
-          "description": "Chaque secret et variable de la dernière vérification dont rien n’a besoin, supprimé de GitHub."
+          "title": "Supprimer ce que rien ne lit",
+          "description": "Le surplus, les doublons qu’aucun job ne lit et les clés d’environnements inutilisés, supprimés de la forge en une confirmation."
         }
       },
       "actions": {
-        "drift-vault": "Coffre et GitHub",
-        "drift-home": "Coffre et GitHub"
+        "drift-vault": "Coffre et forge",
+        "drift-home": "Coffre et forge"
       }
     }
   }

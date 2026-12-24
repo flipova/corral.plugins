@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-24T12:58:45.281Z",
+  "updated": "2026-12-24T13:15:19.062Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -264,8 +264,8 @@
     {
       "id": "release-flow",
       "name": "Release flow of the ecosystem",
-      "version": "2.0.0",
-      "description": "The releases of the ecosystem in one click: the variables and secrets of each repository checked, what GitHub lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.",
+      "version": "2.1.0",
+      "description": "The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.",
       "author": "Flipova",
       "engines": {
         "corral": ">=3.0.0"
@@ -274,59 +274,20 @@
         "process",
         "files",
         "vault",
-        "corral"
+        "corral",
+        "forge"
       ],
       "slots": [
         "releases",
         "fleet"
       ],
       "path": "plugins/release-flow",
-      "integrity": "sha256-oh15OJwcYPr1Q3MPXerzITA+LvOGNBepxpzfMmRGOn4=",
+      "integrity": "sha256-/QPMEHMObfWeSfTrEubCwj5SYLljfa1j/Znyek1pcrs=",
       "builtin": true,
       "versions": [
         {
-          "version": "1.0.0",
-          "integrity": "sha256-7+W9SE5rHeZBkI8XkANExwsFwq6XnKLOWy1jNCsPy58=",
-          "date": "2026-12-23"
-        },
-        {
-          "version": "1.1.0",
-          "integrity": "sha256-Ar94Q/TJ+ry0sk5+q4rlWu9Y6ZtSMYprUhidc8l33do=",
-          "date": "2026-12-23"
-        },
-        {
-          "version": "1.1.1",
-          "integrity": "sha256-wZqZ16ZPgAU51Lf8BIUCnjnjAwfUuCXFxbshenqK1hE=",
-          "date": "2026-12-23"
-        },
-        {
-          "version": "1.2.0",
-          "integrity": "sha256-NKA5cHdlevzxpAa06jNxZZsJ4yz/k+NvDslkCcSmhX8=",
-          "date": "2026-12-23"
-        },
-        {
-          "version": "1.2.1",
-          "integrity": "sha256-51tMWwgGKvQr2KSa+dkiZFXudxAHwC04kqb5KF5E1e4=",
-          "date": "2026-12-23"
-        },
-        {
-          "version": "1.2.2",
-          "integrity": "sha256-VRIDLptrmbtLM3z/uaMBn+g3U+qj3i/5i6akbtXVQ/0=",
-          "date": "2026-12-23"
-        },
-        {
-          "version": "1.3.0",
-          "integrity": "sha256-xKB4gYzMvopn0U/LUyjvNjnUp1xzOyGFF7LB5KDD+HA=",
-          "date": "2026-12-24"
-        },
-        {
-          "version": "1.4.0",
-          "integrity": "sha256-NFdpukhiC+TLiKg8RmdlT94Zp5BAEy9DDqlLedAoeM4=",
-          "date": "2026-12-24"
-        },
-        {
-          "version": "2.0.0",
-          "integrity": "sha256-oh15OJwcYPr1Q3MPXerzITA+LvOGNBepxpzfMmRGOn4=",
+          "version": "2.1.0",
+          "integrity": "sha256-/QPMEHMObfWeSfTrEubCwj5SYLljfa1j/Znyek1pcrs=",
           "date": "2026-12-24"
         }
       ]
@@ -442,34 +403,30 @@
     },
     {
       "id": "vault-drift",
-      "name": "Vault and GitHub",
-      "version": "1.1.0",
-      "description": "Compares the vault with what is really published on GitHub (secrets and variables of each repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning deletes from GitHub what nothing needs (one by one or all the extras), publishes one key alone, and fills the vault from the table.",
+      "name": "Vault and forge",
+      "version": "2.0.0",
+      "description": "Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning deletes what nothing reads (one by one or all at once), publishes one key alone, and fills the vault from the table.",
       "author": "Flipova",
       "engines": {
         "corral": ">=3.0.0"
       },
       "permissions": [
-        "process",
         "vault",
-        "corral"
+        "corral",
+        "forge",
+        "files"
       ],
       "slots": [
         "vault.publish",
         "home"
       ],
       "path": "plugins/vault-drift",
-      "integrity": "sha256-m7hnp9M7kyJc0GO4e7un+gGlOpZPdqjx2a0RihWAJC4=",
+      "integrity": "sha256-SsNo9wv17qEFV00Q2lfhTgPyAK0N7BThLt3DSfKzZoE=",
       "builtin": true,
       "versions": [
         {
-          "version": "1.0.0",
-          "integrity": "sha256-+KncoY3CyXvjOnVznMed+RuILLkeDBeA6ZnszyWwWaI=",
-          "date": "2026-12-23"
-        },
-        {
-          "version": "1.1.0",
-          "integrity": "sha256-m7hnp9M7kyJc0GO4e7un+gGlOpZPdqjx2a0RihWAJC4=",
+          "version": "2.0.0",
+          "integrity": "sha256-SsNo9wv17qEFV00Q2lfhTgPyAK0N7BThLt3DSfKzZoE=",
           "date": "2026-12-24"
         }
       ]

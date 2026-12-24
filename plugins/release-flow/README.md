@@ -1,12 +1,16 @@
 # release-flow
 
+Whatever the forge of the fleet (GitHub, GitLab, Gitea, Forgejo): the keys, the pipelines and their runs go through
+Corral's forge client (permission forge), never through a command-line tool of one forge.
+
 The releases of the ecosystem as a flow, in the order of `repos.deps.txt` (see `corral ecosystem`).
 
 - **One click** (Release the ecosystem, or Release on a repository): the variables and secrets of every repository to
-  release are checked for the environment of the channel. What the vault holds and GitHub lacks is sent to GitHub by
-  the flow itself (gh, the values handed over by Corral for that purpose only, never shown). What the vault lacks and a
+  release are checked for the environment of the channel. What the vault holds and the forge lacks is sent to it by
+  the flow itself, through Corral (GitHub, GitLab, Gitea or Forgejo; one confirmation, the values go from the vault to
+  the forge without reaching the plugin). What the vault lacks and a
   pipeline needs is asked in one form (a field per key, a password field for a secret, empty to release without it):
-  written into the vault, sent to GitHub, then the release. Nothing to ask: the release starts at once.
+  written into the vault, sent to the forge, then the release. Nothing to ask: the release starts at once.
 - **Several at once**: each repository starts as soon as the repositories it needs are delivered (not wave after wave);
   a failure stops only what needs it, the others go on, and Resume tries the failed ones again.
 - **Local runners**: when the pipelines go to self-hosted runners (CORRAL_RUNS_ON) and none is online, the runner
@@ -16,7 +20,7 @@ The releases of the ecosystem as a flow, in the order of `repos.deps.txt` (see `
   answers at once, Refresh reads everything again. A tag that only the clone holds (never pushed) is not counted.
 - **Runner**: when CORRAL_RUNS_ON sends the pipelines to a self-hosted runner, the flow says it if none is online
   (or all are busy) before anything waits in the queue, again right after a dispatch, with a button to the Runners
-  plugin (start one, or send the pipelines back to GitHub's machines).
+  plugin (start one, or send the pipelines back to the machines of the forge).
 - **Flow**: a start, one column per wave, a wire per dependency that matters, an end. Each repository shows its last
   version, the commits since and the advised next version, or "nothing new". A node opens its repository on the forge
   and can be released alone.
@@ -32,11 +36,11 @@ The releases of the ecosystem as a flow, in the order of `repos.deps.txt` (see `
 - **Review before a release**: releasing a repository, or the ecosystem, first shows the review of its variables and
   secrets for the environment of the channel (from the `environments:` map of `ci/ci.yml`: latest → production, the
   pre-releases → staging). Each key needed by the vault template or read by the pipeline says whether the vault holds a
-  value there (in the vault, to fill, not in the vault) and whether GitHub has it where the pipeline reads it. A gap
+  value there (in the vault, to fill, not in the vault) and whether the forge has it where the pipeline reads it. A gap
   has its own action: **Fill** (the value goes straight into the vault, through Corral, which asks first) or
   **Publish** (Publish of Corral, with its review). A key whose note says "optional" does not block. The review says what it reads as it goes; a closed vault that
-  gets no passphrase within 20 seconds, or a GitHub that does not answer within 30, is said in the review instead of
-  holding it; what GitHub holds is kept two minutes (Read again reads it now). The release goes
+  gets no passphrase within 20 seconds, or a forge that does not answer within 30, is said in the review instead of
+  holding it; what the forge holds is kept two minutes (Read again reads it now). The release goes
   on when you choose: complete, or anyway. A node of the flow also opens its review alone (Variables and secrets).
 - **Stripe**: a repository with `supabase/stripe/catalog.csv` (the prices, in dollars and euros, that Stripe will
   hold; the database then copies Stripe) shows it in its review, with **What Stripe lacks** and

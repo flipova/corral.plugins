@@ -52,14 +52,14 @@ test('review: the Stripe catalogue of a repository', async () => {
   assert.equal(await stripeOf(corral, '/w/none'), null);
 });
 
-test('release-flow: one click asks what the vault lacks, writes it, sends it to GitHub, then releases', async () => {
+test('release-flow: one click asks what the vault lacks, writes it, sends it to the forge, then releases', async () => {
   const eco = { problems: [], isolated: [], waves: [['site']], nodes: [{ name: 'site', dir: '/w/site', cloned: true, enabled: true, deps: [], dependents: [], wave: 0, kind: 'app' }] };
   const corral = fakeCorral({
     fleet: [{ name: 'site', dir: '/w/site', cloned: true, enabled: true }],
     ecosystem: eco,
     release: { site: { latest: 'v1.0.0', commits: 3, bump: 'minor' } },
     files: { 'repos.txt': '', 'corral.vault-template.json': JSON.stringify(template), '/w/site/ci/ci.yml': CI },
-    exec: { 'git remote': { stdout: 'https://github.com/flipova/site.git\n' }, 'gh api repos/flipova/site/environments/production/secrets': { stdout: 'CLOUDFLARE_API_TOKEN\n' }, 'gh api': { stdout: '' } },
+    forge: { keys: { site: [{ level: 'environment', environment: 'production', key: 'CLOUDFLARE_API_TOKEN', kind: 'secret' }] }, call: (repo, route) => (route === '/' ? { default_branch: 'main' } : null) },
   });
   corral.list = async (dir) => (dir === '.' ? ['repos.txt'] : []);
   let inv = inventory;
@@ -67,36 +67,32 @@ test('release-flow: one click asks what the vault lacks, writes it, sends it to 
   corral.vault.targets = async () => targets;
   let written;
   corral.vault.fill = async (entries) => { written = entries; inv = [inventory[0], { scope: 'site', keys: [{ key: 'VITE_SUPABASE_URL', envs: ['staging', 'prod'] }] }]; return { set: entries, pending: [], kept: [] }; };
-  corral.vault.plan = async () => ({ entries: [{ key: 'VITE_SUPABASE_URL', value: 'https://x.supabase.co', secret: false, level: 'environment', environment: 'production' }], missing: [] });
   const first = await plugin.release({ target: 'site', channel: 'latest', kind: 'advised' }, corral);
   assert.equal(first.view.title, 'Before the release');
-  assert.ok(!corral.calls.some((c) => c.line?.startsWith('gh workflow run')), 'nothing dispatched before the keys');
+  assert.ok(!corral.calls.some((c) => c.forge?.endsWith('/dispatches')), 'nothing dispatched before the keys');
   const go = first.view.actions[0];
   assert.equal(go.command, 'prepare');
-  assert.match(go.label, /^Fill, send to GitHub and release site v1\.1\.0$/);
+  assert.match(go.label, /^Fill, send to the forge and release site v1\.1\.0$/);
   assert.deepEqual(go.fields.map((f) => [f.label.split(' · ')[0], f.type]), [['VITE_SUPABASE_URL', 'text']], 'the blocking key only (VITE_SITE_URL is optional)');
   await plugin.prepare({ k0: ' https://x.supabase.co ' }, corral);
   assert.deepEqual(written.map((e) => [e.key, e.env, e.value]), [['VITE_SUPABASE_URL', 'prod', 'https://x.supabase.co']]);
-  assert.ok(corral.calls.some((c) => c.line === 'gh variable set VITE_SUPABASE_URL --repo flipova/site --env production --body https://x.supabase.co'), 'sent to GitHub by the plugin itself');
-  assert.ok(corral.calls.some((c) => c.line === 'gh workflow run release.yml -f release=minor -f channel=latest'));
+  assert.deepEqual(corral.calls.find((c) => c.publish)?.publish, { repo: 'site', env: 'prod', keys: ['VITE_SUPABASE_URL'] }, 'sent to the forge by the flow, through Corral');
+  const run = corral.calls.find((c) => c.forge === 'POST /actions/workflows/release.yml/dispatches');
+  assert.deepEqual(run.body, { ref: 'main', inputs: { release: 'minor', channel: 'latest' } });
 });
 
 test('release-flow: the ecosystem goes by dependencies, several at once, and one failure stops only what needs it', async () => {
   const node = (name, deps, wave) => ({ name, dir: `/w/${name}`, cloned: true, enabled: true, deps, dependents: [], wave });
   const eco = { problems: [], isolated: [], waves: [['a', 'b'], ['c', 'd']], nodes: [node('a', [], 0), node('b', [], 0), node('c', ['a'], 1), node('d', ['b'], 1)] };
   const release = Object.fromEntries(['a', 'b', 'c', 'd'].map((n) => [n, { latest: 'v1.0.0', commits: 1, bump: 'patch', tags: [{ name: 'v1.0.0', series: true, onForge: true }] }]));
-  const corral = fakeCorral({ ecosystem: eco, release });
-  const done = [{ status: 'completed', conclusion: 'success', event: 'push', headBranch: 'v1.0.1' }];
-  const runs = { a: done, c: done, b: [{ status: 'completed', conclusion: 'failure', event: 'workflow_dispatch', headBranch: 'main', url: 'u' }] };
+  const done = [{ status: 'completed', conclusion: 'success', event: 'push', head_branch: 'v1.0.1' }];
+  const runs = { a: done, c: done, b: [{ status: 'completed', conclusion: 'failure', event: 'workflow_dispatch', head_branch: 'main', html_url: 'u' }] };
   const dispatched = [];
-  corral.exec = async (program, args, o = {}) => {
-    const line = [program, ...args].join(' ');
-    corral.calls.push({ line, options: o });
-    const repo = (o.cwd || '').split('/').pop();
-    if (line.startsWith('gh workflow run')) { dispatched.push(repo); return { code: 0, stdout: '' }; }
-    if (line.startsWith('gh run list')) return { code: 0, stdout: JSON.stringify((runs[repo] || [{ status: 'in_progress', conclusion: '', event: 'workflow_dispatch' }]).map((r) => ({ createdAt: '9999', ...r }))) };
-    return { code: 0, stdout: '' };
-  };
+  const corral = fakeCorral({ ecosystem: eco, release, forge: { call: (repo, route, init = {}) => {
+    if (route.endsWith('/dispatches')) { dispatched.push(repo); return null; }
+    if (route.includes('/runs')) return { workflow_runs: (runs[repo] || [{ status: 'in_progress', conclusion: null, event: 'workflow_dispatch' }]).map((r) => ({ created_at: '9999', ...r })) };
+    return null;
+  } } });
   const r = await plugin.run({ reviewed: '1' }, corral);
   assert.deepEqual(dispatched.slice(0, 2).sort(), ['a', 'b'], 'the first two at once');
   assert.ok(dispatched.includes('c'), 'c starts as soon as a is delivered, without waiting for b');
@@ -171,12 +167,10 @@ test('release-flow: a self-hosted runner that is offline is said before anything
   const corral = fakeCorral({
     ecosystem: eco,
     release: { a: { latest: 'v1.0.0', commits: 2, bump: 'patch', tags: [{ name: 'v1.0.0', series: true, onForge: true }] } },
-    exec: {
-      'git remote': { stdout: 'https://github.com/flipova/a.git\n' },
-      'gh api orgs/flipova/actions/variables/CORRAL_RUNS_ON': { stdout: '["self-hosted","linux","corral"]\n' },
-      'gh api repos/flipova/a/actions/variables/CORRAL_RUNS_ON': { code: 1, stderr: 'HTTP 404' },
-      'gh api orgs/flipova/actions/runners?per_page=100': { stdout: '[{"status":"offline","busy":false}]\n' },
-    },
+    forge: { call: (repo, route) => ({
+      '/org/actions/variables/CORRAL_RUNS_ON': { name: 'CORRAL_RUNS_ON', value: '["self-hosted","linux","corral"]' },
+      '/org/actions/runners?per_page=100': { total_count: 1, runners: [{ status: 'offline', busy: false }] },
+    })[route] || null },
   });
   const flow = await plugin.flow({}, corral);
   assert.match(flow.view.problems[0], /^a runs on a self-hosted runner \(CORRAL_RUNS_ON\) and none is online/);
