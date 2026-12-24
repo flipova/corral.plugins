@@ -2,6 +2,9 @@
 
 The releases of the ecosystem as a flow, in the order of `repos.deps.txt` (see `corral ecosystem`).
 
+- **Opens at once**: no dialog first (the channel and the kind of version are chosen in the flow). What each
+  repository would release is read eight at a time and kept ten minutes: reopening the flow or changing its channel
+  answers at once, Refresh reads everything again. A tag that only the clone holds (never pushed) is not counted.
 - **Flow**: a start, one column per wave, a wire per dependency that matters, an end. Each repository shows its last
   version, the commits since and the advised next version, or "nothing new". A node opens its repository on the forge
   and can be released alone.
@@ -19,7 +22,9 @@ The releases of the ecosystem as a flow, in the order of `repos.deps.txt` (see `
   pre-releases → staging). Each key needed by the vault template or read by the pipeline says whether the vault holds a
   value there (in the vault, to fill, not in the vault) and whether GitHub has it where the pipeline reads it. A gap
   has its own action: **Fill** (the value goes straight into the vault, through Corral, which asks first) or
-  **Publish** (Publish of Corral, with its review). A key whose note says "optional" does not block. The release goes
+  **Publish** (Publish of Corral, with its review). A key whose note says "optional" does not block. The review says what it reads as it goes; a closed vault that
+  gets no passphrase within 20 seconds, or a GitHub that does not answer within 30, is said in the review instead of
+  holding it; what GitHub holds is kept two minutes (Read again reads it now). The release goes
   on when you choose: complete, or anyway. A node of the flow also opens its review alone (Variables and secrets).
 - **Stripe**: a repository with `supabase/stripe/catalog.csv` (the prices, in dollars and euros, that Stripe will
   hold; the database then copies Stripe) shows it in its review, with **What Stripe lacks** and

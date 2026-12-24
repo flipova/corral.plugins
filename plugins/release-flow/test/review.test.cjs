@@ -120,3 +120,20 @@ test('review: a closed vault is said, not waited for in silence', async () => {
   assert.match(r.view.problems[0], /vault: The vault is locked\. · open the vault/);
   assert.ok(corral.lines.some((l) => /reading the vault/.test(l.text)));
 });
+
+test('release-flow: opens without asking anything, and a second opening answers from what it read', async () => {
+  const manifest = require('../corral-plugin.json');
+  assert.ok(manifest.contributes.commands.every((c) => !c.args), 'no command asks its options in a dialog');
+  const eco = { problems: [], isolated: [], waves: [['a', 'b']], nodes: ['a', 'b'].map((name) => ({ name, dir: `/w/${name}`, cloned: true, enabled: true, deps: [], dependents: [], wave: 0 })) };
+  let reads = 0;
+  const corral = fakeCorral({ ecosystem: eco });
+  corral.release = async () => { reads++; return { latest: 'v1.0.0', commits: 1, bump: 'patch', tags: [{ name: 'v1.0.0', series: true, onForge: true }] }; };
+  await plugin.flow({}, corral);
+  assert.equal(reads, 2);
+  const again = await plugin.flow({ channel: 'rc' }, corral);
+  assert.equal(reads, 2, 'a channel changed is computed, not read again');
+  assert.equal(again.view.nodes.find((n) => n.id === 'a').sub, 'v1.0.0 → v1.0.1-rc.1 · 1 commit(s)');
+  assert.ok(!corral.calls.some((c) => c.line?.startsWith('git ls-remote')), 'the forge tags given by Corral are used');
+  await plugin.flow({ fresh: '1' }, corral);
+  assert.equal(reads, 4, 'Refresh reads again');
+});

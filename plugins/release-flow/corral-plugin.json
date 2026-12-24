@@ -1,7 +1,7 @@
 {
   "id": "release-flow",
   "name": "Release flow of the ecosystem",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "description": "The releases of the whole ecosystem as a flow, in the order of the dependencies (repos.deps.txt): one column per wave, what each repository would release (its last version, the commits since, the advised next version), a channel (latest, rc, beta, alpha) and a kind of version (advised per repository, patch, minor, major, next) as in the releases of Corral, and a run that releases wave by wave through the pipeline of each repository, waiting for a wave to be delivered before starting the next one. Before each release, a review of the variables and secrets of each repository for the environment of the channel (what the vault holds, what GitHub has, what is missing), with a fill or a publish per gap and the choice to release complete or not, and its Stripe catalogue (supabase/stripe/catalog.csv) to check or inject.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -19,137 +19,27 @@
       {
         "id": "flow",
         "title": "Release flow",
-        "description": "The waves of the ecosystem and what each repository would release.",
-        "args": [
-          {
-            "id": "channel",
-            "label": "Channel",
-            "type": "select",
-            "options": [
-              "latest",
-              "rc",
-              "beta",
-              "alpha"
-            ]
-          },
-          {
-            "id": "kind",
-            "label": "Kind of version",
-            "type": "select",
-            "options": [
-              "advised",
-              "patch",
-              "minor",
-              "major",
-              "next"
-            ]
-          }
-        ]
+        "description": "The waves of the ecosystem and what each repository would release."
       },
       {
         "id": "run",
         "title": "Release the ecosystem",
-        "description": "Wave by wave: dispatches the pipeline of each repository with its advised version, waits until the wave is delivered, then goes on. Stopped runs resume where they stopped.",
-        "args": [
-          {
-            "id": "channel",
-            "label": "Channel",
-            "type": "select",
-            "options": [
-              "latest",
-              "rc",
-              "beta",
-              "alpha"
-            ]
-          },
-          {
-            "id": "kind",
-            "label": "Kind of version",
-            "type": "select",
-            "options": [
-              "advised",
-              "patch",
-              "minor",
-              "major",
-              "next"
-            ]
-          },
-          {
-            "id": "only",
-            "label": "Only these repositories (comma-separated, empty: all)",
-            "type": "text"
-          }
-        ]
+        "description": "Wave by wave: dispatches the pipeline of each repository with its advised version, waits until the wave is delivered, then goes on. Stopped runs resume where they stopped."
       },
       {
         "id": "review",
         "title": "Variables and secrets",
-        "description": "The review before a release: for each repository, the keys of the environment of the channel, in the vault and on GitHub.",
-        "args": [
-          {
-            "id": "target",
-            "label": "Repository (empty: the release in progress)",
-            "type": "text"
-          },
-          {
-            "id": "channel",
-            "label": "Channel",
-            "type": "select",
-            "options": [
-              "latest",
-              "rc",
-              "beta",
-              "alpha"
-            ]
-          }
-        ]
+        "description": "The review before a release: for each repository, the keys of the environment of the channel, in the vault and on GitHub."
       },
       {
         "id": "release",
         "title": "Release one repository",
-        "description": "Dispatches the pipeline of one repository with its advised version.",
-        "args": [
-          {
-            "id": "target",
-            "label": "Repository",
-            "type": "text",
-            "required": true
-          },
-          {
-            "id": "channel",
-            "label": "Channel",
-            "type": "select",
-            "options": [
-              "latest",
-              "rc",
-              "beta",
-              "alpha"
-            ]
-          },
-          {
-            "id": "kind",
-            "label": "Kind of version",
-            "type": "select",
-            "options": [
-              "advised",
-              "patch",
-              "minor",
-              "major",
-              "next"
-            ]
-          },
-          {
-            "id": "version",
-            "label": "Exact version instead (1.4.0, 2.0.0-rc.1)",
-            "type": "text"
-          }
-        ]
+        "description": "Dispatches the pipeline of one repository with its advised version."
       },
       {
         "id": "reset",
         "title": "Forget the run in progress",
-        "description": "The next run starts again from the first wave.",
-        "args": []
+        "description": "The next run starts again from the first wave."
       },
       {
         "id": "fill",
@@ -198,30 +88,15 @@
       "commands": {
         "flow": {
           "title": "Flow de release",
-          "description": "Les vagues de l’écosystème et ce que chaque dépôt publierait.",
-          "args": {
-            "channel": "Canal",
-            "kind": "Type de version"
-          }
+          "description": "Les vagues de l’écosystème et ce que chaque dépôt publierait."
         },
         "run": {
           "title": "Publier l’écosystème",
-          "description": "Vague par vague : lance le pipeline de chaque dépôt avec sa version conseillée, attend que la vague soit livrée, puis continue. Un lancement interrompu reprend où il s’est arrêté.",
-          "args": {
-            "channel": "Canal",
-            "kind": "Type de version",
-            "only": "Seulement ces dépôts (séparés par des virgules, vide : tous)"
-          }
+          "description": "Vague par vague : lance le pipeline de chaque dépôt avec sa version conseillée, attend que la vague soit livrée, puis continue. Un lancement interrompu reprend où il s’est arrêté."
         },
         "release": {
           "title": "Publier un dépôt",
-          "description": "Lance le pipeline d’un dépôt avec sa version conseillée.",
-          "args": {
-            "target": "Dépôt",
-            "channel": "Canal",
-            "kind": "Type de version",
-            "version": "Version exacte à la place (1.4.0, 2.0.0-rc.1)"
-          }
+          "description": "Lance le pipeline d’un dépôt avec sa version conseillée."
         },
         "reset": {
           "title": "Oublier le lancement en cours",
@@ -229,11 +104,7 @@
         },
         "review": {
           "title": "Variables et secrets",
-          "description": "La revue avant une release : pour chaque dépôt, les clés de l’environnement du canal, dans le coffre et sur GitHub.",
-          "args": {
-            "target": "Dépôt (vide : la release en cours)",
-            "channel": "Canal"
-          }
+          "description": "La revue avant une release : pour chaque dépôt, les clés de l’environnement du canal, dans le coffre et sur GitHub."
         },
         "fill": {
           "title": "Remplir une clé",

@@ -122,16 +122,34 @@ async function stripeOf(corral, dir) {
 /** A promise that gives up after `ms` (null), so that a slow forge never holds the review. */
 const within = (promise, ms) => Promise.race([promise, new Promise((r) => setTimeout(() => r(null), ms))]);
 
+const GITHUB_TTL = 2 * 60 * 1000;
+
+/** What GitHub holds for a repository and an environment, kept two minutes (a fill or a re-read answers at once). */
+async function githubOf(corral, r, githubEnv, { fresh = false } = {}) {
+  const key = `github:${r.name}:${githubEnv}`;
+  const saved = await corral.storage.get(key);
+  if (!fresh && saved && Date.now() - saved.at < GITHUB_TTL) return saved.value;
+  const value = await within(published(corral, r.dir, githubEnv).catch(() => null), 30000);
+  if (value) await corral.storage.set(key, { at: Date.now(), value });
+  return value;
+}
+
+/** Forgets what GitHub held for a repository (after a publish). */
+async function forgetGithub(corral, repo) {
+  for (const env of ['production', 'staging', 'development']) await corral.storage.set(`github:${repo}:${env}`, null);
+}
+
 /**
  * The whole review: one entry per repository, its environment, its lines, its Stripe catalogue. It says what it reads
  * as it goes; the vault comes first (Corral asks its passphrase, at the top of the window, when it is closed), then
  * GitHub for every repository at once, each read given at most 30 seconds.
  */
-async function review(corral, repos, channel) {
+async function review(corral, repos, channel, { fresh = false } = {}) {
   const problems = [];
   await corral.out('Review: reading the vault (if it is closed, Corral asks its passphrase at the top of the window)…', 'info');
   const template = await readTemplate(corral);
-  const inventory = await corral.vault.inventory().catch((e) => { problems.push(`vault: ${e.message}`); return []; });
+  // a closed vault waits for its passphrase: past 20 seconds the review goes on without it, and says so
+  const inventory = (await within(corral.vault.inventory().catch((e) => { problems.push(`vault: ${e.message}`); return []; }), 20000)) ?? (problems.push('vault: no answer in 20 seconds (closed? its passphrase is asked at the top of the window)'), []);
   const prepared = await Promise.all(repos.map(async (r) => {
     const ci = await corral.readFile(path.join(r.dir, 'ci', 'ci.yml')).catch(() => '');
     const env = environmentOf(channel, ci);
@@ -140,7 +158,7 @@ async function review(corral, repos, channel) {
   }));
   await corral.out(`Review: reading GitHub for ${repos.length} ${repos.length === 1 ? 'repository' : 'repositories'}…`, 'info');
   const out = await Promise.all(prepared.map(async ({ r, env, targets }) => {
-    const gh = await within(published(corral, r.dir, env.github).catch(() => null), 30000);
+    const gh = await githubOf(corral, r, env.github, { fresh });
     const rows = reviewRows({ repo: r.name, env: env.vault, githubEnv: env.github, template, inventory, targets, found: gh?.found || null });
     return { repo: r.name, dir: r.dir, env, slug: gh?.slug || '', github: !!gh, rows, stripe: await stripeOf(corral, r.dir) };
   }));
@@ -148,4 +166,4 @@ async function review(corral, repos, channel) {
   return out;
 }
 
-module.exports = { environmentOf, reviewRows, review, published, readTemplate, stripeOf, optional, STRIPE_CATALOG };
+module.exports = { environmentOf, reviewRows, review, published, readTemplate, stripeOf, optional, forgetGithub, STRIPE_CATALOG };

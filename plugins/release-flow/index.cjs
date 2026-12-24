@@ -14,7 +14,7 @@
  * filled (straight into the vault, through Corral) or published from there; the release goes on when the reader
  * chooses, complete or not.
  */
-const { review: reviewOf } = require('./review.cjs');
+const { review: reviewOf, forgetGithub } = require('./review.cjs');
 
 const WORKFLOW = 'release.yml';
 const BUDGET_MS = 8 * 60 * 1000; // a command of a plugin has ten minutes: the flow stops before, and resumes
@@ -49,28 +49,58 @@ function direct(nodes) {
   return Object.fromEntries(nodes.map((n) => [n.name, n.deps.filter((d) => !n.deps.some((o) => o !== d && reach(o).has(d)))]));
 }
 
-async function plan(corral, channel = 'latest', kind = 'advised') {
+const INFO_TTL = 10 * 60 * 1000; // what each repository would release, kept ten minutes (Refresh reads it again)
+
+/** Runs `fn` on every item, `n` at a time. */
+async function pool(items, n, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } }));
+  return out;
+}
+
+/** The release information of one repository, with only the tags the forge has (see onForge). */
+async function infoOf(corral, n) {
+  try {
+    const info = await corral.release(n.name);
+    return (await onForge(corral, n.dir, info).catch(() => null)) || info;
+  } catch (e) {
+    return { error: e.message };
+  }
+}
+
+/**
+ * What every repository would release, read eight at a time and kept (storage `infos`, ten minutes): opening the flow
+ * or changing its channel answers at once. `fresh` reads everything again; `only` reads again these repositories.
+ */
+async function infosOf(corral, linked, { fresh = false, only = [] } = {}) {
+  const saved = (await corral.storage.get('infos')) || null;
+  const usable = !fresh && saved && Date.now() - saved.at < INFO_TTL ? saved : null;
+  const data = { ...(usable?.data || {}) };
+  const todo = linked.filter((n) => n.cloned && n.enabled && (!(n.name in data) || only.includes(n.name)));
+  if (todo.length) {
+    await corral.out(`Reading ${todo.length} ${todo.length === 1 ? 'repository' : 'repositories'}…`, 'dim');
+    const read = await pool(todo, 8, (n) => infoOf(corral, n));
+    todo.forEach((n, i) => (data[n.name] = read[i]));
+  }
+  const at = usable && !todo.length ? usable.at : todo.length === linked.filter((n) => n.cloned && n.enabled).length || !usable ? Date.now() : usable.at;
+  await corral.storage.set('infos', { at, data });
+  return { data, at };
+}
+
+async function plan(corral, channel = 'latest', kind = 'advised', options = {}) {
   const eco = await corral.ecosystem();
   if (eco.problems?.length) throw new Error('repos.deps.txt: ' + eco.problems.slice(0, 3).join(' · '));
   const linked = eco.nodes.filter((n) => !n.isolated);
-  const infos = {};
-  for (const n of linked) {
-    if (!n.cloned || !n.enabled) continue;
-    try { infos[n.name] = await corral.release(n.name); } catch (e) { infos[n.name] = { error: e.message }; }
-  }
-  // a tag that exists only in this clone (never pushed) is not a release: the version goes on from the forge's
-  await Promise.all(linked.filter((n) => infos[n.name] && !infos[n.name].error).map(async (n) => {
-    const fixed = await onForge(corral, n.dir, infos[n.name]).catch(() => null);
-    if (fixed) infos[n.name] = fixed;
-  }));
+  const { data: infos, at } = await infosOf(corral, linked, options);
   const rows = linked.map((n) => {
-    const info = infos[n.name];
+    const info = n.cloned && n.enabled ? infos[n.name] : undefined;
     const advised = advisedOf(info);
     // advised: only what changed is released; a kind chosen for all releases each repository that has commits since its last version
     const bump = kind === 'advised' ? advised : info?.commits || !info?.latest ? kind : '';
-    return { ...n, latest: info?.latest || '', commits: info?.commits || 0, advised, bump, next: bump && info ? predict(info.latest, bump, channel) : '', error: info?.error || '', localOnly: info?.localOnly || [] };
+    return { ...n, latest: info?.latest || '', commits: info?.commits || 0, advised, bump, next: bump && info && !info.error ? predict(info.latest, bump, channel) : '', error: info?.error || '', localOnly: info?.localOnly || [] };
   });
-  return { eco, rows, waves: eco.waves };
+  return { eco, rows, waves: eco.waves, at };
 }
 
 /** x.y.z(-pre.n) compared as versions, whatever the prefix (v, @scope/name@). */
@@ -88,9 +118,14 @@ function compareTags(a, b) {
  */
 async function onForge(corral, dir, info) {
   if (!info?.latest) return null;
-  const r = await corral.exec('git', ['ls-remote', '--tags', '--refs', 'origin'], { cwd: dir, timeout: 20000 });
-  if (r.code !== 0) return null;
-  const remote = new Set(String(r.stdout || '').split('\n').map((l) => l.split('\t')[1]?.replace(/^refs\/tags\//, '')).filter(Boolean));
+  let remote;
+  if ((info.tags || []).some((t) => typeof t.onForge === 'boolean')) remote = new Set(info.tags.filter((t) => t.onForge || t.remoteOnly).map((t) => t.name));
+  else {
+    // a Corral that does not say which tags the forge has: asked once here
+    const r = await corral.exec('git', ['ls-remote', '--tags', '--refs', 'origin'], { cwd: dir, timeout: 20000 });
+    if (r.code !== 0) return null;
+    remote = new Set(String(r.stdout || '').split('\n').map((l) => l.split('\t')[1]?.replace(/^refs\/tags\//, '')).filter(Boolean));
+  }
   const series = (info.tags || []).filter((t) => t.series).map((t) => t.name);
   const localOnly = series.filter((t) => !remote.has(t));
   if (!localOnly.includes(info.latest)) return localOnly.length ? { ...info, localOnly } : null;
@@ -185,13 +220,13 @@ function view(p, state, { repo, channel, kind }) {
   return {
     view: {
       kind: 'graph', title: 'Release flow of the ecosystem', repo, nodes, edges, groups, ...place(p.rows, keep, p.waves),
-      notes: [`channel ${channel}`, kind === 'advised' ? 'advised versions' : `${kind} for all`, `${toRelease} repositories to release`, state ? `run in progress (wave ${state.wave + 1})` : '', p.eco.isolated.length ? `${p.eco.isolated.length} not linked yet (not in the flow)` : ''].filter(Boolean),
+      notes: [p.at ? `read at ${new Date(p.at).toTimeString().slice(0, 5)}` : '', `channel ${channel}`, kind === 'advised' ? 'advised versions' : `${kind} for all`, `${toRelease} repositories to release`, state ? `run in progress (wave ${state.wave + 1})` : '', p.eco.isolated.length ? `${p.eco.isolated.length} not linked yet (not in the flow)` : ''].filter(Boolean),
       legend: { deliver: 'to release', verify: 'nothing new', docs: 'released', security: 'failed' },
       actions: [
         { label: state ? 'Resume the run' : 'Release the ecosystem', command: 'run', kind: 'primary', icon: 'rocket', fields: state ? null : fields(channel, kind), args: state ? { channel: state.channel, kind: state.kind } : {}, confirm: state ? `Resume the run on the channel ${state.channel}, from wave ${state.wave + 1}?` : 'Wave by wave: each wave waits until the one before is delivered.' },
         state ? { label: 'Forget the run', command: 'reset', args: { channel, kind }, icon: 'x' } : null,
         { label: 'Channel and version', command: 'flow', fields: fields(channel, kind), icon: 'tag' },
-        { label: 'Refresh', command: 'flow', args: { channel, kind }, icon: 'refresh' },
+        { label: 'Refresh', command: 'flow', args: { channel, kind, fresh: '1' }, icon: 'refresh' },
       ].filter(Boolean),
     },
   };
@@ -290,7 +325,7 @@ function reviewView(results, ctx) {
       empty: 'Nothing to review: these repositories need no variable nor secret.',
       actions: [
         { label: blocking ? `${ctx.label} anyway` : ctx.label, command: ctx.command, kind: blocking ? undefined : 'primary', icon: 'rocket', args: { ...ctx.args, reviewed: '1' }, confirm: blocking ? `${blocking} key(s) are still missing: the pipeline may fail or deliver without them. Release anyway?` : undefined },
-        { label: 'Read again', command: 'review', icon: 'refresh', args: {} },
+        { label: 'Read again', command: 'review', icon: 'refresh', args: { fresh: '1' } },
         { label: 'Back to the flow', command: 'flow', icon: 'arrow-left', args: { channel: ctx.channel } },
       ],
       foot: 'Names and states only: no value reaches this plugin. Fill writes into the vault through Corral (it asks first); Publish sends the vault to GitHub with the review of Corral. A key whose note says "optional" does not block.',
@@ -317,11 +352,11 @@ module.exports = {
       const r = await corral.exec('git', ['tag', '-d', tag], { cwd: row.dir, timeout: 15000 });
       await corral.out(r.code === 0 ? `${target}: local tag ${tag} deleted` : `${target}: ${tag} ${(r.stderr || '').trim()}`, r.code === 0 ? 'ok' : 'bad');
     }
-    return view(await plan(corral, channel, kind), await corral.storage.get('run'), { repo, channel, kind });
+    return view(await plan(corral, channel, kind, { only: [target] }), await corral.storage.get('run'), { repo, channel, kind });
   },
 
   /** The review again (after a fill or a publish), or the review of one repository named. */
-  async review({ target = '', channel = '' }, corral) {
+  async review({ target = '', channel = '', fresh = '' }, corral) {
     const saved = await corral.storage.get('review');
     if (target) {
       const r = (await corral.fleet()).find((x) => x.name === target);
@@ -330,7 +365,7 @@ module.exports = {
       return showReview(corral, { repos: [r], channel: ch, command: 'release', args: { target, channel: ch, kind: 'advised' }, label: `Release ${target}` });
     }
     if (!saved) throw new Error('No release to review: open the flow and choose a release.');
-    return reviewView(await reviewOf(corral, saved.repos, saved.channel), saved);
+    return reviewView(await reviewOf(corral, saved.repos, saved.channel, { fresh: fresh === '1' }), saved);
   },
 
   /** One value typed in the review, written into the vault by Corral (which asks first); empty: declared "to fill". */
@@ -345,6 +380,7 @@ module.exports = {
   async publish({ repo, env }, corral) {
     if (!repo || !['dev', 'staging', 'prod'].includes(env)) throw new Error('A repository and an environment.');
     await corral.run(`vault publish --repo ${repo} --env ${env}`);
+    await forgetGithub(corral, repo);
     return module.exports.review({}, corral);
   },
 
@@ -356,8 +392,8 @@ module.exports = {
     return module.exports.review({}, corral);
   },
 
-  async flow({ repo = '', channel = 'latest', kind = 'advised' }, corral) {
-    const p = await plan(corral, channel, kind);
+  async flow({ repo = '', channel = 'latest', kind = 'advised', fresh = '' }, corral) {
+    const p = await plan(corral, channel, kind, { fresh: fresh === '1' });
     return view(p, await corral.storage.get('run'), { repo, channel, kind });
   },
 
@@ -374,7 +410,7 @@ module.exports = {
     row.bump = kind === 'advised' ? row.advised || 'patch' : kind;
     await dispatch(corral, row, channel, version);
     corral.out(`${target}: pipeline dispatched (${version || predict(row.latest, row.bump, channel)}, release=${row.bump}, channel=${channel})`, 'ok');
-    return view(await plan(corral, channel), await corral.storage.get('run'), { repo, channel, kind: 'advised' });
+    return view(await plan(corral, channel, 'advised', { only: [target] }), await corral.storage.get('run'), { repo, channel, kind: 'advised' });
   },
 
   async reset({ repo = '', channel = 'latest', kind = 'advised' }, corral) {
@@ -386,7 +422,8 @@ module.exports = {
     const started = Date.now();
     const saved = await corral.storage.get('run');
     if (saved) { channel = saved.channel; kind = saved.kind || 'advised'; } // a run resumes with what it started with
-    const p = await plan(corral, channel, kind);
+    // a run that starts reads every repository again (what it releases must be today's), a review or a resume does not
+    const p = await plan(corral, channel, kind, { fresh: !saved && reviewed === '1' });
     const wanted = only ? new Set(only.split(',').map((x) => x.trim()).filter(Boolean)) : null;
     // a new run starts with the review of every repository it would release (a resumed run was reviewed already)
     if (!saved && reviewed !== '1') {
@@ -433,6 +470,6 @@ module.exports = {
     }
     corral.out(`The ecosystem is released: ${state.done.length} repositories.`, 'ok');
     await corral.storage.set('run', null);
-    return view(await plan(corral, channel, kind), null, { repo, channel, kind });
+    return view(await plan(corral, channel, kind, { fresh: true }), null, { repo, channel, kind });
   },
 };
