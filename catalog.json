@@ -246,7 +246,7 @@
         "vault.publish"
       ],
       "path": "plugins/github-forge",
-      "integrity": "sha256-GvY2dXHHNSYyHJkG2RFf/9L9nT8CsZekNbuXzg0FAfA=",
+      "integrity": "sha256-jpq6CYAHxGRaJVWNuaM6hGTU5G8EFmvDoswgB9cMsa8=",
       "builtin": true,
       "versions": [
         {
@@ -266,7 +266,7 @@
         },
         {
           "version": "1.3.0",
-          "integrity": "sha256-GvY2dXHHNSYyHJkG2RFf/9L9nT8CsZekNbuXzg0FAfA=",
+          "integrity": "sha256-jpq6CYAHxGRaJVWNuaM6hGTU5G8EFmvDoswgB9cMsa8=",
           "date": "2026-12-25"
         }
       ]
