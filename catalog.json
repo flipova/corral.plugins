@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-25T17:37:36.406Z",
+  "updated": "2026-12-25T19:07:32.341Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -331,7 +331,7 @@
     {
       "id": "release-flow",
       "name": "Release flow of the ecosystem",
-      "version": "2.1.0",
+      "version": "2.1.1",
       "description": "The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.",
       "author": "Flipova",
       "engines": {
@@ -349,13 +349,18 @@
         "fleet"
       ],
       "path": "plugins/release-flow",
-      "integrity": "sha256-/QPMEHMObfWeSfTrEubCwj5SYLljfa1j/Znyek1pcrs=",
+      "integrity": "sha256-gn5K9ubQjbRIlUbX4XjglAutQsZGxdMJUtCcg/cYJEo=",
       "builtin": true,
       "versions": [
         {
           "version": "2.1.0",
           "integrity": "sha256-/QPMEHMObfWeSfTrEubCwj5SYLljfa1j/Znyek1pcrs=",
           "date": "2026-12-24"
+        },
+        {
+          "version": "2.1.1",
+          "integrity": "sha256-gn5K9ubQjbRIlUbX4XjglAutQsZGxdMJUtCcg/cYJEo=",
+          "date": "2026-12-25"
         }
       ]
     },
@@ -388,7 +393,7 @@
     {
       "id": "runners",
       "name": "CI runners",
-      "version": "1.9.0",
+      "version": "1.10.0",
       "description": "The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer.",
       "author": "Flipova",
       "engines": {
@@ -404,7 +409,7 @@
         "repo.runners"
       ],
       "path": "plugins/runners",
-      "integrity": "sha256-6PujlG5S1ZspFO+oXHCa4BPdj9XSpRJ8F+ZgmE0BEls=",
+      "integrity": "sha256-TJRquWGpwhd5k9SjCeIdgZ0RS2Q0RDaLU8qrVweLLEU=",
       "builtin": true,
       "versions": [
         {
@@ -436,6 +441,11 @@
           "version": "1.9.0",
           "integrity": "sha256-6PujlG5S1ZspFO+oXHCa4BPdj9XSpRJ8F+ZgmE0BEls=",
           "date": "2026-12-23"
+        },
+        {
+          "version": "1.10.0",
+          "integrity": "sha256-TJRquWGpwhd5k9SjCeIdgZ0RS2Q0RDaLU8qrVweLLEU=",
+          "date": "2026-12-25"
         }
       ]
     },

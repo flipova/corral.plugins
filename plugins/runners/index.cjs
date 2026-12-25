@@ -13,6 +13,8 @@
  *   status    the switch, the runners of the organization (online, busy), and what this computer has
  *   use       local, hosted or default, for the private repositories, all, a selection or one repository
  *   install   the official GitHub runner on this computer, registered for the organization, label "corral"
+ *   parallel  how many runners this computer has (recommended from the processors and the memory Docker has), each in its
+ *             own container with its own Docker daemon: GitHub gives each waiting job to the first one free
  *
  * Needs the GitHub CLI signed in with an account that administers the organization (gh auth refresh -s admin:org).
  */
@@ -164,8 +166,33 @@ async function dockerPlan(corral) {
 }
 
 const IMAGES = 'corral-runner-images';
-/** How many jobs the runner of this computer takes side by side (one runner per job, in the same container). */
-const parallelOf = async (corral) => Math.min(8, Math.max(1, Number(await corral.storage.get('parallel').catch(() => null)) || 3));
+const MAX_RUNNERS = 16;
+/** What one runner needs to run a job of the fleet (a build, or a local Supabase and its tests), and what the computer keeps. */
+const PER_RUNNER = { cpus: 2, gb: 2.5 };
+const KEPT_GB = 1.5;
+
+/** How many runners this power carries: { count, why }. The scarcer of processors and memory decides; at least one. */
+function recommend({ cpus = 0, gb = 0 } = {}) {
+  if (!cpus || !gb) return null;
+  const byCpu = Math.floor(cpus / PER_RUNNER.cpus);
+  const byMemory = Math.floor((gb - KEPT_GB) / PER_RUNNER.gb);
+  const count = Math.min(MAX_RUNNERS, Math.max(1, Math.min(byCpu, byMemory)));
+  const limit = byMemory < byCpu ? 'memory' : 'processors';
+  return { count, limit, why: `${cpus} processors and ${gb.toFixed(1)} GB for Docker, about ${PER_RUNNER.cpus} processors and ${PER_RUNNER.gb} GB per runner; limited by ${limit}` };
+}
+
+/** The power Docker has here (on Windows and macOS the share given to its virtual machine, not the whole computer). */
+async function machineOf(corral) {
+  const r = await corral.exec('docker', ['info', '--format', '{{.NCPU}} {{.MemTotal}}'], { timeout: 20000 }).catch(() => ({ code: 1, stdout: '' }));
+  const m = /^(\d+) (\d+)/.exec((r.stdout || '').trim());
+  return r.code || !m ? null : { cpus: Number(m[1]), gb: Number(m[2]) / 1024 ** 3 };
+}
+
+/** How many runners this computer should have: the number chosen, else the one recommended for its power. */
+async function wantedOf(corral, advice) {
+  const chosen = Number(await corral.storage.get('parallel').catch(() => null)) || 0;
+  return Math.min(MAX_RUNNERS, Math.max(1, chosen || advice?.count || 1));
+}
 
 /** The name of the runner of this computer: drawn once, then kept (it says nothing about the computer). */
 async function nameOf(corral) {
@@ -182,6 +209,89 @@ async function containersHere(corral) {
   return ps.code ? [] : ps.stdout.split('\n').filter(Boolean).map((l) => { const [name, state] = l.split('\t'); return { name, state }; });
 }
 
+/** The containers of the pool are <name>, <name>.2, <name>.3… (a dot: <name>-2 is a slot inside an older container). */
+const inPool = (name, base) => name === base || (name.startsWith(`${base}.`) && /^\d+$/.test(name.slice(base.length + 1)));
+
+/** The same containers with how many jobs each takes side by side (more than one: installed by an older version). */
+async function poolOf(corral, containers) {
+  return Promise.all(containers.map(async (c) => {
+    const r = await corral.exec('docker', ['inspect', '--format', '{{range .Config.Env}}{{println .}}{{end}}', c.name], { timeout: 15000 }).catch(() => ({ stdout: '' }));
+    return { ...c, slots: Number(/^CORRAL_COUNT=(\d+)/m.exec(r.stdout || '')?.[1]) || 1 };
+  }));
+}
+
+/** The runners of the organization, or null when they cannot be read. */
+const runnersOfOrg = async (corral, o) => json(await api(corral, o, `orgs/${o.org}/actions/runners?per_page=100`))?.runners || null;
+const runnersIn = (runners, name) => runners.filter((r) => r.name.toLowerCase() === name.toLowerCase() || r.name.toLowerCase().startsWith(`${name.toLowerCase()}-`));
+
+/** Creates the container of one runner and gives it its registration token (standard input, never an environment variable). */
+async function createContainer(corral, o, { name, image, token, images }) {
+  const r = await sh(corral, 'docker', ['run', '-d', '--name', name, '--restart', 'unless-stopped', '--privileged', '--label', 'corral.runner=1',
+    '-e', `CORRAL_URL=https://${o.host}/${o.org}`, '-e', `CORRAL_NAME=${name}`, '-e', `CORRAL_LABELS=${LABEL},linux`, '-e', 'CORRAL_COUNT=1',
+    '-v', `${name}-runner:/runner`, '-v', `${images}:/var/lib/docker`, image]);
+  if (r.code) throw new Error(`docker run ${name}: ${why(r)}`);
+  const t = await sh(corral, 'docker', ['exec', '-i', name, 'sh', '-c', 'cat > /runner/.token'], { input: token });
+  if (t.code) throw new Error(`token of ${name}: ${why(t)}`);
+}
+
+/** The image of the runner with the tools chosen (built when something changed); its name. */
+async function buildImage(corral) {
+  await corral.out('Building the image of the runners (a few minutes the first time)…', 'info');
+  const tools = await toolsOf(corral);
+  const image = imageOf(tools);
+  const b = await sh(corral, 'docker', ['build', '-t', image, '--build-arg', `TOOLSETS=${tools.toolsets.join(' ')}`, '--build-arg', `EXTRA_APT=${tools.apt || ''}`, path.join(__dirname, 'docker')], { timeout: 1800000 });
+  if (b.code) throw new Error(`docker build: ${why(b)}`);
+  return image;
+}
+const tokenOf = async (corral, o) => json(await api(corral, o, `orgs/${o.org}/actions/runners/registration-token`, { method: 'POST' }))?.token;
+
+/**
+ * Brings the pool to `wanted` runners. Adding never touches the runners that work; removing takes the last ones first
+ * and leaves a runner that has a job: its registration is deleted first, which GitHub refuses while it is busy.
+ */
+async function scale(corral, o, wanted, { image = '', token = '' } = {}) {
+  const base = await nameOf(corral);
+  const pool = await poolOf(corral, (await containersHere(corral)).filter((c) => inPool(c.name, base)));
+  let have = pool.reduce((n, c) => n + c.slots, 0);
+  const added = [], removed = [], busy = [];
+  if (have < wanted) {
+    token ||= await tokenOf(corral, o);
+    if (!token) { await corral.out('No registration token: Authorize gh (admin:org) first.', 'warn'); return { added, removed, busy, have }; }
+    image ||= await buildImage(corral);
+    const names = new Set(pool.map((c) => c.name));
+    for (let i = 1; have < wanted; i++) {
+      const name = i === 1 ? base : `${base}.${i}`;
+      if (names.has(name)) continue;
+      // a Docker daemon owns its images: the first runner keeps the volume of the earlier installs, each other has its own
+      await createContainer(corral, o, { name, image, token, images: i === 1 ? IMAGES : `${name}-docker` });
+      added.push(name); have++;
+      await corral.out(`${name}: started`, 'ok');
+    }
+  } else if (have > wanted) {
+    const runners = await runnersOfOrg(corral, o);
+    if (!runners) { await corral.out('The runners of the organization cannot be read, so whether they have a job is unknown: nothing removed. Authorize gh first.', 'warn'); return { added, removed, busy, have }; }
+    const rank = (c) => (c.name === base ? 1 : Number(c.name.slice(base.length + 1)));
+    for (const c of [...pool].sort((x, y) => rank(y) - rank(x))) {
+      if (have - c.slots < wanted) continue;
+      if (!await release(corral, o, runnersIn(runners, c.name))) { busy.push(c.name); continue; }
+      await dropContainer(corral, o, c.name);
+      removed.push(c.name); have -= c.slots;
+      await corral.out(`${c.name}: removed`, 'ok');
+    }
+  }
+  return { added, removed, busy, have };
+}
+
+/** Deletes registrations; false as soon as one has a job (GitHub refuses to delete a busy runner). */
+async function release(corral, o, list) {
+  if (list.some((r) => r.busy)) return false;
+  for (const r of list) {
+    const d = await api(corral, o, `orgs/${o.org}/actions/runners/${r.id}`, { method: 'DELETE' });
+    if (d.code && !/404|not found/i.test(why(d))) return false;
+  }
+  return true;
+}
+
 /** A runner container gone for good: stopped gently, removed with its volume, and its runner removed from the organization. */
 async function dropContainer(corral, o, name) {
   await sh(corral, 'docker', ['stop', '-t', '30', name], { timeout: 60000 });
@@ -194,7 +304,7 @@ async function dropContainer(corral, o, name) {
 }
 
 module.exports = {
-  LOCAL, describe, scopesOf,
+  LOCAL, describe, scopesOf, recommend,
 
   /** One click: gh asks the browser for the admin:org scope (needed to read and register the runners of the organization). */
   async authorize(_args, corral) {
@@ -222,7 +332,14 @@ module.exports = {
     const scopes = await scopesOf(corral, o);
     const admin = !!list || (scopes || []).includes('admin:org');
     const group = (json(await api(corral, o, `orgs/${o.org}/actions/runner-groups`))?.runner_groups || []).find((g) => g.default) || null;
-    const parallel = await parallelOf(corral);
+    const advice = docker ? recommend((await machineOf(corral)) || undefined) : null;
+    const pool = await poolOf(corral, here.filter((x) => x.container));
+    const capacity = pool.reduce((n, c) => n + c.slots, 0);
+    const wanted = await wantedOf(corral, advice);
+    const shared = pool.filter((c) => c.slots > 1);
+    const busy = online.filter((r) => r.busy).length;
+    const full = online.length > 0 && busy >= online.length;
+    const target = full ? Math.max(wanted, advice?.count || 1) : wanted; // a number chosen on purpose is only questioned when jobs wait
     const old = sw.repos.filter((r) => r.value === OLD_LOCAL);
     const onLocal = sw.repos.filter((r) => r.value === LOCAL);
     const priv = sw.repos.filter((r) => r.private);
@@ -240,16 +357,17 @@ module.exports = {
       ...sw.repos.map(rowOf),
       ...runners.map((r) => {
         const mine = here.find((x) => x.name.toLowerCase() === r.name.toLowerCase() || (x.container && r.name.toLowerCase().startsWith(`${x.name.toLowerCase()}-`)));
+        const own = mine?.container ? mine.name : r.name; // the commands of Docker take the container, not a runner inside it
         const linux = (r.labels || []).some((l) => l.name.toLowerCase() === 'linux');
         return {
           id: `runner:${r.id}`, tone: !linux ? 'warn' : r.status === 'online' ? (r.busy ? 'info' : 'ok') : 'warn',
           cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}${mine ? (mine.container ? ' · in a container on this computer' : ' · on this computer') : ''}${linux ? '' : ' · not Linux: the pipelines cannot run there'}` },
           actions: [
-            ...(mine && linux ? [{ label: r.status === 'online' ? 'Logs' : 'Start', text: true, icon: r.status === 'online' ? 'terminal' : 'play', command: 'start', args: { name: r.name } }] : []),
+            ...(mine && linux ? [{ label: r.status === 'online' ? 'Logs' : 'Start', text: true, icon: r.status === 'online' ? 'terminal' : 'play', command: 'start', args: { name: own } }] : []),
             ...(mine?.container ? [
-              { label: 'Update', text: true, icon: 'refresh', command: 'container', confirm: `Rebuild the image of ${r.name} and restart it? Its registration and its Docker images are kept.` },
-              ...(mine.state === 'running' ? [{ label: 'Stop', text: true, icon: 'stop', command: 'stop', args: { name: r.name } }] : []),
-              { label: 'Remove', text: true, icon: 'trash', command: 'drop', args: { name: r.name }, danger: true, confirm: `Remove ${r.name}: its container, its volume and its registration in ${o.org}? The Docker images stay for the next runner.` },
+              { label: 'Update', text: true, icon: 'refresh', command: 'container', confirm: 'Rebuild the image and restart the runners of this computer? Their registrations and Docker images are kept; a runner that has a job is left alone.' },
+              ...(mine.state === 'running' ? [{ label: 'Stop', text: true, icon: 'stop', command: 'stop', args: { name: own } }] : []),
+              { label: 'Remove', text: true, icon: 'trash', command: 'drop', args: { name: own }, danger: true, confirm: `Remove ${own}: its container, its volume and its registration in ${o.org}? The Docker images stay for the next runner.` },
             ] : []),
             ...(!linux ? [{ label: 'Remove', text: true, icon: 'trash', command: 'remove', args: { id: String(r.id), name: r.name }, danger: true, confirm: `Remove the runner ${r.name} from ${o.org}? The pipelines are written for Linux: install the Linux runner (in a container on this computer) instead.` }] : []),
           ],
@@ -265,10 +383,15 @@ module.exports = {
         cells: { what: `Runner group ${group.name}`, state: 'public repositories not allowed', detail: 'the jobs of the public repositories set to your runners stay queued' },
         actions: [{ label: 'Allow', text: true, icon: 'check', command: 'group', args: { id: String(group.id) }, confirm: `Let the runners of the group ${group.name} take the jobs of public repositories? Pull requests from forks still run on GitHub machines.` }],
       }] : []),
-      ...(here.some((x) => x.container) ? [{
-        id: 'system:parallel', tone: 'ok',
-        cells: { what: 'Jobs side by side', state: `${parallel}`, detail: 'one runner per job in the container of this computer: a pipeline has several jobs, with one runner they wait in turn (queued)' },
-        actions: [{ label: 'Change', text: true, icon: 'edit', command: 'parallel', fields: [{ id: 'count', label: 'Jobs side by side (1 to 8)', type: 'select', value: String(parallel), options: ['1', '2', '3', '4', '6', '8'] }] }],
+      ...(docker ? [{
+        id: 'system:parallel', tone: !capacity || (advice && capacity > advice.count) || capacity < wanted ? 'warn' : 'ok',
+        cells: { what: 'Runners on this computer', state: `${capacity} of ${wanted}`, detail: `${advice ? `recommended: ${advice.count} (${advice.why})` : 'the power of Docker here is unknown'}${advice && capacity > advice.count ? ' · more than recommended: the jobs may slow each other down' : ''}` },
+        actions: [{ label: 'Change', text: true, icon: 'edit', command: 'parallel', fields: [{ id: 'count', label: `Runners on this computer${advice ? ` (recommended: ${advice.count})` : ''}`, type: 'select', value: String(advice?.count || wanted), options: Array.from({ length: MAX_RUNNERS }, (_, i) => ({ value: String(i + 1), label: `${i + 1}${advice?.count === i + 1 ? ' (recommended)' : advice && i + 1 > advice.count ? ' (more than this computer carries well)' : ''}` })) }] }],
+      }] : []),
+      ...(shared.length ? [{
+        id: 'system:shared', tone: 'warn',
+        cells: { what: 'Older container', state: 'jobs share one Docker', detail: `${shared.map((c) => c.name).join(', ')}: two jobs that start a local Supabase at once collide on its ports; Update gives each runner its own Docker` },
+        actions: [{ label: 'Update', text: true, icon: 'refresh', command: 'container', confirm: 'Rebuild the runners of this computer, one container each? A runner that has a job is left alone.' }],
       }] : []),
       { id: 'system:gh', tone: admin ? 'ok' : 'warn', cells: { what: 'GitHub CLI', state: scopes === null ? 'not signed in' : admin ? 'can manage the runners' : 'missing the admin:org scope', detail: admin ? '' : 'one click: Authorize, then follow the terminal' }, actions: admin ? [] : [{ label: 'Authorize', text: true, icon: 'key', command: 'authorize' }] },
       { id: 'system:here', tone: docker ? 'ok' : 'warn', cells: { what: 'This computer', state: docker ? 'Docker ready' : 'no Docker', detail: docker ? `${corral.os.platform} ${corral.os.arch}` : 'the jobs that run in an image or start Supabase need Docker on the runner' }, actions: docker ? [] : [{ label: 'Install Docker', text: true, icon: 'download', command: 'docker' }] },
@@ -280,8 +403,9 @@ module.exports = {
         notes: [`${online.length} runner(s) "corral" online`, `${onLocal.length} of ${sw.repos.length} repositories on your runners`, sw.cached ? `repositories read ${ago(sw.at)}` : 'repositories read now'],
         columns: [{ id: 'what', label: 'Repository or machine' }, { id: 'state', label: 'Runs on', state: true }, { id: 'detail', label: 'Detail' }],
         rows,
-        problems: list ? [] : [scopes === null ? 'The GitHub CLI is not signed in: gh auth login, then Authorize' : `The runners of ${o.org} cannot be read: Authorize (admin:org), with an account that administers ${o.org}`],
+        problems: list ? (full ? [`Every runner is busy (${busy}/${online.length}): the next jobs wait.${capacity < target ? ` This computer can have ${target}: add runners below.` : ' This computer is at its recommended number: install a runner on another computer, or send some repositories to GitHub machines.'}`] : []) : [scopes === null ? 'The GitHub CLI is not signed in: gh auth login, then Authorize' : `The runners of ${o.org} cannot be read: Authorize (admin:org), with an account that administers ${o.org}`],
         actions: [
+          ...(docker && capacity < target && (capacity || online.length) ? [{ label: `Add runners (${capacity} → ${target})`, icon: 'plus', kind: 'primary', command: 'parallel', args: { count: String(target) } }] : []),
           { label: 'Tools of the runner', icon: 'tools', command: 'tools' },
           ...(old.length ? [{ label: `Update ${old.length} old setting(s)`, icon: 'sync', kind: 'primary', command: 'use', args: { ids: old.map((r) => r.name).join(','), mode: 'local' }, title: 'They ask for any self-hosted runner, Windows included: now Linux runners only' }] : []),
           { label: 'Private ones: my runners', icon: 'server', command: 'use', kind: 'primary', args: { scope: 'private', mode: 'local' }, confirm: `Run the ${priv.length} private repositories on your runners labelled "corral"?${none}` },
@@ -295,7 +419,7 @@ module.exports = {
           { label: 'Refresh', icon: 'refresh', command: 'status' },
           { label: 'Read the repositories again', icon: 'sync', command: 'status', args: { fresh: 'yes' }, title: 'Two calls to the forge per repository: only when something changed elsewhere' },
         ],
-        foot: 'The switch is the variable CORRAL_RUNS_ON of each repository, read by the pipelines Corral generates: nothing to regenerate. Default: the private repositories. A pull request from a fork always runs on GitHub machines.',
+        foot: 'The switch is the variable CORRAL_RUNS_ON of each repository, read by the pipelines Corral generates: nothing to regenerate. GitHub gives each waiting job to the first runner that is free, on this computer or another: on a second computer, open this screen and choose Install a runner here. Default: the private repositories. A pull request from a fork always runs on GitHub machines.',
       },
     };
   },
@@ -350,46 +474,70 @@ module.exports = {
   },
 
   /**
-   * On Windows and macOS: the Linux runner in a container of Docker (the pipelines are written for Linux), with its own
-   * Docker daemon and its images kept in a volume; restarted by Docker with the computer. The registration token goes
-   * into the container through its standard input, never an environment variable.
+   * The Linux runners in containers of Docker (the pipelines are written for Linux), as many as chosen or recommended,
+   * each with its own Docker daemon, so that two jobs never meet on a port or a container name; restarted by Docker with
+   * the computer. Run again, it rebuilds them (Update); one that has a job is left as it is.
    */
-  async container(args = {}, corral) {
+  async container(_args, corral) {
     const o = await orgOf(corral);
     const docker = await corral.exec('docker', ['info', '--format', '{{.OSType}}'], { timeout: 20000 }).catch(() => ({ code: 1, stdout: '' }));
     if (docker.code || !/linux/i.test(docker.stdout)) { await corral.out('Docker (with Linux containers) is needed: Install Docker, start it, then Install a runner here again.', 'warn'); return module.exports.status({}, corral); }
     const name = await nameOf(corral);
+    const advice = recommend((await machineOf(corral)) || undefined);
+    const wanted = await wantedOf(corral, advice);
     const existing = await containersHere(corral);
-    const others = existing.filter((c) => c.name !== name);
-    const update = existing.some((c) => c.name === name);
-    if (!update && !await corral.confirm(`Install the Linux runner of ${o.org} in a container on this computer (${name})?`, `The pipelines are written for Linux, so on this computer the runner lives in a Linux container of Docker, with its own Docker daemon for the jobs that need one (privileged container) and its images kept between runs. The official runner is downloaded inside it and checked against its SHA-256. It executes the jobs of your repositories: use a computer you trust.${others.length ? `\n\nReplaced and removed (container and runner): ${others.map((c) => c.name).join(', ')}` : ''}`)) return module.exports.status({}, corral);
-    const token = json(await api(corral, o, `orgs/${o.org}/actions/runners/registration-token`, { method: 'POST' }))?.token;
+    const others = existing.filter((c) => !inPool(c.name, name));
+    const mine = existing.filter((c) => inPool(c.name, name));
+    if (!mine.length && !await corral.confirm(`Install ${wanted} Linux runner(s) of ${o.org} in containers on this computer (${name})?`, `${advice ? `Recommended here: ${advice.count} (${advice.why}). The number can be changed at any time.\n\n` : ''}The pipelines are written for Linux, so each runner lives in a Linux container of Docker, with its own Docker daemon for the jobs that need one (privileged container) and its images kept between runs. The official runner is downloaded inside it and checked against its SHA-256. It executes the jobs of your repositories: use a computer you trust.${others.length ? `\n\nReplaced and removed (container and runner): ${others.map((c) => c.name).join(', ')}` : ''}`)) return module.exports.status({}, corral);
+    const token = await tokenOf(corral, o);
     if (!token) { await corral.out('No registration token: Authorize gh (admin:org) first.', 'warn'); return module.exports.status({}, corral); }
-    await corral.out('Building the image of the runner (a few minutes the first time)…', 'info');
-    const tools = await toolsOf(corral);
-    const IMAGE = imageOf(tools);
-    const b = await sh(corral, 'docker', ['build', '-t', IMAGE, '--build-arg', `TOOLSETS=${tools.toolsets.join(' ')}`, '--build-arg', `EXTRA_APT=${tools.apt || ''}`, path.join(__dirname, 'docker')], { timeout: 1800000 });
-    if (b.code) throw new Error(`docker build: ${why(b)}`);
+    const runners = await runnersOfOrg(corral, o);
+    if (existing.length && !runners) { await corral.out('The runners of the organization cannot be read, so whether they have a job is unknown: nothing changed. Authorize gh first.', 'warn'); return module.exports.status({}, corral); }
+    const image = await buildImage(corral);
     // the older runners of this computer (another name, from an earlier install) go: container, volume, registration
-    for (const c of others) await dropContainer(corral, o, c.name);
-    // the same one is replaced: stopped gently (the runner closes its session with GitHub), its registration kept
-    if (update) { await sh(corral, 'docker', ['stop', '-t', '30', name], { timeout: 60000 }); await sh(corral, 'docker', ['rm', '-f', name]); }
-    const r = await sh(corral, 'docker', ['run', '-d', '--name', name, '--restart', 'unless-stopped', '--privileged', '--label', 'corral.runner=1',
-      '-e', `CORRAL_URL=https://${o.host}/${o.org}`, '-e', `CORRAL_NAME=${name}`, '-e', `CORRAL_LABELS=${LABEL},linux`, '-e', `CORRAL_COUNT=${await parallelOf(corral)}`,
-      '-v', `${name}-runner:/runner`, '-v', `${IMAGES}:/var/lib/docker`, IMAGE]);
-    if (r.code) throw new Error(`docker run: ${why(r)}`);
-    const t = await sh(corral, 'docker', ['exec', '-i', name, 'sh', '-c', 'cat > /runner/.token'], { input: token });
-    if (t.code) throw new Error(`token: ${why(t)}`);
-    await corral.terminal(`runner ${name}`, [`docker logs -f --tail 80 ${name}`], { window: true });
-    await corral.out(`${name}: ${update ? 'rebuilt and restarted' : 'started'} in its container; its log is in the window (closing it does not stop the runner).`, 'ok');
+    const kept = [];
+    for (const c of others) {
+      if (await release(corral, o, runnersIn(runners || [], c.name))) await dropContainer(corral, o, c.name); else kept.push(c.name);
+    }
+    // each one is replaced: stopped gently (the runner closes its session with GitHub), its registration kept
+    for (const c of await poolOf(corral, mine)) {
+      // read again just before: a job may have started during the build
+      const list = runnersIn((await runnersOfOrg(corral, o)) || [{ name: c.name, busy: true }], c.name);
+      if (list.some((r) => r.busy)) { kept.push(c.name); continue; }
+      await sh(corral, 'docker', ['stop', '-t', '30', c.name], { timeout: 60000 });
+      await sh(corral, 'docker', ['rm', '-f', c.name]);
+      // an older container held several runners: its first one stays, the others become containers of their own
+      if (c.slots > 1) await release(corral, o, list.filter((r) => /-\d+$/.test(r.name.slice(c.name.length)) && !r.name.endsWith('-1')));
+      await createContainer(corral, o, { name: c.name, image, token, images: c.name === name ? IMAGES : `${c.name}-docker` });
+      await corral.out(`${c.name}: rebuilt and restarted`, 'ok');
+    }
+    if (kept.length) await corral.out(`${kept.join(', ')}: a job is running there, left as it is; Update again when it is done.`, 'warn');
+    const r = await scale(corral, o, wanted, { image, token });
+    if (!mine.length) await corral.terminal(`runner ${name}`, [`docker logs -f --tail 80 ${name}`], { window: true });
+    await corral.out(`${r.have} runner(s) on this computer; they take a job as soon as they are online (Logs on their line).`, 'ok');
     return module.exports.status({}, corral);
   },
 
-  /** How many jobs side by side; applied by Update (the container is rebuilt with that many runners). */
-  async parallel({ count = '3' }, corral) {
-    const n = Math.min(8, Math.max(1, parseInt(count, 10) || 3));
+  /** How many runners on this computer, applied at once: the missing ones are added, the ones too many removed when idle. */
+  async parallel({ count = '' }, corral) {
+    const o = await orgOf(corral);
+    const machine = await machineOf(corral);
+    if (!machine) { await corral.out('Docker does not answer: start it (or Install Docker), then try again.', 'warn'); return module.exports.status({}, corral); }
+    const advice = recommend(machine);
+    const n = Math.min(MAX_RUNNERS, Math.max(1, parseInt(count, 10) || advice.count));
+    const base = await nameOf(corral);
+    const pool = await poolOf(corral, (await containersHere(corral)).filter((c) => inPool(c.name, base)));
+    const have = pool.reduce((x, c) => x + c.slots, 0);
+    if (!have) { await corral.storage.set('parallel', n); return module.exports.container({}, corral); }
+    const detail = n > have
+      ? `Each one is a Linux container of Docker (privileged) with its own Docker daemon and its own images: count several GB of disk each, and a slower first job while it downloads them. The runners that work are not touched.${n > advice.count ? `\n\nMore than recommended for this computer (${advice.count}: ${advice.why}): the jobs may slow each other down or run out of memory.` : ''}`
+      : 'The last ones are removed: container, volumes and registration in the organization. A runner that has a job is left alone.';
+    if (n !== have && !await corral.confirm(`${n} runner(s) on this computer instead of ${have}?`, detail)) return module.exports.status({}, corral);
     await corral.storage.set('parallel', n);
-    await corral.out(`${n} job(s) side by side: Update the runner to apply`, 'ok');
+    const r = await scale(corral, o, n);
+    if (r.busy.length) await corral.out(`${r.busy.join(', ')}: a job is running there; choose the number again when it is done.`, 'warn');
+    if (n < r.have && !r.busy.length) await corral.out('An older container holds several runners: Update first, then choose the number again.', 'warn');
+    await corral.out(`${r.have} runner(s) on this computer`, 'ok');
     return module.exports.status({}, corral);
   },
 
@@ -417,7 +565,8 @@ module.exports = {
     if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(name)) throw new Error('Choose a container.');
     const o = await orgOf(corral);
     await dropContainer(corral, o, name);
-    if ((await corral.storage.get('name').catch(() => null)) === name) await corral.storage.set('name', null).catch(() => {});
+    // the name of the pool is forgotten only with its last container
+    if ((await corral.storage.get('name').catch(() => null)) === name && !(await containersHere(corral)).some((c) => c.name !== name && inPool(c.name, name))) await corral.storage.set('name', null).catch(() => {});
     await corral.out(`${name}: container, volume and runner removed (the Docker images stay for the next one)`, 'ok');
     return module.exports.status({}, corral);
   },

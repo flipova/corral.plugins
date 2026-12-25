@@ -177,6 +177,22 @@ test('release-flow: a self-hosted runner that is offline is said before anything
   assert.ok(flow.view.actions.some((x) => x.command === 'runners'));
 });
 
+test('release-flow: every runner that can take the jobs is busy, the way to add some is said', async () => {
+  const labels = (...l) => l.map((name) => ({ name }));
+  const corral = fakeCorral({
+    ecosystem: { problems: [], isolated: [], waves: [['a']], nodes: [{ name: 'a', dir: '/w/a', cloned: true, enabled: true, deps: [], dependents: [], wave: 0 }] },
+    release: { a: { latest: 'v1.0.0', commits: 2, bump: 'patch', tags: [{ name: 'v1.0.0', series: true, onForge: true }] } },
+    forge: { call: (repo, route) => ({
+      '/org/actions/variables/CORRAL_RUNS_ON': { value: '["self-hosted","linux","corral"]' },
+      '/org/actions/runners?per_page=100': { runners: [
+        { status: 'online', busy: true, labels: labels('self-hosted', 'Linux', 'corral') },
+        { status: 'online', busy: false, labels: labels('self-hosted', 'Windows', 'corral') }] },
+    })[route] || null },
+  });
+  const flow = await plugin.flow({}, corral);
+  assert.match(flow.view.problems[0], /^Every self-hosted runner is busy \(1\/1\): a waits .*Runners on this computer/);
+});
+
 test('release-flow: the local runner containers are started when the pipelines wait for a self-hosted runner', async () => {
   const corral = fakeCorral({
     exec: {

@@ -1,7 +1,7 @@
 {
   "id": "runners",
   "name": "CI runners",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -82,8 +82,8 @@
       },
       {
         "id": "container",
-        "title": "Install the Linux runner in a container",
-        "description": "On Windows and macOS: the runner in a Linux container of Docker.",
+        "title": "Install the Linux runners in containers",
+        "description": "The runners of this computer, each in a Linux container of Docker.",
         "hidden": true
       },
       {
@@ -162,15 +162,13 @@
       },
       {
         "id": "parallel",
-        "title": "Jobs side by side",
-        "description": "How many jobs the runner of this computer takes at the same time.",
-        "hidden": true,
+        "title": "Runners on this computer",
+        "description": "How many runners this computer has, each in its own container: as many jobs at the same time. Empty: the number recommended for its processors and memory.",
         "args": [
           {
             "id": "count",
-            "label": "Jobs",
-            "type": "text",
-            "required": true
+            "label": "Runners (1 to 16; empty: recommended)",
+            "type": "text"
           }
         ]
       },
@@ -242,8 +240,8 @@
           }
         },
         "container": {
-          "title": "Installer le runner Linux dans un conteneur",
-          "description": "Sous Windows et macOS : le runner dans un conteneur Linux de Docker."
+          "title": "Installer les runners Linux dans des conteneurs",
+          "description": "Les runners de cet ordinateur, chacun dans un conteneur Linux de Docker."
         },
         "remove": {
           "title": "Retirer un runner",
@@ -285,10 +283,10 @@
           }
         },
         "parallel": {
-          "title": "Jobs en parallèle",
-          "description": "Combien de jobs le runner de cet ordinateur prend en même temps.",
+          "title": "Runners sur cet ordinateur",
+          "description": "Combien de runners a cet ordinateur, chacun dans son conteneur : autant de jobs en même temps. Vide : le nombre recommandé selon ses processeurs et sa mémoire.",
           "args": {
-            "count": "Jobs"
+            "count": "Runners (1 à 16 ; vide : recommandé)"
           }
         },
         "group": {
