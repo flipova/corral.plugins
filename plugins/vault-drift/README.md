@@ -39,8 +39,7 @@ The vault plan says where each key belongs; a copy anywhere else is a duplicate,
 - **Publish**: a key missing on the forge, at another level or with another value is published alone
   (`corral vault publish --repo <r> --env <e> --only <KEY>`, the review of Corral first).
 - **Delete from the forge**: one line (an extra, a copy at the wrong level, a duplicate, an unused environment, a key
-  the vault does not have). **Delete the N that nothing reads** removes at once the extras, the duplicates no job reads
-  and the keys of unused environments. Corral asks first, naming each key. The organization level is never deleted
+  the vault does not have). **Delete selected candidates** removes only selected extras, duplicates considered redundant and keys of unused environments. Corral asks first, naming each key. The organization level is never deleted
   from here.
 
 - **Where**: Vault screen, next to Publish (the repository shown); Home (the whole fleet).
@@ -48,3 +47,14 @@ The vault plan says where each key belongs; a copy anywhere else is a duplicate,
   they run in), vault (where Publish sends each key and the comparison of variables, names only), corral (Publish).
 - **Values**: a forge never gives back the value of a secret, so secrets are compared by name and date; variables are
   compared with the vault by Corral, and no value of the vault reaches the plugin.
+
+## Filter and select
+
+Use the State, Repository, Kind, Level or Vault environment filters plus search. Tick individual rows or select
+the filtered results, then use **Delete selected candidates**, **Publish selection**, or **Copy / declare selection**.
+The delete operation rechecks the selected candidates and keeps organization-level entries, incomplete scans and
+rows that are not removable. It never silently falls back to all rows. Publication groups selected filled keys
+by repository and vault environment; Corral reviews each batch. Copying reads available variable values; secrets
+are declared to fill, because a forge never returns them. Existing vault values remain intact. Filter-scoped
+selection (hidden picks automatically discarded) needs the updated Corral table renderer; with older Corral,
+clear previous selections before changing filters. Limits: 200 deletions or 500 vault entries per batch.

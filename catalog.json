@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-24T15:57:47.594Z",
+  "updated": "2026-12-25T11:38:36.109Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -203,8 +203,8 @@
     {
       "id": "github-forge",
       "name": "GitHub forge",
-      "version": "1.1.0",
-      "description": "Publishes the vault (the Publish button of the Vault screen, when this plugin is enabled) to GitHub through the GitHub CLI without mixing the levels: repository (what every job reads, checks and installs included), environment (what only the deliveries read), organization (offered where GitHub allows it), and Dependabot for the secrets its updates need. Lists, changes and deletes the variables and secrets already on GitHub, and cleans up those neither the vault nor the pipeline knows.",
+      "version": "1.2.0",
+      "description": "Publishes the vault (the Publish button of the Vault screen, when this plugin is enabled) to GitHub through the GitHub CLI without mixing the levels: repository (what every job reads, checks and installs included), environment (what only the deliveries read), organization (offered where GitHub allows it), and Dependabot for the secrets its updates need. Lists, changes and deletes the variables and secrets already on GitHub, and cleans up those neither the vault nor the pipeline knows. The GitHub inventory supports filters and selection for targeted batch deletion and publishing.",
       "author": "Flipova",
       "engines": {
         "corral": ">=3.0.0"
@@ -217,7 +217,7 @@
         "vault.publish"
       ],
       "path": "plugins/github-forge",
-      "integrity": "sha256-NxPkrwq8uH++PH9hrnOjMLpgcEYXj8H6BR4sD4QHTdU=",
+      "integrity": "sha256-v9Nfsvk2pFzquMbdYXhGmEg/aMUdIooSkZ2D6bcV/fA=",
       "builtin": true,
       "versions": [
         {
@@ -229,6 +229,11 @@
           "version": "1.1.0",
           "integrity": "sha256-NxPkrwq8uH++PH9hrnOjMLpgcEYXj8H6BR4sD4QHTdU=",
           "date": "2026-12-24"
+        },
+        {
+          "version": "1.2.0",
+          "integrity": "sha256-v9Nfsvk2pFzquMbdYXhGmEg/aMUdIooSkZ2D6bcV/fA=",
+          "date": "2026-12-25"
         }
       ]
     },
@@ -404,8 +409,8 @@
     {
       "id": "vault-drift",
       "name": "Vault and forge",
-      "version": "2.1.0",
-      "description": "Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning deletes what nothing reads (one by one or all at once), publishes one key alone, and fills the vault from the table.",
+      "version": "2.2.0",
+      "description": "Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches.",
       "author": "Flipova",
       "engines": {
         "corral": ">=3.0.0"
@@ -421,7 +426,7 @@
         "home"
       ],
       "path": "plugins/vault-drift",
-      "integrity": "sha256-q+XzBt+8pxCDtKucLmUrv4mx/JMtUvhz6Ndb2DgcWPs=",
+      "integrity": "sha256-/yQ//p1uQwA4MxiRaDBkLZNt3uLu2vi6NKD/PGxf5LA=",
       "builtin": true,
       "versions": [
         {
@@ -433,6 +438,11 @@
           "version": "2.1.0",
           "integrity": "sha256-q+XzBt+8pxCDtKucLmUrv4mx/JMtUvhz6Ndb2DgcWPs=",
           "date": "2026-12-24"
+        },
+        {
+          "version": "2.2.0",
+          "integrity": "sha256-/yQ//p1uQwA4MxiRaDBkLZNt3uLu2vi6NKD/PGxf5LA=",
+          "date": "2026-12-25"
         }
       ]
     },
@@ -556,7 +566,7 @@
     {
       "id": "workflow-runs",
       "name": "Runs on the forge",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "description": "The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. Through Corral's forge client: GitHub, GitLab, Gitea and Forgejo, with the token of Corral; with an older Corral, gh and glab. A run in progress is never deleted.",
       "author": "Flipova",
       "engines": {
@@ -572,7 +582,7 @@
         "fleet"
       ],
       "path": "plugins/workflow-runs",
-      "integrity": "sha256-byIsYomStAQEmxzG/pAKtxsnfVhaCgacJ4sCgSgMg7Q=",
+      "integrity": "sha256-q48MROA2s1E3otlweTbIO0/9zPAadjRKrIMqGc1CYio=",
       "builtin": true,
       "versions": [
         {
@@ -594,6 +604,11 @@
           "version": "1.1.0",
           "integrity": "sha256-byIsYomStAQEmxzG/pAKtxsnfVhaCgacJ4sCgSgMg7Q=",
           "date": "2026-12-24"
+        },
+        {
+          "version": "1.1.1",
+          "integrity": "sha256-q48MROA2s1E3otlweTbIO0/9zPAadjRKrIMqGc1CYio=",
+          "date": "2026-12-25"
         }
       ]
     }

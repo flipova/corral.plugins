@@ -16,14 +16,32 @@
  *   stale       published more than DRIFT_STALE_DAYS days ago (default 180)
  *
  * Beside each key, its state in the vault for that environment: filled, empty (declared, no value yet) or absent.
- * The cleaning deletes what nothing reads (one by one, or all at once: Corral asks first, naming each key), publishes
- * one key alone (Publish of Corral with --only), fills the vault from the table, and copies into the vault a key only
+ * The cleaning deletes selected removable candidates (Corral asks first, naming each key), publishes
+ * selected keys at their planned locations, fills the vault from the table, and copies into the vault a key only
  * the forge holds (a variable with its value; a secret typed again, a forge never gives it back). Never the organization level.
  * Names and dates only: a secret cannot be read back from a forge, and the plugin never sees a value of the vault.
  */
 const ENVS = ['staging', 'prod'];
 const ENV_OF = { staging: 'staging', prod: 'production' };
 const DAY = 86400000;
+const refId = (level, environment, key, kind) => JSON.stringify([level, environment || '', key, kind]);
+const rowId = x => encodeURIComponent(JSON.stringify([x.repo, x.env, x.level, x.key, x.kind, x.state, x.at?.level, x.at?.environment, x.at?.kind, x.updated || '']));
+const safeRemove = x => ['extra', 'duplicate', 'unused'].includes(x.state) && !x.relevant && x.at && ['repository', 'environment', 'dependabot'].includes(x.at.level);
+const publishable = x => ['missing', 'elsewhere', 'different'].includes(x.state) && x.env && x.vault === 'filled';
+const fillable = x => x.env && x.vault !== 'filled';
+const unique = (rows, key) => [...new Map(rows.map(x => [key(x), x])).values()];
+async function selected(args, corral) {
+  const ids = new Set(String(args.ids || '').split(',').filter(Boolean));
+  if (!ids.size) throw Error('Select at least one row first.');
+  const snapshot = await corral.storage.get('selection');
+  const rows = (snapshot?.rows || []).filter(r => ids.has(r.id));
+  if (rows.length !== ids.size) throw Error('The selection is out of date. Read again and select the rows.');
+  return { rows, last: snapshot.last };
+}
+async function reportSkipped(corral, total, eligible) {
+  if (total > eligible) await corral.out(`${total - eligible} selected row(s) not eligible for this action (kept).`, 'warn');
+}
+
 
 const needForge = (corral) => { if (!corral.forge) throw new Error('This plugin needs a newer Corral (the forge API, permission forge): update Corral.'); };
 
@@ -31,7 +49,7 @@ const needForge = (corral) => { if (!corral.forge) throw new Error('This plugin 
 async function published(corral, repo) {
   const r = await corral.forge.keys(repo);
   const found = {};
-  for (const x of r.keys || []) found[`${x.level}:${x.environment || ''}:${x.key}`] = { level: x.level, environment: x.environment || '', key: x.key, kind: x.kind, updated: x.updated || '', value: x.kind === 'variable' ? x.value : undefined };
+  for (const x of r.keys || []) found[refId(x.level, x.environment, x.key, x.kind)] = { level: x.level, environment: x.environment || '', key: x.key, kind: x.kind, updated: x.updated || '', value: x.kind === 'variable' ? x.value : undefined };
   return { found, problems: r.problems || [], label: r.label || 'the forge', kind: r.kind };
 }
 
@@ -69,7 +87,8 @@ function drift({ repo, slug, plans, found, inVault, used = null, settings = '', 
   const seen = new Set();
   const covered = new Set();
   const age = (d) => (d ? Math.floor((now - Date.parse(d)) / DAY) : null);
-  const at = (level, env, key) => found[`${level}:${env}:${key}`];
+  const byRef = new Map(Object.values(found).map(f => [refId(f.level, f.environment, f.key, f.kind), f]));
+  const at = (level, env, key, kind) => byRef.get(refId(level, env, key, kind));
   const where = (level, env) => (level === 'environment' ? `environment ${env}` : level);
   const push = (row) => { const old = row.updated ? age(row.updated) : null; const stale = old !== null && old > staleDays; rows.push({ ...row, repo, slug, age: old, stale, url: settings }); };
   for (const env of ENVS) {
@@ -78,44 +97,45 @@ function drift({ repo, slug, plans, found, inVault, used = null, settings = '', 
     for (const e of plan.entries) {
       const level = e.level === 'environment' ? 'environment' : 'repository';
       const target = level === 'environment' ? e.environment : '';
-      const id = `${level}:${target}:${e.key}`;
+      const kind = e.secret ? 'secret' : 'variable';
+      const id = refId(level, target, e.key, kind);
       if (seen.has(id)) continue;
       seen.add(id);
-      const here = at(level, target, e.key);
-      const org = level === 'repository' && at('organization', '', e.key);
-      const other = level === 'environment' ? at('repository', '', e.key) : ENVS.map((x) => at('environment', ENV_OF[x], e.key)).find(Boolean);
+      const here = at(level, target, e.key, kind);
+      const org = level === 'repository' && at('organization', '', e.key, kind);
+      const other = level === 'environment' ? at('repository', '', e.key, kind) : ENVS.map((x) => at('environment', ENV_OF[x], e.key, kind)).find(Boolean);
       const base = { key: e.key, env, kind: e.secret ? 'secret' : 'variable', level: where(level, target) };
       if (here) push({ ...base, state: 'published', updated: here.updated, compare: here.kind === 'variable' ? { repo, key: e.key, env, value: here.value ?? '' } : null });
       else if (org) push({ ...base, state: 'published', detail: 'by the organization', updated: org.updated });
-      else if (other) { covered.add(`${other.level}:${other.environment}:${e.key}`); push({ ...base, state: 'elsewhere', detail: `found at the ${where(other.level, other.environment)} level`, updated: other.updated, at: { level: other.level, environment: other.environment, kind: other.kind } }); }
+      else if (other) { covered.add(refId(other.level, other.environment, e.key, other.kind)); push({ ...base, state: 'elsewhere', detail: `found at the ${where(other.level, other.environment)} level`, updated: other.updated, at: { level: other.level, environment: other.environment, kind: other.kind } }); }
       else push({ ...base, state: 'missing' });
       if (e.dependabot) {
-        const d = at('dependabot', '', e.key);
-        seen.add(`dependabot::${e.key}`);
-        push({ ...base, level: 'dependabot', state: d ? 'published' : 'missing', updated: d?.updated });
+        const d = at('dependabot', '', e.key, 'secret');
+        seen.add(refId('dependabot', '', e.key, 'secret'));
+        push({ ...base, kind: 'secret', level: 'dependabot', state: d ? 'published' : 'missing', updated: d?.updated });
       }
     }
     for (const m of plan.missing || []) {
-      if (seen.has(`missing:${m.key}`)) continue;
-      seen.add(`missing:${m.key}`);
-      const anywhere = Object.values(found).find((f) => f.key === m.key);
+      if (seen.has(`missing:${m.key}:${m.kind}`)) continue;
+      seen.add(`missing:${m.key}:${m.kind}`);
+      const anywhere = Object.values(found).find((f) => f.key === m.key && f.kind === m.kind);
       push({ key: m.key, env, kind: m.kind, level: anywhere ? where(anywhere.level, anywhere.environment) : '', state: 'novault', detail: anywhere ? 'on the forge only' : 'nowhere', updated: anywhere?.updated, onGithub: !!anywhere, at: anywhere ? { level: anywhere.level, environment: anywhere.environment, kind: anywhere.kind } : null });
-      if (anywhere) covered.add(`${anywhere.level}:${anywhere.environment}:${m.key}`);
+      if (anywhere) covered.add(refId(anywhere.level, anywhere.environment, m.key, anywhere.kind));
     }
   }
   // where the vault puts each key, over the environments: the other copies on the forge are duplicates
   const planned = {};
-  for (const env of ENVS) for (const e of plans[env]?.entries || []) (planned[e.key] ||= []).push({ env, level: e.level === 'environment' ? 'environment' : 'repository', environment: e.level === 'environment' ? e.environment : '', dependabot: !!e.dependabot });
+  for (const env of ENVS) for (const e of plans[env]?.entries || []) (planned[JSON.stringify([e.key, e.secret ? 'secret' : 'variable'])] ||= []).push({ env, level: e.level === 'environment' ? 'environment' : 'repository', environment: e.level === 'environment' ? e.environment : '', dependabot: !!e.dependabot });
   const known = new Set([...rows.map((r) => r.key), ...inVault]);
   for (const f of Object.values(found)) {
-    const id = `${f.level}:${f.environment}:${f.key}`;
+    const id = refId(f.level, f.environment, f.key, f.kind);
     if (seen.has(id) || covered.has(id)) continue;
     const at = { level: f.level, environment: f.environment, kind: f.kind };
     const unusedEnv = f.level === 'environment' && used && !used.includes(f.environment);
-    const plan = planned[f.key];
+    const plan = planned[JSON.stringify([f.key, f.kind])];
     if (f.level === 'organization') {
       // shared by every repository: never deleted from here; said when this repository overrides it
-      const over = plan && Object.values(found).find((x) => x.key === f.key && x.level !== 'organization' && seen.has(`${x.level}:${x.environment}:${x.key}`));
+      const over = plan && Object.values(found).find((x) => x.key === f.key && x.kind === f.kind && x.level !== 'organization' && seen.has(refId(x.level, x.environment, x.key, x.kind)));
       if (over) push({ key: f.key, env: '', kind: f.kind, level: 'organization', state: 'duplicate', relevant: true, detail: `overridden by the ${where(over.level, over.environment)} copy of this repository: kept, shared by the others`, updated: f.updated });
       continue;
     }
@@ -167,7 +187,7 @@ module.exports = {
     const staleDays = Number(await corral.env('DRIFT_STALE_DAYS')) || 180;
     await corral.storage.set('last', { repo: repo || '' });
     const fleet = (await corral.fleet()).filter((r) => r.cloned && r.enabled !== false && (!repo || r.name === repo));
-    const inventory = await corral.vault.inventory().catch(() => []);
+    const inventory = await corral.vault.inventory();
     const shared = new Set((inventory.find((s) => s.scope === 'shared')?.keys || []).map((k) => k.key));
     await corral.out(`Reading the forge for ${fleet.length} repositories…`, 'dim');
     const results = await pool(fleet, 4, async (r) => {
@@ -178,9 +198,9 @@ module.exports = {
       for (const env of ENVS) plans[env] = await corral.vault.targets(r.name, env).catch(() => null);
       const [{ found, problems }, used] = await Promise.all([published(corral, r.name), environmentsOf(corral, r.dir).catch(() => null)]);
       const inVault = new Set([...shared, ...(inventory.find((s) => s.scope === r.name)?.keys || []).map((k) => k.key)]);
-      return { repo: r.name, slug, forge: info.label, rows: drift({ repo: r.name, slug, plans, found, inVault, used, settings: info.settings, staleDays }), problems };
+      return { repo: r.name, slug, forge: info.label, complete: ENVS.every(e => plans[e]) && !problems.length, rows: drift({ repo: r.name, slug, plans, found, inVault, used, settings: info.settings, staleDays }), problems };
     });
-    const all = results.flatMap((x) => x.rows || []);
+    const all = results.flatMap((x) => (x.rows || []).map(r => ({ ...r, complete: x.complete })));
     // variables: their value on the forge against the vault, compared by Corral (no value comes back)
     const compares = all.filter((x) => x.compare);
     if (compares.length) {
@@ -193,7 +213,7 @@ module.exports = {
       x.vault = v?.state || '';
       x.scope = v?.scope || x.repo;
     }
-    const rows = all.map((x, i) => {
+    const rows = all.map((x) => {
       const actions = [];
       const onForge = x.state === 'novault' && x.onGithub && x.env && x.at;
       if (onForge)
@@ -208,13 +228,13 @@ module.exports = {
           confirm: `${x.key} · ${x.scope} · ${x.env}: written into the vault by Corral`, fields: [{ id: 'value', label: `${x.key} (${x.env})`, type: x.kind === 'secret' ? 'password' : 'text' }] });
       if (['missing', 'elsewhere', 'different'].includes(x.state) && x.env && x.vault === 'filled')
         actions.push({ label: 'Publish', icon: 'upload', command: 'publish', args: { repo: x.repo, env: x.env, key: x.key } });
-      if (x.at && ['extra', 'elsewhere', 'novault', 'duplicate', 'unused'].includes(x.state) && x.at.level !== 'organization')
+      if (x.complete && x.at && ['extra', 'elsewhere', 'novault', 'duplicate', 'unused'].includes(x.state) && x.at.level !== 'organization')
         actions.push({ label: 'Delete from the forge', icon: 'trash', command: 'remove', args: { repo: x.repo, key: x.key, level: x.at.level, environment: x.at.environment || '', kind: x.at.kind } });
       return {
-        id: `${x.repo}|${x.env}|${x.level}|${x.key}|${i}`,
+        id: rowId(x),
         tone: x.state === 'duplicate' && x.relevant ? 'info' : x.state === 'published' && x.stale ? 'warn' : x.state === 'published' && x.vault === 'empty' ? 'warn' : TONE[x.state],
         url: x.url, urlTitle: 'Secrets and variables on the forge',
-        facets: { state: [x.state, ...(x.stale ? ['stale'] : []), ...(x.vault && x.vault !== 'filled' ? ['vault-' + x.vault] : [])], repo: x.repo },
+        facets: { state: [x.state, ...(x.stale ? ['stale'] : []), ...(x.vault && x.vault !== 'filled' ? ['vault-' + x.vault] : [])], repo: x.repo, kind: x.kind, level: x.level, env: x.env || 'none' },
         actions,
         cells: {
           key: x.key, repo: x.repo, env: x.env || '·', level: x.level || '·',
@@ -225,18 +245,21 @@ module.exports = {
       };
     });
     // what nothing reads: extras, duplicates no job reads, keys of an environment no pipeline runs in
-    const extras = all.filter((x) => ['extra', 'duplicate', 'unused'].includes(x.state) && !x.relevant && x.at && x.at.level !== 'organization');
-    await corral.storage.set('extras', extras.map((x) => ({ repo: x.repo, key: x.key, ...x.at })));
+    const records = unique(all.map(x => ({ id: rowId(x), repo: x.repo, key: x.key, env: x.env, scope: x.scope, kind: x.kind, at: x.at, state: x.state, vault: x.vault, removable: !!(x.complete && safeRemove(x)), publishable: !!publishable(x), fillable: !!fillable(x) })), x => x.id);
+    await corral.storage.set('selection', { last: { repo: repo || '' }, rows: records });
     const count = (s) => all.filter((x) => x.state === s).length;
     const skipped = results.filter((x) => x.skipped || x.error).map((x) => `${x.repo}: ${x.skipped || x.error}`);
-    const problems = results.flatMap((x) => (x.problems || []).map((p) => `${x.repo}: ${p}`));
+    const problems = results.flatMap((x) => [...(x.problems || []).map((p) => `${x.repo}: ${p}`), ...(x.rows && !x.complete ? [`${x.repo}: incomplete scan, deletion disabled`] : [])]);
     return {
       view: {
-        kind: 'table', title: 'Vault and forge', icon: 'lock',
+        kind: 'table', title: 'Vault and forge', icon: 'lock', select: true, selectionScope: 'visible',
         notes: [`${fleet.length} repositories`, `${count('missing')} missing, ${count('novault')} not in the vault, ${count('different')} different, ${count('elsewhere')} elsewhere, ${all.filter((x) => x.state === 'duplicate' && !x.relevant).length} duplicate, ${count('unused')} in an unused environment, ${count('extra')} extra`, `${all.filter((x) => x.vault === 'empty').length} empty in the vault`, `${all.filter((x) => x.stale).length} older than ${staleDays} days`],
         filters: [
           { id: 'state', label: 'State', options: Object.keys(LABEL).map((k) => ({ value: k, label: LABEL[k] })).concat([{ value: 'stale', label: `older than ${staleDays} days` }, { value: 'vault-empty', label: 'empty in the vault' }, { value: 'vault-absent', label: 'absent from the vault' }]) },
           { id: 'repo', label: 'Repository', options: [...new Set(all.map((x) => x.repo))].sort().map((x) => ({ value: x, label: x })) },
+          { id: 'kind', label: 'Kind', options: ['secret', 'variable'].map(x => ({ value: x, label: x })) },
+          { id: 'level', label: 'Level', options: [...new Set(all.map(x => x.level).filter(Boolean))].sort().map(x => ({ value: x, label: x })) },
+          { id: 'env', label: 'Vault environment', options: [...ENVS, 'none'].map(x => ({ value: x, label: x })) },
         ],
         columns: [{ id: 'key', label: 'Key', mono: true }, { id: 'repo', label: 'Repository' }, { id: 'env', label: 'Env' }, { id: 'level', label: 'Level' }, { id: 'state', label: 'Forge', state: true }, { id: 'vault', label: 'Vault', state: true }, { id: 'kind', label: 'Kind' }, { id: 'updated', label: 'Published' }],
         rows,
@@ -244,9 +267,11 @@ module.exports = {
         empty: 'Nothing to compare: no cloned repository of the fleet.',
         actions: [
           { label: 'Read again', icon: 'refresh', command: 'check', args: repo ? { repo } : {} },
-          ...(extras.length ? [{ label: `Delete the ${extras.length} that nothing reads`, icon: 'trash', command: 'cleanup', args: {} }] : []),
+          { label: 'Delete selected candidates', icon: 'trash', kind: 'danger', command: 'cleanup', selection: true, title: 'Only selected removable extras, duplicates and unused environments; organization or incomplete scans are kept.' },
+          { label: 'Publish selection', icon: 'upload', command: 'publish-selected', selection: true, title: 'Publish selected filled keys needing publication, grouped by repository and environment.' },
+          { label: 'Copy / declare selection', icon: 'download', command: 'fill-selected', selection: true, title: 'Copy selected variable values when available; declare secrets to fill without replacing a value.' },
         ],
-        foot: 'GitHub, GitLab, Gitea or Forgejo, through Corral. Secrets cannot be read back from a forge: they are compared by name and date; variables are compared with the vault by Corral, without any value reaching the plugin. Duplicate: a second copy of a key the vault puts elsewhere (an environment copy overrides the repository one, the repository one overrides the organization); one that no job reads can go. Unused environment: no workflow of the repository runs in it. Delete asks Corral first and never touches the organization level.',
+        foot: 'Filter the table, then tick individual rows or the header checkbox. Bulk operations affect selected eligible rows only. GitHub, GitLab, Gitea or Forgejo, through Corral. Secrets cannot be read back from a forge: they are compared by name and date; variables are compared with the vault by Corral, without any value reaching the plugin. Duplicate: a second copy of a key the vault puts elsewhere (an environment copy overrides the repository one, the repository one overrides the organization); one that no job reads can go. Unused environment: no workflow of the repository runs in it. Delete asks Corral first and never touches the organization level.',
       },
     };
   },
@@ -296,14 +321,69 @@ module.exports = {
     return module.exports.check(await corral.storage.get('last') || {}, corral);
   },
 
-  /** Deletes from the forge everything of the last check that nothing reads (one confirmation for all), then the check again. */
-  async cleanup(_args, corral) {
+  /** One reviewed batch from the selection, with a fresh eligibility check. */
+  async cleanup(args, corral) {
     needForge(corral);
-    const extras = (await corral.storage.get('extras')) || [];
-    if (!extras.length) return module.exports.check(await corral.storage.get('last') || {}, corral);
-    const r = await corral.forge.remove(extras);
+    const { rows, last } = await selected(args, corral);
+    const wanted = new Set(rows.filter(x => x.removable).map(x => x.id));
+    await module.exports.check(last, corral);
+    const current = (await corral.storage.get('selection')).rows;
+    const eligible = current.filter(x => wanted.has(x.id) && x.removable);
+    await reportSkipped(corral, rows.length, eligible.length);
+    const entries = unique(eligible.map(x => ({ repo: x.repo, key: x.key, ...x.at })), x => JSON.stringify([x.repo, x.key, x.level, x.environment, x.kind]));
+    if (!entries.length) return module.exports.check(last, corral);
+    if (entries.length > 200) throw Error('Select at most 200 removable entries per operation (Corral API limit).');
+    const r = await corral.forge.remove(entries);
     for (const f of r.failed || []) await corral.out(`${f.repo} ${f.key}: not deleted (${f.why})`, 'bad');
-    await corral.out(`${r.removed?.length || 0} of ${extras.length} deleted from the forge`, (r.removed?.length || 0) === extras.length ? 'ok' : 'warn');
-    return module.exports.check(await corral.storage.get('last') || {}, corral);
+    await corral.out(`${r.removed?.length || 0} of ${entries.length} deleted from the forge`, r.removed?.length === entries.length ? 'ok' : 'warn');
+    return module.exports.check(last, corral);
+  },
+
+  async 'publish-selected'(args, corral) {
+    needForge(corral);
+    const { rows, last } = await selected(args, corral);
+    const eligible = rows.filter(x => x.publishable);
+    await reportSkipped(corral, rows.length, eligible.length);
+    const groups = new Map();
+    for (const x of eligible) {
+      const id = JSON.stringify([x.repo, x.env]);
+      if (!groups.has(id)) groups.set(id, new Set());
+      groups.get(id).add(x.key);
+    }
+    for (const [id, keys] of groups) {
+      const [repo, env] = JSON.parse(id);
+      try {
+        const r = await corral.forge.publish(repo, env, [...keys], 'Publish selected rows of Vault and forge');
+        await corral.out(`${repo} · ${env}: ${r.sent?.length || 0}/${keys.size} sent; ${r.failed?.length || 0} failed, ${r.empty?.length || 0} empty`, r.sent?.length === keys.size ? 'ok' : 'warn');
+        for (const f of r.failed || []) await corral.out(`${f.key}: ${f.why}`, 'bad');
+      } catch (e) { await corral.out(`${repo} · ${env}: ${e.message}`, 'bad'); }
+    }
+    return module.exports.check(last, corral);
+  },
+
+  async 'fill-selected'(args, corral) {
+    needForge(corral);
+    const { rows, last } = await selected(args, corral);
+    const eligible = unique(rows.filter(x => x.fillable), x => JSON.stringify([x.scope, x.key, x.env]));
+    await reportSkipped(corral, rows.length, eligible.length);
+    if (eligible.length > 500) throw Error('Select at most 500 entries per operation (Corral API limit).');
+    const entries = [], remote = new Map();
+    for (const x of eligible) {
+      let value = '';
+      if (x.state === 'novault' && x.at?.kind === 'variable') {
+        try {
+          if (!remote.has(x.repo)) remote.set(x.repo, await corral.forge.keys(x.repo));
+          const found = remote.get(x.repo).keys?.find(k => k.key === x.key && k.kind === 'variable' && k.level === x.at.level && (k.environment || '') === (x.at.environment || ''));
+          if (!found || typeof found.value !== 'string') { await corral.out(`${x.repo} · ${x.key}: variable unavailable, skipped.`, 'warn'); continue; }
+          value = found.value;
+        } catch { await corral.out(`${x.repo} · ${x.key}: forge unavailable, skipped.`, 'warn'); continue; }
+      }
+      entries.push({ scope: x.scope || x.repo, key: x.key, env: x.env, secret: x.kind === 'secret', value });
+    }
+    if (entries.length) {
+      const r = await corral.vault.fill(entries);
+      await corral.out(`${r.set?.length || 0} written, ${r.pending?.length || 0} declared, ${r.kept?.length || 0} kept.`, 'ok');
+    }
+    return module.exports.check(last, corral);
   },
 };

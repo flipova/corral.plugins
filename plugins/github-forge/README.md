@@ -14,3 +14,14 @@ Commands: `publish`, `remote` (every level of a repository compared with the vau
 Permissions: `process` (gh, git), `vault`.
 
 Publish takes `--only KEY[,KEY]` (from `corral vault publish --only`): these keys alone, still with the review and the confirmation.
+
+## Filtered inventory and batch actions
+
+**On GitHub…** opens the inventory table. Filter by state (including duplicate outside a planned level,
+multiple copies, missing or extra), kind, level or environment; search by name. Tick individual rows or
+select all filtered results. **Delete selection** lists the exact secret/variable and level before deleting;
+organization entries and a selection that would delete every copy of a duplicated key are kept. **Publish
+selection** uses selected names present in the vault, your chosen vault environment and their planned levels.
+**Clean up GitHub** opens the same table filtered to extras; it does not delete anything automatically.
+Filter-scoped selection needs the updated Corral table renderer; on older Corral clear old picks before
+changing filters. A multiple-copy key is not necessarily a redundant key, so inspect its plan before deletion.

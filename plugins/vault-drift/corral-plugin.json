@@ -1,8 +1,8 @@
 {
   "id": "vault-drift",
   "name": "Vault and forge",
-  "version": "2.1.0",
-  "description": "Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning deletes what nothing reads (one by one or all at once), publishes one key alone, and fills the vault from the table.",
+  "version": "2.2.0",
+  "description": "Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches.",
   "author": "Flipova",
   "main": "index.cjs",
   "engines": {
@@ -48,14 +48,26 @@
       },
       {
         "id": "cleanup",
-        "title": "Delete what nothing reads",
-        "description": "Extras, duplicates no job reads and keys of unused environments, deleted from the forge in one confirmation.",
+        "title": "Delete selected candidates",
+        "description": "Selected eligible extras, duplicates and unused environments; one confirmation, organization entries kept.",
         "hidden": true
       },
       {
         "id": "import",
         "title": "Copy to the vault",
         "description": "A key only the forge holds, brought into the vault (a variable with its value, a secret typed again).",
+        "hidden": true
+      },
+      {
+        "id": "publish-selected",
+        "title": "Publish selected rows",
+        "description": "Publish selected rows after review.",
+        "hidden": true
+      },
+      {
+        "id": "fill-selected",
+        "title": "Copy or declare the selected rows",
+        "description": "Copy or declare the selected rows after review.",
         "hidden": true
       }
     ],
@@ -77,7 +89,7 @@
   "l10n": {
     "fr": {
       "name": "Coffre et forge",
-      "description": "Compare le coffre avec ce qui est réellement publié sur la forge de chaque dépôt, GitHub, GitLab, Gitea ou Forgejo (secrets et variables du dépôt, de ses environnements, de Dependabot et de l’organisation) : manquant, pas à son niveau, valeur différente, lu par les workflows mais absent du coffre, en double (et si la copie est lue ou non), dans un environnement où aucun pipeline ne tourne, en trop, publié il y a longtemps. À côté de chaque clé, son état dans le coffre (remplie, vide, absente) ; le ménage supprime ce que rien ne lit (une à une ou tout d’un coup), publie une seule clé, et remplit le coffre depuis le tableau.",
+      "description": "Compare le coffre avec ce qui est réellement publié sur la forge de chaque dépôt, GitHub, GitLab, Gitea ou Forgejo (secrets et variables du dépôt, de ses environnements, de Dependabot et de l’organisation) : manquant, pas à son niveau, valeur différente, lu par les workflows mais absent du coffre, en double (et si la copie est lue ou non), dans un environnement où aucun pipeline ne tourne, en trop, publié il y a longtemps. À côté de chaque clé, son état dans le coffre (remplie, vide, absente) ; le ménage présente les candidats à supprimer, publie les clés sélectionnées et remplit le coffre depuis le tableau. Filtrez et sélectionnez les lignes pour supprimer les candidats éligibles, publier les clés ou copier/déclarer les entrées manquantes en masse.",
       "commands": {
         "check": {
           "title": "Coffre et forge",
@@ -99,12 +111,20 @@
           "description": "Un secret ou une variable supprimé de la forge (jamais au niveau de l’organisation)."
         },
         "cleanup": {
-          "title": "Supprimer ce que rien ne lit",
-          "description": "Le surplus, les doublons qu’aucun job ne lit et les clés d’environnements inutilisés, supprimés de la forge en une confirmation."
+          "title": "Supprimer les candidats sélectionnés",
+          "description": "Uniquement les lignes sélectionnées éligibles ; le niveau organisation reste intact."
         },
         "import": {
           "title": "Copier dans le coffre",
           "description": "Une clé que seule la forge contient, ramenée dans le coffre (une variable avec sa valeur, un secret saisi à nouveau)."
+        },
+        "publish-selected": {
+          "title": "Publier la sélection",
+          "description": "Publier la sélection après vérification."
+        },
+        "fill-selected": {
+          "title": "Copier ou déclarer la sélection",
+          "description": "Copier ou déclarer la sélection après vérification."
         }
       },
       "actions": {
