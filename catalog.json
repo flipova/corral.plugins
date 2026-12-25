@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-25T19:50:41.597Z",
+  "updated": "2026-12-25T19:54:57.532Z",
   "plugins": [
     {
       "id": "branch-ops",
