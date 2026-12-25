@@ -252,11 +252,14 @@ async function poolOf(corral, containers) {
 const runnersOfOrg = async (corral, o) => json(await api(corral, o, `orgs/${o.org}/actions/runners?per_page=100`))?.runners || null;
 const runnersIn = (runners, name) => runners.filter((r) => r.name.toLowerCase() === name.toLowerCase() || r.name.toLowerCase().startsWith(`${name.toLowerCase()}-`));
 
+const SHARED = 'corral-ci-environments';
 /** Creates the container of one runner and gives it its registration token (standard input, never an environment variable). */
 async function createContainer(corral, o, { name, image, token, images }) {
   const r = await sh(corral, 'docker', ['run', '-d', '--name', name, '--restart', 'unless-stopped', '--privileged', '--label', 'corral.runner=1',
     '-e', `CORRAL_URL=https://${o.host}/${o.org}`, '-e', `CORRAL_NAME=${name}`, '-e', `CORRAL_LABELS=${LABEL},linux`, '-e', 'CORRAL_COUNT=1',
-    '-v', `${name}-runner:/runner`, '-v', `${images}:/var/lib/docker`, image]);
+    '-v', `${name}-runner:/runner`, '-v', `${images}:/var/lib/docker`,
+    // the installed environments and the npm cache, shared by the runners of this computer: what one installed, the others put back
+    '-v', `${SHARED}:/corral-ci`, '-e', 'CORRAL_ENV_STORE=/corral-ci/env', '-e', 'NPM_CONFIG_CACHE=/corral-ci/npm', image]);
   if (r.code) throw new Error(`docker run ${name}: ${why(r)}`);
   const t = await sh(corral, 'docker', ['exec', '-i', name, 'sh', '-c', 'cat > /runner/.token'], { input: token });
   if (t.code) throw new Error(`token of ${name}: ${why(t)}`);

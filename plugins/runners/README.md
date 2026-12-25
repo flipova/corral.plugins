@@ -28,3 +28,5 @@ Where the pipelines run: GitHub's machines (minutes counted for private reposito
 - **Docker** on the runner is needed by the jobs that run in an image and by the local Supabase of the backend.
 - **Permissions**: process (gh, docker, the runner), network (the release of the runner), files (the runners installed in the workspace, under .runners).
 - **Needs**: the GitHub CLI signed in with an account that administers the organization; the status offers Authorize when the admin:org scope is missing, and Install Docker when Docker is.
+
+The runners of a computer share a Docker volume (`corral-ci-environments`): the environments kept by `ci/lib/node-install` and the npm cache. What one runner installed, another puts back. It applies to the runners created from version 1.12; an older one keeps its environments in its own volume until it is removed and added again.

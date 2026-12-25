@@ -1,7 +1,7 @@
 {
   "id": "ci-graph",
   "name": "Pipeline graph",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept.",
   "author": "Flipova",
   "main": "index.cjs",
