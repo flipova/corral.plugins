@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-25T16:54:16.901Z",
+  "updated": "2026-12-25T17:37:36.406Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -633,7 +633,7 @@
     {
       "id": "work-accounts",
       "name": "Work Accounts",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "description": "Multi-forge work profiles with verified credentials, explicit API switching, access and quota checks and repository-local Git identities.",
       "author": "Flipova",
       "engines": {
@@ -648,12 +648,17 @@
         "home"
       ],
       "path": "plugins/work-accounts",
-      "integrity": "sha256-gwJ5lKfaeiPBs6o+pcfqXdohj0Ho5olbjK6ywjV7gzs=",
+      "integrity": "sha256-IB8sW9GNXHIdhGV77gQXCYkSsFPlpi0HVdzA+H5RLn4=",
       "builtin": true,
       "versions": [
         {
           "version": "1.0.0",
           "integrity": "sha256-gwJ5lKfaeiPBs6o+pcfqXdohj0Ho5olbjK6ywjV7gzs=",
+          "date": "2026-12-25"
+        },
+        {
+          "version": "1.1.0",
+          "integrity": "sha256-IB8sW9GNXHIdhGV77gQXCYkSsFPlpi0HVdzA+H5RLn4=",
           "date": "2026-12-25"
         }
       ]
