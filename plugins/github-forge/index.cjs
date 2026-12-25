@@ -10,10 +10,18 @@ const ENV_OF = { staging: 'staging', prod: 'production' };
 const LEVEL = { repository: 'repository', environment: 'environment', organization: 'organization', dependabot: 'Dependabot' };
 
 async function gh(corral, args, input) {
+  const until = Number(await corral.storage.get('github-rate-until')) || 0;
+  if (until > Date.now()) throw Object.assign(new Error('GitHub API rate limit: retry after ' + new Date(until).toISOString()), { code: 'GITHUB_RATE_LIMIT' });
   const r = await corral.exec('gh', args, { timeout: 60000, input });
   if (r.code !== 0) {
     const msg = (r.stderr || r.stdout || '').trim().split('\n')[0];
     if (r.code === 127) throw new Error('GitHub CLI not found: install it (https://cli.github.com) and run gh auth login.');
+    if (/rate limit|abuse detection|HTTP 429/i.test(msg)) {
+      // gh does not expose response headers for every command; conservatively pause, never retry a write.
+      const until = Date.now() + (/API rate limit exceeded for user|primary rate limit/i.test(msg) ? 3600000 : 60000);
+      await corral.storage.set('github-rate-until', until);
+      throw Object.assign(new Error('GitHub API rate limit: retry after ' + new Date(until).toISOString()), { code: 'GITHUB_RATE_LIMIT' });
+    }
     throw new Error('gh ' + args.slice(0, 3).join(' ') + ': ' + msg);
   }
   return r.stdout;
@@ -28,7 +36,7 @@ async function slugOf(corral, repo) {
   const o = await corral.exec('git', ['remote', 'get-url', 'origin'], { cwd: r.dir, timeout: 15000 });
   const m = /github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\s*$/.exec(o.stdout || '');
   if (!m) throw new Error(repo + ': origin is not on github.com.');
-  return { owner: m[1], name: m[2], slug: m[1] + '/' + m[2] };
+  return { owner: m[1], name: m[2], slug: m[1] + '/' + m[2], repo };
 }
 
 /** Where gh writes: the flags of a level. */
@@ -53,7 +61,7 @@ async function write(corral, s, { key, value, secret }, level, environment) {
   let args = [cmd, 'set', key, ...flags(s, level, environment)];
   if (level === 'organization') {
     const route = 'orgs/' + s.owner + '/' + (secret ? 'actions/secrets/' : 'actions/variables/') + key + '/repositories';
-    const names = await json(corral, ['api', route, '--jq', '[.repositories[].name]']).catch(() => []);
+    const names = await json(corral, ['api', route, '--jq', '[.repositories[].name]']).catch(e => { if (e.code === 'GITHUB_RATE_LIMIT' || /HTTP 403|HTTP 429/i.test(e.message)) throw e; return []; });
     args = [...args, '--visibility', 'selected', '--repos', [...new Set([...names, s.name])].join(',')];
   }
   if (secret) await gh(corral, args, value);
@@ -62,18 +70,23 @@ async function write(corral, s, { key, value, secret }, level, environment) {
 
 /** Every variable and secret of a repository on GitHub: [{ name, kind, level, environment, updated }]. */
 async function remoteOf(corral, s) {
+  if (corral.forge?.keys && s.repo) {
+    const result = await corral.forge.keys(s.repo);
+    if (result.problems?.length) throw new Error('Incomplete GitHub scan; no cleanup: ' + result.problems.join('; '));
+    return { list: (result.keys || []).map(x => ({ name: x.key, kind: x.kind, level: x.level, environment: x.environment || '', updated: x.updated || '' })), envs: [] };
+  }
   const out = [];
   const add = (list, kind, level, environment = '') => { for (const x of list || []) out.push({ name: x.name, kind, level, environment, updated: x.updatedAt || x.updated_at || '' }); };
   add(await json(corral, ['secret', 'list', '--repo', s.slug, '--json', 'name,updatedAt']), 'secret', 'repository');
   add(await json(corral, ['variable', 'list', '--repo', s.slug, '--json', 'name,updatedAt']), 'variable', 'repository');
-  add(await json(corral, ['secret', 'list', '--repo', s.slug, '--app', 'dependabot', '--json', 'name,updatedAt']).catch(() => []), 'secret', 'dependabot');
-  const envs = await json(corral, ['api', 'repos/' + s.slug + '/environments', '--jq', '[.environments[].name]']).catch(() => []);
+  add(await json(corral, ['secret', 'list', '--repo', s.slug, '--app', 'dependabot', '--json', 'name,updatedAt']).catch(e => { if (e.code === 'GITHUB_RATE_LIMIT' || /HTTP 403|HTTP 429/i.test(e.message)) throw e; return []; }), 'secret', 'dependabot');
+  const envs = await json(corral, ['api', 'repos/' + s.slug + '/environments', '--jq', '[.environments[].name]']).catch(e => { if (e.code === 'GITHUB_RATE_LIMIT' || /HTTP 403|HTTP 429/i.test(e.message)) throw e; return []; });
   for (const e of envs) {
-    add(await json(corral, ['secret', 'list', '--repo', s.slug, '--env', e, '--json', 'name,updatedAt']).catch(() => []), 'secret', 'environment', e);
-    add(await json(corral, ['variable', 'list', '--repo', s.slug, '--env', e, '--json', 'name,updatedAt']).catch(() => []), 'variable', 'environment', e);
+    add(await json(corral, ['secret', 'list', '--repo', s.slug, '--env', e, '--json', 'name,updatedAt']).catch(e => { if (e.code === 'GITHUB_RATE_LIMIT' || /HTTP 403|HTTP 429/i.test(e.message)) throw e; return []; }), 'secret', 'environment', e);
+    add(await json(corral, ['variable', 'list', '--repo', s.slug, '--env', e, '--json', 'name,updatedAt']).catch(e => { if (e.code === 'GITHUB_RATE_LIMIT' || /HTTP 403|HTTP 429/i.test(e.message)) throw e; return []; }), 'variable', 'environment', e);
   }
-  const orgS = await json(corral, ['api', 'repos/' + s.slug + '/actions/organization-secrets', '--jq', '[.secrets[] | {name, updated_at}]']).catch(() => []);
-  const orgV = await json(corral, ['api', 'repos/' + s.slug + '/actions/organization-variables', '--jq', '[.variables[] | {name, updated_at}]']).catch(() => []);
+  const orgS = await json(corral, ['api', 'repos/' + s.slug + '/actions/organization-secrets', '--jq', '[.secrets[] | {name, updated_at}]']).catch(e => { if (e.code === 'GITHUB_RATE_LIMIT' || /HTTP 403|HTTP 429/i.test(e.message)) throw e; return []; });
+  const orgV = await json(corral, ['api', 'repos/' + s.slug + '/actions/organization-variables', '--jq', '[.variables[] | {name, updated_at}]']).catch(e => { if (e.code === 'GITHUB_RATE_LIMIT' || /HTTP 403|HTTP 429/i.test(e.message)) throw e; return []; });
   add(orgS, 'secret', 'organization'); add(orgV, 'variable', 'organization');
   return { list: out, envs };
 }
@@ -90,6 +103,7 @@ async function inventory(corral, repo) {
   for (const p of plans) {
     for (const m of p.missing || []) known.add(m.key);
     for (const e of p.entries || []) {
+      if (e.referenced === false) continue;
       known.add(e.key);
       expected.add(targetId(e.key, e.secret ? 'secret' : 'variable', e.level || 'repository', e.environment || ''));
       if (e.dependabot) expected.add(targetId(e.key, 'secret', 'dependabot'));
@@ -114,7 +128,8 @@ async function summary(corral, selected, eligible) {
 module.exports = {
   async publish({ repo, env = 'prod', only = '', exact = false }, corral) {
     const s = await slugOf(corral, repo);
-    const p = await corral.vault.plan(repo, env, 'To publish to GitHub (' + s.slug + ') with the GitHub CLI.');
+    const p = await corral.vault.plan(repo, env, 'To publish CI-referenced keys to GitHub (' + s.slug + ').');
+    p.entries = p.entries.filter(e => e.referenced !== false);
     // --only KEY[,KEY]: these keys alone (the review and the confirmation still come)
     const keep = String(only || '').split(',').map(x => x.trim()).filter(Boolean);
     if (keep.length) {
@@ -134,6 +149,10 @@ module.exports = {
     if (!lv) return;
     if (lv.id !== 'plan') chosen = chosen.map(e => ({ ...e, level: lv.id, environment: lv.id === 'environment' ? ENV_OF[env] : '' }));
     if (!await corral.confirm('Send ' + chosen.length + ' entr(ies) to ' + s.slug + ' ?', chosen.map(e => e.key + ' → ' + where(e) + (e.dependabot ? ' + Dependabot' : '')).join('\n'))) return;
+    if (lv.id === 'plan' && corral.forge?.publish) {
+      const result = await corral.forge.publish(repo, env, chosen.map(e => e.key), 'Publish CI-referenced keys to GitHub');
+      return { rows: [...(result.sent || []).map(name => ({ name, detail: 'sent', state: 'ok', status: 'sent' })), ...(result.failed || []).map(e => ({ name: e.key, detail: e.why, state: 'bad', status: 'failed' }))] };
+    }
     if (chosen.some(e => e.level === 'environment')) await gh(corral, ['api', '-X', 'PUT', 'repos/' + s.slug + '/environments/' + ENV_OF[env]]);
     const rows = [];
     for (const e of chosen) {
@@ -141,7 +160,7 @@ module.exports = {
         await write(corral, s, e, e.level, e.environment);
         rows.push({ name: e.key, detail: (e.secret ? 'secret' : 'variable') + ' → ' + where(e), state: 'ok', status: 'sent' });
         if (e.dependabot) { await write(corral, s, { ...e, secret: true }, 'dependabot'); rows.push({ name: e.key, detail: 'secret → Dependabot', state: 'ok', status: 'sent' }); }
-      } catch (err) { rows.push({ name: e.key, detail: err.message, state: 'bad', status: 'failed' }); }
+      } catch (err) { rows.push({ name: e.key, detail: err.message, state: 'bad', status: 'failed' }); if (err.code === 'GITHUB_RATE_LIMIT') break; }
     }
     return { rows };
   },
