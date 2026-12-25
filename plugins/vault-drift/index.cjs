@@ -190,12 +190,15 @@ module.exports = {
     const inventory = await corral.vault.inventory();
     const shared = new Set((inventory.find((s) => s.scope === 'shared')?.keys || []).map((k) => k.key));
     await corral.out(`Reading the forge for ${fleet.length} repositories…`, 'dim');
-    const results = await pool(fleet, 4, async (r) => {
+    const results = await pool(fleet, 1, async (r) => {
       const info = await corral.forge.info(r.name).catch((e) => ({ error: e.message }));
       if (info.error) return { repo: r.name, skipped: info.error };
       const slug = `${info.org}/${info.repo}`;
       const plans = {};
-      for (const env of ENVS) plans[env] = await corral.vault.targets(r.name, env).catch(() => null);
+      for (const env of ENVS) {
+        plans[env] = await corral.vault.targets(r.name, env).catch(() => null);
+        if (info.kind === 'github' && plans[env]) plans[env].entries = (plans[env].entries || []).filter(e => e.referenced !== false);
+      }
       const [{ found, problems }, used] = await Promise.all([published(corral, r.name), environmentsOf(corral, r.dir).catch(() => null)]);
       const inVault = new Set([...shared, ...(inventory.find((s) => s.scope === r.name)?.keys || []).map((k) => k.key)]);
       return { repo: r.name, slug, forge: info.label, complete: ENVS.every(e => plans[e]) && !problems.length, rows: drift({ repo: r.name, slug, plans, found, inVault, used, settings: info.settings, staleDays }), problems };
@@ -215,7 +218,7 @@ module.exports = {
     }
     const rows = all.map((x) => {
       const actions = [];
-      const onForge = x.state === 'novault' && x.onGithub && x.env && x.at;
+      const onForge = x.complete && x.state === 'novault' && x.onGithub && x.env && x.at;
       if (onForge)
         actions.push(x.at.kind === 'variable'
           ? { label: 'Copy to the vault', icon: 'download', command: 'import', args: { repo: x.repo, scope: x.scope, key: x.key, env: x.env, level: x.at.level, environment: x.at.environment || '' },
@@ -223,10 +226,10 @@ module.exports = {
           : { label: 'Copy to the vault', icon: 'download', command: 'import', args: { repo: x.repo, scope: x.scope, key: x.key, env: x.env, level: x.at.level, environment: x.at.environment || '', secret: '1' },
             confirm: `${x.key}: a forge never gives back the value of a secret. Paste it to keep it in the vault (${x.scope} · ${x.env}); empty, the key is declared there, to fill.`,
             fields: [{ id: 'value', label: `${x.key} (${x.env})`, type: 'password', placeholder: 'empty: declared in the vault, to fill' }] });
-      if (x.env && x.vault !== 'filled' && !onForge)
+      if (x.complete && x.env && x.vault !== 'filled' && !onForge)
         actions.push({ label: 'Fill', icon: 'edit', command: 'fill', args: { repo: x.repo, scope: x.scope, key: x.key, env: x.env, secret: x.kind === 'secret' ? '1' : '' },
           confirm: `${x.key} · ${x.scope} · ${x.env}: written into the vault by Corral`, fields: [{ id: 'value', label: `${x.key} (${x.env})`, type: x.kind === 'secret' ? 'password' : 'text' }] });
-      if (['missing', 'elsewhere', 'different'].includes(x.state) && x.env && x.vault === 'filled')
+      if (x.complete && ['missing', 'elsewhere', 'different'].includes(x.state) && x.env && x.vault === 'filled')
         actions.push({ label: 'Publish', icon: 'upload', command: 'publish', args: { repo: x.repo, env: x.env, key: x.key } });
       if (x.complete && x.at && ['extra', 'elsewhere', 'novault', 'duplicate', 'unused'].includes(x.state) && x.at.level !== 'organization')
         actions.push({ label: 'Delete from the forge', icon: 'trash', command: 'remove', args: { repo: x.repo, key: x.key, level: x.at.level, environment: x.at.environment || '', kind: x.at.kind } });
@@ -245,11 +248,11 @@ module.exports = {
       };
     });
     // what nothing reads: extras, duplicates no job reads, keys of an environment no pipeline runs in
-    const records = unique(all.map(x => ({ id: rowId(x), repo: x.repo, key: x.key, env: x.env, scope: x.scope, kind: x.kind, at: x.at, state: x.state, vault: x.vault, removable: !!(x.complete && safeRemove(x)), publishable: !!publishable(x), fillable: !!fillable(x) })), x => x.id);
+    const records = unique(all.map(x => ({ id: rowId(x), repo: x.repo, key: x.key, env: x.env, scope: x.scope, kind: x.kind, at: x.at, state: x.state, vault: x.vault, removable: !!(x.complete && safeRemove(x)), publishable: !!(x.complete && publishable(x)), fillable: !!(x.complete && fillable(x)) })), x => x.id);
     await corral.storage.set('selection', { last: { repo: repo || '' }, rows: records });
     const count = (s) => all.filter((x) => x.state === s).length;
     const skipped = results.filter((x) => x.skipped || x.error).map((x) => `${x.repo}: ${x.skipped || x.error}`);
-    const problems = results.flatMap((x) => [...(x.problems || []).map((p) => `${x.repo}: ${p}`), ...(x.rows && !x.complete ? [`${x.repo}: incomplete scan, deletion disabled`] : [])]);
+    const problems = results.flatMap((x) => [...(x.problems || []).map((p) => `${x.repo}: ${p}`), ...(x.rows && !x.complete ? [`${x.repo}: incomplete scan, changes disabled`] : [])]);
     return {
       view: {
         kind: 'table', title: 'Vault and forge', icon: 'lock', select: true, selectionScope: 'visible',
