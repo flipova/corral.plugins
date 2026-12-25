@@ -1,0 +1,70 @@
+{
+  "id": "work-accounts",
+  "name": "Work Accounts",
+  "version": "1.0.0",
+  "description": "Multi-forge work profiles with verified credentials, explicit API switching, access and quota checks and repository-local Git identities.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.2.16"
+  },
+  "permissions": [
+    "accounts"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "open",
+        "title": "Open Work Accounts",
+        "description": "Multi-forge work profiles with verified credentials, explicit API switching, access and quota checks and repository-local Git identities."
+      },
+      {
+        "id": "operate",
+        "title": "Work Accounts action",
+        "hidden": true
+      }
+    ],
+    "actions": [
+      {
+        "id": "work-accounts-fleet",
+        "slot": "fleet",
+        "placement": "toolbar",
+        "icon": "users",
+        "title": "Work Accounts",
+        "command": "open"
+      },
+      {
+        "id": "work-accounts-repo",
+        "slot": "repo.tools",
+        "title": "Work Accounts",
+        "command": "open"
+      },
+      {
+        "id": "work-accounts-home",
+        "slot": "home",
+        "title": "Work Accounts",
+        "command": "open"
+      }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Comptes de travail",
+      "description": "Profils de travail multiforges, authentification vérifiée, changement explicite de compte, droits et quota, identité Git locale.",
+      "commands": {
+        "open": {
+          "title": "Ouvrir Comptes de travail",
+          "description": "Profils de travail multiforges, authentification vérifiée, changement explicite de compte, droits et quota, identité Git locale."
+        },
+        "operate": {
+          "title": "Action Comptes de travail"
+        }
+      },
+      "actions": {
+        "work-accounts-fleet": "Comptes de travail",
+        "work-accounts-repo": "Comptes de travail",
+        "work-accounts-home": "Comptes de travail"
+      }
+    }
+  }
+}

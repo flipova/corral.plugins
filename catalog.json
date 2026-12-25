@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-25T16:29:32.411Z",
+  "updated": "2026-12-25T16:54:16.901Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -267,6 +267,34 @@
         {
           "version": "1.3.0",
           "integrity": "sha256-jpq6CYAHxGRaJVWNuaM6hGTU5G8EFmvDoswgB9cMsa8=",
+          "date": "2026-12-25"
+        }
+      ]
+    },
+    {
+      "id": "organization-studio",
+      "name": "Organization Studio",
+      "version": "1.0.0",
+      "description": "Multi-forge organization and group members, teams, visible assigned work and pull or merge requests, with confirmed membership management.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.2.16"
+      },
+      "permissions": [
+        "organization"
+      ],
+      "slots": [
+        "fleet",
+        "repo.tools",
+        "home"
+      ],
+      "path": "plugins/organization-studio",
+      "integrity": "sha256-LzdFQfWgK3F0bLLAxEpIWdAssGBX4aMEgDeHbsjGBFs=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-LzdFQfWgK3F0bLLAxEpIWdAssGBX4aMEgDeHbsjGBFs=",
           "date": "2026-12-25"
         }
       ]
@@ -599,6 +627,34 @@
           "version": "1.3.1",
           "integrity": "sha256-7UnrxrQfoiMcm9j5UVeoz57fWGeDGkUoRNlf4riHLdw=",
           "date": "2026-12-23"
+        }
+      ]
+    },
+    {
+      "id": "work-accounts",
+      "name": "Work Accounts",
+      "version": "1.0.0",
+      "description": "Multi-forge work profiles with verified credentials, explicit API switching, access and quota checks and repository-local Git identities.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.2.16"
+      },
+      "permissions": [
+        "accounts"
+      ],
+      "slots": [
+        "fleet",
+        "repo.tools",
+        "home"
+      ],
+      "path": "plugins/work-accounts",
+      "integrity": "sha256-gwJ5lKfaeiPBs6o+pcfqXdohj0Ho5olbjK6ywjV7gzs=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-gwJ5lKfaeiPBs6o+pcfqXdohj0Ho5olbjK6ywjV7gzs=",
+          "date": "2026-12-25"
         }
       ]
     },

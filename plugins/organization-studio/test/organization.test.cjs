@@ -1,0 +1,7 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const plugin=require('../index.cjs');
+const data={host:'github.com',org:'flipova',kind:'github',source:'work',members:[{id:'1',login:'alice',name:'Alice',role:'owner'}],teams:[{id:'dev',name:'Developers'}],work:[{repo:'web',type:'review',id:'5',title:'Fix',author:'alice',assignees:['alice'],reviewers:[],branch:'fix',updated:'today'},{repo:'api',type:'issue',id:'6',title:'Task',author:'bob',assignees:[],reviewers:[]}],scanned:['web'],requested:['web','api'],partial:true,problems:['Rate limit'],skipped:[]};
+test('visible member statistics and incomplete state',()=>{const v=plugin.render(data,{},{}).view;assert.equal(v.rows[0].cells.assigned,1);assert.equal(v.rows[0].cells.reviews,1);assert.match(v.notes.at(-1),/PARTIAL/);});
+test('member work drilldown and filters',()=>{const v=plugin.render(data,{page:'work',person:'alice'},{}).view;assert.equal(v.rows.length,1);assert.equal(v.rows[0].cells.repo,'web');});
+test('membership operation delegated, and no fabricated Gitea org invite',async()=>{let action;const c={organization:{change:async(r,a)=>{action=a;return true;},overview:async()=>data},pick:async()=>({id:'member'}),out:async()=>{}};await plugin.operate({op:'member-change',kind:'github',action:'update',user:'alice'},c);assert.deepEqual(action,{user:'alice',role:'member',action:'update',team:''});await assert.rejects(plugin.operate({op:'member-change',kind:'gitea',action:'add'},c),/existing team/);});

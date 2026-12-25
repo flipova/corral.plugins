@@ -18,6 +18,8 @@ const PERMISSIONS = {
   vault: { en: 'read values of the vault (asked each time)', fr: 'lire des valeurs du coffre (demandé à chaque fois)' },
   forge: { en: 'use the forge of the fleet: names of the CI secrets and variables, publishing from the vault and deleting (asked each time), CI runs', fr: 'utiliser la forge de la flotte : noms des secrets et variables de la CI, publication depuis le coffre et suppression (demandé à chaque fois), exécutions de la CI' },
   secrets: { en: 'keep its own secrets in VS Code', fr: 'garder ses propres secrets dans VS Code' },
+  accounts: { en: 'manage authenticated workspace work accounts and local Git identity (confirmed)', fr: 'gérer les comptes de travail et les identités Git locales (confirmation)' },
+  organization: { en: 'read organization members and visible work; change memberships after confirmation', fr: 'lire les membres et travaux visibles ; modifier les adhésions après confirmation' },
 };
 const SLOTS = {
   'vault.publish': { en: 'Vault, next to Publish', fr: 'Coffre, à côté de Publier', args: 'repo, env' },
@@ -55,6 +57,8 @@ const API = [
   ['corral.vault.targets(repo, env), corral.vault.compare(entries)', 'vault', 'where Publish sends each key (names only), and values read elsewhere compared with the vault (same, different, absent; no value back)'],
   ['corral.vault.update(entries)', 'vault', 'replace values that changed on their provider, after a confirmation naming each key'],
   ['corral.secrets.get(key), corral.secrets.set(key, value)', 'secrets', 'the secrets of the plugin, kept by VS Code'],
+  ['corral.accounts.list(repo), add(repo), select(repo,id), rotate(id), remove(id), check(repo,id), git(repo,id,operation)', 'accounts', 'host-mediated profiles, authentication and local Git; tokens never leave the host'],
+  ['corral.organization.overview(repo,names,refresh), team(repo,id), change(repo,change)', 'organization', 'bounded membership and visible work inventory, confirmed membership changes'],
 ];
 const ID = /^[a-z][a-z0-9-]{1,39}$/;
 const VERSION = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/;

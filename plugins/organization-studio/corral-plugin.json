@@ -1,0 +1,70 @@
+{
+  "id": "organization-studio",
+  "name": "Organization Studio",
+  "version": "1.0.0",
+  "description": "Multi-forge organization and group members, teams, visible assigned work and pull or merge requests, with confirmed membership management.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.2.16"
+  },
+  "permissions": [
+    "organization"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "open",
+        "title": "Open Organization Studio",
+        "description": "Multi-forge organization and group members, teams, visible assigned work and pull or merge requests, with confirmed membership management."
+      },
+      {
+        "id": "operate",
+        "title": "Organization Studio action",
+        "hidden": true
+      }
+    ],
+    "actions": [
+      {
+        "id": "organization-studio-fleet",
+        "slot": "fleet",
+        "placement": "toolbar",
+        "icon": "users",
+        "title": "Organization Studio",
+        "command": "open"
+      },
+      {
+        "id": "organization-studio-repo",
+        "slot": "repo.tools",
+        "title": "Organization Studio",
+        "command": "open"
+      },
+      {
+        "id": "organization-studio-home",
+        "slot": "home",
+        "title": "Organization Studio",
+        "command": "open"
+      }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Espace organisation",
+      "description": "Membres et équipes multiforges, tâches assignées, demandes de fusion et gestion des adhésions avec confirmation.",
+      "commands": {
+        "open": {
+          "title": "Ouvrir Espace organisation",
+          "description": "Membres et équipes multiforges, tâches assignées, demandes de fusion et gestion des adhésions avec confirmation."
+        },
+        "operate": {
+          "title": "Action Espace organisation"
+        }
+      },
+      "actions": {
+        "organization-studio-fleet": "Espace organisation",
+        "organization-studio-repo": "Espace organisation",
+        "organization-studio-home": "Espace organisation"
+      }
+    }
+  }
+}
