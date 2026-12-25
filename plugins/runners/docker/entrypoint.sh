@@ -39,10 +39,16 @@ for i in $(seq 1 "$count"); do
 done
 rm -f .token
 chown -R runner:runner /runner
+# the folder shared by the runners of the computer (installed environments, npm cache), when the container has one
+shared=()
+if [ -d /corral-ci ]; then
+  mkdir -p /corral-ci/env /corral-ci/npm && chown runner:runner /corral-ci /corral-ci/env /corral-ci/npm
+  shared=(CORRAL_ENV_STORE=/corral-ci/env NPM_CONFIG_CACHE=/corral-ci/npm)
+fi
 # -H: the home of the runner user (/home/runner), not the one of root: git, npm and the actions write their settings there
 pids=()
 for i in $(seq 1 "$count"); do
-  (cd "/runner/$i" && exec sudo -H -u runner env HOME=/home/runner ./run.sh 2>&1 | sed -u "s/^/[$i] /") &
+  (cd "/runner/$i" && exec sudo -H -u runner env HOME=/home/runner "${shared[@]}" ./run.sh 2>&1 | sed -u "s/^/[$i] /") &
   pids+=($!)
 done
 trap 'kill -TERM "${pids[@]}" 2>/dev/null; wait' TERM INT
