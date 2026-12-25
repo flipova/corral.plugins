@@ -115,7 +115,7 @@ test('runners: a group that blocks public repositories is said', async () => {
     'gh api -X GET orgs/example/actions/runner-groups': { stdout: JSON.stringify({ runner_groups: [{ id: 1, name: 'Default', default: true, allows_public_repositories: false }] }) },
   });
   corral.fleet = async () => [{ name: 'site', dir: '/w/site', cloned: true, enabled: true }];
-  await corral.storage.set('repos', { list: [{ name: 'site', private: false, value: plugin.LOCAL }], at: new Date().toISOString() });
+  await corral.storage.set('repos', { v: 2, list: [{ name: 'site', private: false, value: plugin.LOCAL }], at: new Date().toISOString() });
   const { view } = await plugin.status({}, corral);
   assert.equal(view.rows.find((r) => r.id === 'system:group').cells.state, 'public repositories not allowed');
 });
@@ -197,4 +197,42 @@ test('runners: Update leaves a runner that has a job, and nothing changes withou
   await plugin.parallel({ count: '3' }, pc.corral);
   assert.equal(pc.slots.size, 1);
   assert.equal(await pc.corral.storage.get('parallel'), 1);
+});
+
+test('runners: the starter repository is listed, and a pipeline refused by GitHub goes to your runners in one click', async () => {
+  const runs = { stdout: JSON.stringify({ workflow_runs: [{ id: 7, conclusion: 'failure', display_title: 'pull_request' }] }) };
+  const corral = base({
+    'gh api -X GET repos/example/starter/actions/variables/CORRAL_RUNS_ON': { code: 1, stderr: 'HTTP 404' },
+    'gh api -X GET repos/example/starter/actions/runs?per_page=1': runs,
+    'gh api -X GET repos/example/starter/actions/runs/7/jobs': { stdout: JSON.stringify({ jobs: [{ conclusion: 'failure', runner_name: '', steps: [] }, { conclusion: 'skipped', steps: [] }] }) },
+    // a pipeline that failed for real is not one GitHub refused
+    'gh api -X GET repos/example/app/actions/runs?per_page=1': runs,
+    'gh api -X GET repos/example/app/actions/runs/7/jobs': { stdout: JSON.stringify({ jobs: [{ conclusion: 'failure', runner_name: 'GitHub Actions 1', steps: [{ name: 'test' }] }] }) },
+    'gh api -X GET repos/example/starter': { stdout: '{"private":true}' },
+  });
+  const env = corral.env;
+  corral.env = async (k) => (k === 'CORRAL_STARTER_REPO' ? 'starter' : env(k));
+  await corral.storage.set('repos', { list: [{ name: 'app', private: true, value: '' }], at: new Date().toISOString() }); // kept by an older version
+  let { view } = await plugin.status({}, corral);
+  assert.deepEqual(view.rows.slice(0, 2).map((r) => [r.id, r.tone]), [['starter', 'bad'], ['app', '']]);
+  assert.match(view.problems[0], /^GitHub refused to start the last pipeline of starter:/);
+  const one = view.actions[0];
+  assert.deepEqual([one.command, one.args.ids], ['use', 'starter']);
+  ({ view } = await plugin.use(one.args, corral));
+  const lines = corral.calls.map((c) => c.line || '');
+  assert.ok(lines.includes('gh variable set CORRAL_RUNS_ON -R example/starter --body ["self-hosted","linux","corral"]'));
+  assert.ok(lines.includes('gh api -X POST repos/example/starter/actions/runs/7/rerun'));
+  assert.equal(view.rows[0].cells.state, 'your runners'); assert.deepEqual(view.problems, []);
+});
+
+test('runners: without a name given by Corral, the starter repository is the one that holds repos.txt', async () => {
+  const corral = base({
+    'gh api -X GET orgs/example/repos': { stdout: JSON.stringify([{ name: 'app' }, { name: 'other' }, { name: 'home' }, { name: 'gone', archived: true }]) },
+    'gh api -X GET repos/example/other/contents/repos.txt': { code: 1, stderr: 'HTTP 404' },
+    'gh api -X GET repos/example/home/contents/repos.txt': { stdout: '{"sha":"a"}' },
+    'gh api -X GET repos/example/home/actions/variables/CORRAL_RUNS_ON': { code: 1, stderr: 'HTTP 404' },
+    'gh api -X GET repos/example/home': { stdout: '{"private":true}' },
+  });
+  const { view } = await plugin.status({}, corral);
+  assert.deepEqual(view.rows.slice(0, 2).map((r) => r.id), ['home', 'app']);
 });
