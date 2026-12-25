@@ -78,9 +78,41 @@ async function remoteOf(corral, s) {
   return { list: out, envs };
 }
 const where = r => LEVEL[r.level] + (r.environment ? ' ' + r.environment : '');
+const remoteId = r => encodeURIComponent(JSON.stringify([r.name, r.kind, r.level, r.environment || '']));
+const targetId = (name, kind, level, environment = '') => remoteId({ name, kind, level, environment });
+const uniq = (items, key) => [...new Map(items.map(x => [key(x), x])).values()];
+const groupId = r => JSON.stringify([r.name, r.kind]);
+const FILTERS = { published: 'In the vault', missing: 'Not on GitHub', novault: 'Not in the vault', duplicate: 'Duplicate outside planned level', multi: 'Multiple copies (review)', extra: 'Neither vault nor pipeline knows it' };
+async function inventory(corral, repo) {
+  const keys = await corral.vault.keys(repo);
+  const plans = await Promise.all(['dev', 'staging', 'prod'].map(env => corral.vault.targets(repo, env)));
+  const expected = new Set(), known = new Set(Object.keys(keys));
+  for (const p of plans) {
+    for (const m of p.missing || []) known.add(m.key);
+    for (const e of p.entries || []) {
+      known.add(e.key);
+      expected.add(targetId(e.key, e.secret ? 'secret' : 'variable', e.level || 'repository', e.environment || ''));
+      if (e.dependabot) expected.add(targetId(e.key, 'secret', 'dependabot'));
+    }
+  }
+  return { keys, expected, known };
+}
+async function selection(args, corral) {
+  const ids = new Set(String(args.ids || '').split(',').filter(Boolean));
+  if (!ids.size) throw Error('Select at least one row first.');
+  const saved = await corral.storage.get('remote-selection');
+  if (!saved || args.repo !== saved.repo) throw Error('Selection expired: read the repository again.');
+  const rows = saved.rows.filter(r => ids.has(r.id));
+  if (rows.length !== ids.size) throw Error('Selection expired: read the repository again.');
+  return rows;
+}
+async function summary(corral, selected, eligible) {
+  if (selected > eligible) await corral.out(`${selected - eligible} selected row(s) ineligible and kept.`, 'warn');
+}
+
 
 module.exports = {
-  async publish({ repo, env = 'prod', only = '' }, corral) {
+  async publish({ repo, env = 'prod', only = '', exact = false }, corral) {
     const s = await slugOf(corral, repo);
     const p = await corral.vault.plan(repo, env, 'To publish to GitHub (' + s.slug + ') with the GitHub CLI.');
     // --only KEY[,KEY]: these keys alone (the review and the confirmation still come)
@@ -92,13 +124,13 @@ module.exports = {
     }
     for (const m of p.missing) corral.out('Read by the pipeline but not in the vault: ' + m.key + (m.dependabot ? ' (Dependabot)' : '') + ' (corral vault set)', 'warn');
     if (!p.entries.length) { corral.out('Nothing in the vault for ' + repo + ' · ' + env + '.', 'warn'); return; }
-    const picks = await corral.pick(p.entries.map(e => ({ id: e.key, label: e.key, description: (e.secret ? 'secret' : 'variable') + ' → ' + where(e) + (e.dependabot ? ' + Dependabot' : '') + ' · ' + e.why })), { title: 'Publish to ' + s.slug + ' · ' + env, many: true });
+    const picks = exact === true ? p.entries.map(e => ({ id: e.key })) : await corral.pick(p.entries.map(e => ({ id: e.key, label: e.key, description: (e.secret ? 'secret' : 'variable') + ' → ' + where(e) + (e.dependabot ? ' + Dependabot' : '') + ' · ' + e.why })), { title: 'Publish to ' + s.slug + ' · ' + env, many: true });
     if (!picks?.length) return;
     let chosen = p.entries.filter(e => picks.some(x => x.id === e.key));
     const levels = [{ id: 'plan', label: 'Proposed levels (recommended)' }, { id: 'repository', label: 'All at the repository level' }];
     if (ENV_OF[env]) levels.push({ id: 'environment', label: 'All in the environment ' + ENV_OF[env] });
-    if (await orgAllowed(corral, s)) levels.push({ id: 'organization', label: 'Organization (this repository added to the selected ones)' });
-    const lv = await corral.pick(levels, { title: 'Where on GitHub' });
+    if (exact !== true && await orgAllowed(corral, s)) levels.push({ id: 'organization', label: 'Organization (this repository added to the selected ones)' });
+    const lv = exact === true ? { id: 'plan' } : await corral.pick(levels, { title: 'Where on GitHub' });
     if (!lv) return;
     if (lv.id !== 'plan') chosen = chosen.map(e => ({ ...e, level: lv.id, environment: lv.id === 'environment' ? ENV_OF[env] : '' }));
     if (!await corral.confirm('Send ' + chosen.length + ' entr(ies) to ' + s.slug + ' ?', chosen.map(e => e.key + ' → ' + where(e) + (e.dependabot ? ' + Dependabot' : '')).join('\n'))) return;
@@ -114,13 +146,101 @@ module.exports = {
     return { rows };
   },
 
-  async remote({ repo }, corral) {
+  async remote({ repo, filter = '' }, corral) {
     const s = await slugOf(corral, repo);
     const { list } = await remoteOf(corral, s);
-    const keys = await corral.vault.keys(repo).catch(() => ({}));
-    const rows = list.map(r => ({ name: r.name, detail: r.kind + ' · ' + where(r) + (r.updated ? ' · ' + String(r.updated).slice(0, 10) : ''), state: keys[r.name] ? 'ok' : 'warn', status: keys[r.name] ? 'in the vault' : 'not in the vault' }));
-    for (const [k, v] of Object.entries(keys)) if (!list.some(r => r.name === k)) rows.push({ name: k, detail: (v.secret ? 'secret' : 'variable') + ' · vault ' + v.envs.join(', '), state: 'off', status: 'not on GitHub' });
-    return { rows };
+    const { keys, expected, known } = await inventory(corral, repo);
+    const groups = new Map();
+    for (const r of list) {
+      const id = groupId(r);
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(r);
+    }
+    const records = uniq(list, remoteId).map(r => {
+      const alternatives = groups.get(groupId(r)) || [];
+      const plannedCopy = alternatives.some(a => expected.has(remoteId(a)));
+      const duplicate = r.level !== 'organization' && !expected.has(remoteId(r)) && plannedCopy;
+      const vault = !!keys[r.name] && ((keys[r.name].secret ? 'secret' : 'variable') === r.kind || (r.level === 'dependabot' && expected.has(remoteId(r))));
+      const state = duplicate ? 'duplicate' : !known.has(r.name) ? 'extra' : vault ? 'published' : 'novault';
+      return { ...r, id: remoteId(r), state, multi: alternatives.length > 1, exists: true, vault };
+    });
+    for (const [name, v] of Object.entries(keys)) {
+      const kind = v.secret ? 'secret' : 'variable';
+      if (!list.some(r => r.name === name && r.kind === kind)) records.push({ id: targetId(name, kind, 'vault'), name, kind, level: 'vault', environment: '', state: 'missing', exists: false, vault: true, envs: v.envs || [] });
+    }
+    // Metadata only; never store secret or variable values.
+    await corral.storage.set('remote-selection', { repo, rows: records });
+    const row = r => ({
+      id: r.id, tone: r.state === 'published' ? 'ok' : r.state === 'missing' ? 'off' : 'warn',
+      facets: { state: [r.state, ...(r.multi ? ['multi'] : [])], kind: r.kind, level: r.level, environment: r.environment || 'none' },
+      cells: { name: r.name, kind: r.kind, level: r.level, environment: r.environment || '·', state: FILTERS[r.state], vault: r.vault ? 'yes' : 'no', updated: r.updated ? String(r.updated).slice(0, 10) : '·' },
+      actions: r.exists && r.level !== 'organization' ? [{ label: 'Delete this entry', icon: 'trash', command: 'delete-selected', args: { repo } }] : [],
+    });
+    return { view: {
+      kind: 'table', title: 'Variables and secrets on GitHub', icon: 'lock', repo, select: true, selectionScope: 'visible',
+      ...(filter ? { filter: { state: filter } } : {}),
+      notes: [s.slug, `${records.length} entries · ${records.filter(r => r.state === 'duplicate').length} duplicate candidates`],
+      filters: [
+        { id: 'state', label: 'State', options: Object.entries(FILTERS).map(([value, label]) => ({ value, label })) },
+        { id: 'kind', label: 'Kind', options: ['secret', 'variable'].map(value => ({ value, label: value })) },
+        { id: 'level', label: 'Level', options: [...new Set(records.map(r => r.level))].sort().map(value => ({ value, label: value })) },
+        { id: 'environment', label: 'Environment', options: [...new Set(records.map(r => r.environment || 'none'))].sort().map(value => ({ value, label: value })) },
+      ],
+      columns: [{ id: 'name', label: 'Name', mono: true }, { id: 'kind', label: 'Kind' }, { id: 'level', label: 'Level' }, { id: 'environment', label: 'Environment' }, { id: 'state', label: 'State', state: true }, { id: 'vault', label: 'Vault' }, { id: 'updated', label: 'Updated' }],
+      rows: records.map(row),
+      actions: [
+        { label: 'Read again', icon: 'refresh', command: 'remote', args: { repo } },
+        { label: 'Delete selection', icon: 'trash', kind: 'danger', command: 'delete-selected', selection: true, args: { repo } },
+        { label: 'Publish selection', icon: 'upload', command: 'publish-selected', selection: true, args: { repo }, fields: [{ id: 'env', label: 'Vault environment', type: 'select', options: ['dev', 'staging', 'prod'], value: 'prod' }], confirm: 'Only selected keys present in the vault, using their planned levels.' },
+      ],
+      foot: 'Filter, then tick individual rows or the header checkbox. Organization entries are never deleted here. Multiple copies are not necessarily duplicates: leave a planned or other copy in place. Publication uses the vault plan, not the selected remote level.',
+    } };
+  },
+
+  async 'delete-selected'(args, corral) {
+    const chosen = await selection(args, corral);
+    const s = await slugOf(corral, args.repo);
+    const { list } = await remoteOf(corral, s);
+    const current = new Map(list.map(r => [remoteId(r), r]));
+    const { expected, known } = await inventory(corral, args.repo);
+    let todo = uniq(chosen.filter(r => r.exists && r.level !== 'organization').filter(r => {
+      const now = current.get(r.id);
+      if (!now || (r.updated && now.updated && r.updated !== now.updated)) return false;
+      if (r.state === 'extra') return !known.has(r.name);
+      if (r.state === 'duplicate') return !expected.has(r.id) && list.some(a => groupId(a) === groupId(r) && expected.has(remoteId(a)));
+      return true;
+    }).map(r => current.get(r.id)), remoteId);
+    // If a group has multiple copies, a one-click bulk delete must never
+    // remove every visible copy. Keep the whole group until the user narrows it.
+    const allIds = new Set(todo.map(remoteId));
+    const groups = new Map();
+    for (const r of list) { const g = groupId(r); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); }
+    const blocked = new Set([...groups].filter(([, rs]) => rs.length > 1 && rs.every(r => allIds.has(remoteId(r)))).map(([g]) => g));
+    todo = todo.filter(r => !blocked.has(groupId(r)));
+    await summary(corral, chosen.length, todo.length);
+    if (blocked.size) await corral.out('Keep at least one copy of each duplicated key before deleting a selection.', 'warn');
+    if (!todo.length) return module.exports.remote({ repo: args.repo }, corral);
+    if (!await corral.confirm('Delete ' + todo.length + ' selected entries from ' + s.slug + '?', todo.map(r => r.name + ' · ' + r.kind + ' · ' + where(r)).join('\n') + '\n\nPipelines that read a deleted key can fail. Secrets cannot be read back.')) return module.exports.remote({ repo: args.repo }, corral);
+    let removed = 0;
+    for (const r of todo) {
+      try { await gh(corral, [r.level === 'dependabot' ? 'secret' : r.kind, 'delete', r.name, ...flags(s, r.level, r.environment)]); removed++; }
+      catch (e) { await corral.out(r.name + ' · ' + where(r) + ': ' + e.message, 'bad'); }
+    }
+    await corral.out(`${removed}/${todo.length} entries deleted.`, removed === todo.length ? 'ok' : 'warn');
+    return module.exports.remote({ repo: args.repo }, corral);
+  },
+
+  async 'publish-selected'(args, corral) {
+    const chosen = await selection(args, corral);
+    if (!['dev', 'staging', 'prod'].includes(args.env)) throw Error('Choose a vault environment.');
+    const eligible = chosen.filter(r => r.vault);
+    await summary(corral, chosen.length, eligible.length);
+    const keys = [...new Set(eligible.map(r => r.name))];
+    if (keys.length) {
+      const result = await module.exports.publish({ repo: args.repo, env: args.env, only: keys.join(','), exact: true }, corral);
+      for (const r of result?.rows || []) await corral.out(r.name + ' · ' + r.detail + ': ' + r.status, r.state);
+    }
+    return module.exports.remote({ repo: args.repo }, corral);
   },
 
   async set({ repo, name, kind = 'secret', level = 'repository', environment = '' }, corral) {
@@ -155,22 +275,6 @@ module.exports = {
   },
 
   async clean({ repo }, corral) {
-    const s = await slugOf(corral, repo);
-    const { list } = await remoteOf(corral, s);
-    const keys = await corral.vault.keys(repo).catch(() => ({}));
-    const plan = await corral.vault.plan(repo, 'prod', 'To see what the pipeline reads (names only are compared).').catch(() => ({ entries: [], missing: [] }));
-    const known = new Set([...Object.keys(keys), ...plan.missing.map(m => m.key)]);
-    const stale = list.filter(r => r.level !== 'organization' && !known.has(r.name));
-    if (!stale.length) { corral.out('Nothing to clean up on ' + s.slug + ': every variable and secret is in the vault or read by the pipeline.', 'ok'); return; }
-    const picks = await corral.pick(stale.map((r, i) => ({ id: String(i), label: r.name, description: r.kind + ' · ' + where(r) })), { title: 'Delete from ' + s.slug + ' (neither in the vault nor read by the pipeline)', many: true });
-    if (!picks?.length) return;
-    const chosen = picks.map(p => stale[+p.id]);
-    if (!await corral.confirm('Delete ' + chosen.length + ' entr(ies) from ' + s.slug + ' ?', chosen.map(r => r.name + ' (' + r.kind + ', ' + where(r) + ')').join('\n'))) return;
-    const rows = [];
-    for (const r of chosen) {
-      try { await gh(corral, [r.level === 'dependabot' ? 'secret' : r.kind, 'delete', r.name, ...flags(s, r.level, r.environment)]); rows.push({ name: r.name, detail: where(r), state: 'ok', status: 'deleted' }); }
-      catch (e) { rows.push({ name: r.name, detail: e.message, state: 'bad', status: 'failed' }); }
-    }
-    return { rows };
+    return module.exports.remote({ repo, filter: 'extra' }, corral);
   },
 };

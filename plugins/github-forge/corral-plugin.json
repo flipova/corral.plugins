@@ -1,8 +1,8 @@
 {
   "id": "github-forge",
   "name": "GitHub forge",
-  "version": "1.1.0",
-  "description": "Publishes the vault (the Publish button of the Vault screen, when this plugin is enabled) to GitHub through the GitHub CLI without mixing the levels: repository (what every job reads, checks and installs included), environment (what only the deliveries read), organization (offered where GitHub allows it), and Dependabot for the secrets its updates need. Lists, changes and deletes the variables and secrets already on GitHub, and cleans up those neither the vault nor the pipeline knows.",
+  "version": "1.2.0",
+  "description": "Publishes the vault (the Publish button of the Vault screen, when this plugin is enabled) to GitHub through the GitHub CLI without mixing the levels: repository (what every job reads, checks and installs included), environment (what only the deliveries read), organization (offered where GitHub allows it), and Dependabot for the secrets its updates need. Lists, changes and deletes the variables and secrets already on GitHub, and cleans up those neither the vault nor the pipeline knows. The GitHub inventory supports filters and selection for targeted batch deletion and publishing.",
   "author": "Flipova",
   "main": "index.cjs",
   "engines": {
@@ -150,6 +150,18 @@
             "required": true
           }
         ]
+      },
+      {
+        "id": "delete-selected",
+        "title": "Delete selected GitHub entries",
+        "description": "Delete selected GitHub entries after review.",
+        "hidden": true
+      },
+      {
+        "id": "publish-selected",
+        "title": "Publish selected vault keys",
+        "description": "Publish selected vault keys after review.",
+        "hidden": true
       }
     ],
     "actions": [
@@ -170,7 +182,7 @@
   "l10n": {
     "fr": {
       "name": "Forge GitHub",
-      "description": "Publie le coffre (le bouton Publier de l’écran Coffre, quand ce plugin est activé) sur GitHub par la CLI GitHub sans mélanger les niveaux : dépôt (ce que lisent tous les jobs, vérifications et installations comprises), environnement (ce que seules les livraisons lisent), organisation (proposée là où GitHub le permet), et Dependabot pour les secrets dont ses mises à jour ont besoin. Liste, modifie et supprime les variables et secrets déjà sur GitHub, et range ceux que ni le coffre ni le pipeline ne connaissent.",
+      "description": "Publie le coffre (le bouton Publier de l’écran Coffre, quand ce plugin est activé) sur GitHub par la CLI GitHub sans mélanger les niveaux : dépôt (ce que lisent tous les jobs, vérifications et installations comprises), environnement (ce que seules les livraisons lisent), organisation (proposée là où GitHub le permet), et Dependabot pour les secrets dont ses mises à jour ont besoin. Liste, modifie et supprime les variables et secrets déjà sur GitHub, et range ceux que ni le coffre ni le pipeline ne connaissent. L’inventaire GitHub permet de filtrer et sélectionner des lignes pour supprimer ou publier en masse.",
       "commands": {
         "publish": {
           "title": "Publier le coffre sur GitHub",
@@ -215,6 +227,14 @@
           "args": {
             "repo": "Dépôt"
           }
+        },
+        "delete-selected": {
+          "title": "Supprimer la sélection GitHub",
+          "description": "Supprimer la sélection GitHub après vérification."
+        },
+        "publish-selected": {
+          "title": "Publier les clés sélectionnées",
+          "description": "Publier les clés sélectionnées après vérification."
         }
       },
       "actions": {

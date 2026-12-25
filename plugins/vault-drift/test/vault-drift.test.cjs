@@ -40,7 +40,9 @@ test('vault-drift: check reads the forge through Corral and marks a variable who
   assert.equal(row.actions[0].command, 'publish');
   assert.equal(row.actions[0].args.key, 'VITE_SUPABASE_URL', 'that key alone is published');
   assert.equal(row.url, 'https://github.com/flipova/site/settings/secrets/actions');
-  assert.deepEqual(view.filters.map((f) => f.id), ['state', 'repo']);
+  assert.deepEqual(view.filters.map((f) => f.id), ['state', 'repo', 'kind', 'level', 'env']);
+  assert.equal(view.select, true);
+  assert.equal(view.selectionScope, 'visible');
 });
 
 test('vault-drift: duplicates and their relevance (a repository copy every environment overrides, an unused environment, the organization kept)', async () => {
@@ -66,8 +68,8 @@ test('vault-drift: duplicates and their relevance (a repository copy every envir
   const org = row('ORG_READ_TOKEN', 'organization');
   assert.match(org.cells.state, /overridden by the repository copy/);
   assert.equal(org.actions.length, 0, 'the organization level is never deleted from here');
-  assert.match(view.actions.find((a) => a.command === 'cleanup').label, /Delete the 3 that nothing reads/);
-  await plugin.cleanup({}, corral);
+  assert.equal(view.actions.find((a) => a.command === 'cleanup').selection, true);
+  await plugin.cleanup({ ids: view.rows.filter(r => ['duplicate', 'unused'].some(s => r.facets.state.includes(s))).map(r => r.id).join(',') }, corral);
   const removed = corral.calls.find((c) => c.remove).remove;
   assert.deepEqual(removed.map((e) => `${e.level}:${e.environment}:${e.key}`).sort(), ['environment:development:DEEPL_API_KEY', 'environment:staging:ORG_READ_TOKEN', 'repository::CLOUDFLARE_API_TOKEN']);
 });
@@ -86,8 +88,8 @@ test('vault-drift: the extras are deleted through Corral in one confirmation, ne
   const { view } = await plugin.check({}, corral);
   assert.ok(view.rows.find((r) => r.cells.key === 'OLD_KEY').actions.some((a) => a.command === 'remove'));
   assert.ok(!view.rows.some((r) => r.cells.key === 'ORG_ONLY'), 'the organization keys are not listed as extra');
-  assert.match(view.actions.find((a) => a.command === 'cleanup').label, /Delete the 1 that nothing reads/);
-  await plugin.cleanup({}, corral);
+  assert.equal(view.actions.find((a) => a.command === 'cleanup').selection, true);
+  await plugin.cleanup({ ids: view.rows.find(r => r.cells.key === 'OLD_KEY').id }, corral);
   assert.deepEqual(corral.calls.filter((c) => c.remove).map((c) => c.remove.map((e) => e.key)), [['OLD_KEY']]);
 });
 
@@ -115,4 +117,54 @@ test('vault-drift: a key only the forge holds is copied into the vault (a variab
   await plugin.import(copy('APP_URL').args, corral);
   await plugin.import({ ...copy('API_TOKEN').args, value: ' s3cr3t ' }, corral);
   assert.deepEqual(written, [{ scope: 'site', key: 'APP_URL', env: 'staging', value: 'https://app.flipova.fr', secret: false }, { scope: 'site', key: 'API_TOKEN', env: 'staging', value: 's3cr3t', secret: true }]);
+});
+
+test('filter-selected cleanup deletes only selected safe candidates, rejects empty and stale selection', async () => {
+  const keys = [
+    { level: 'repository', key: 'OLD_A', kind: 'secret' },
+    { level: 'repository', key: 'OLD_B', kind: 'variable' },
+    { level: 'organization', key: 'ORG', kind: 'secret' },
+  ];
+  const corral = fakeCorral({ fleet: [{ name: 'site', dir: '/w/site', cloned: true }], forge: { keys: { site: keys } } });
+  const { view } = await plugin.check({}, corral);
+  await assert.rejects(plugin.cleanup({}, corral), /Select/);
+  await assert.rejects(plugin.cleanup({ ids: 'not-a-row' }, corral), /out of date/);
+  assert.equal(corral.calls.filter(x => x.remove).length, 0);
+  const a = view.rows.find(r => r.cells.key === 'OLD_A');
+  await plugin.cleanup({ ids: a.id + ',' + a.id }, corral);
+  assert.deepEqual(corral.calls.find(x => x.remove).remove.map(x => x.key), ['OLD_A']);
+});
+
+test('bulk publish groups selected keys by repo and env, excludes other rows', async () => {
+  const corral = fakeCorral({ fleet: [{ name: 'site', dir: '/w/site', cloned: true }] });
+  corral.vault.targets = async (_repo, env) => ({
+    entries: ['A','B','C'].map(key => ({ key, secret: true, level: 'environment', environment: env === 'prod' ? 'production' : 'staging' })), missing: [],
+  });
+  corral.vault.inventory = async () => [{ scope: 'site', keys: ['A','B','C'].map(key => ({ key, envs: ['staging','prod'] })) }];
+  const { view } = await plugin.check({}, corral);
+  const ids = view.rows.filter(r => r.cells.env === 'prod' && ['A','B'].includes(r.cells.key)).map(r => r.id).join(',');
+  await plugin['publish-selected']({ ids }, corral);
+  assert.deepEqual(corral.calls.filter(x => x.publish).map(x => x.publish), [{ repo: 'site', env: 'prod', keys: ['A','B'] }]);
+});
+
+test('bulk fill copies variables and declares secrets, no unselected rows', async () => {
+  const corral = fakeCorral({ fleet: [{ name: 'site', dir: '/w/site', cloned: true }], forge: { keys: { site: [
+    { level: 'repository', key: 'VAR', kind: 'variable', value: 'public value' }, { level: 'repository', key: 'SEC', kind: 'secret' },
+  ] } } });
+  corral.vault.targets = async () => ({ entries: [], missing: [{ key: 'VAR', kind: 'variable' }, { key: 'SEC', kind: 'secret' }, { key: 'OTHER', kind: 'secret' }] });
+  let entries; corral.vault.fill = async e => { entries = e; return { set: [], pending: [], kept: [] }; };
+  const { view } = await plugin.check({}, corral);
+  await plugin['fill-selected']({ ids: view.rows.filter(r => ['VAR','SEC'].includes(r.cells.key)).map(r => r.id).join(',') }, corral);
+  assert.deepEqual(entries.map(e=>[e.key,e.secret,e.value]), [['VAR',false,'public value'],['SEC',true,'']]);
+  assert.ok(!(JSON.stringify(await corral.storage.get('selection')).includes('public value')));
+});
+
+test('incomplete scan or a changed duplicate is never deleted by bulk cleanup', async () => {
+  const keys = [{ level: 'repository', key: 'OLD', kind: 'secret' }];
+  const corral = fakeCorral({ fleet: [{ name: 'site', dir: '/w/site', cloned: true }], forge: { keys: { site: keys } } });
+  const { view } = await plugin.check({}, corral);
+  const id = view.rows.find(r => r.cells.key === 'OLD').id;
+  corral.vault.targets = async () => { throw Error('unavailable'); };
+  await plugin.cleanup({ ids: id }, corral);
+  assert.equal(corral.calls.filter(x => x.remove).length, 0);
 });
