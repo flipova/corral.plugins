@@ -16,6 +16,7 @@ function mock() {
   c.vault.keys = async () => ({ TOKEN: { secret: true, envs: ['prod'] }, MISSING: { secret: false, envs: ['prod'] } });
   c.vault.targets = async (_repo, env) => ({ entries: env === 'prod' ? [{ key: 'TOKEN', secret: true, level: 'environment', environment: 'production' }, { key: 'MISSING', secret: false, level: 'repository' }] : [], missing: [] });
   c.vault.plan = async () => ({ entries: [{ key: 'TOKEN', secret: true, value: 'fake-token', level: 'environment', environment: 'production' }, { key: 'MISSING', secret: false, value: 'value', level: 'repository' }], missing: [] });
+  delete c.forge; // Exercise the compatibility path; the modern host is tested below.
   return c;
 }
 const deleted = c => c.calls.filter(x => /gh (secret|variable) delete /.test(x.line || '')).map(x => x.line);
@@ -57,4 +58,16 @@ test('GitHub deletion refused by user does not write', async () => {
   c.confirm = async () => false;
   await plugin['delete-selected']({ repo: 'site', ids: view.rows.find(r => r.cells.name === 'EXTRA').id }, c);
   assert.deepEqual(deleted(c), []);
+});
+
+test('modern host incomplete inventories refuse actions; planned publication uses guarded forge client', async () => {
+  const c = mock();
+  c.forge = { keys: async () => ({ keys: [], problems: ['GitHub API rate limit reached'] }) };
+  await assert.rejects(plugin.remote({repo:'site'},c), /Incomplete GitHub scan/);
+  const targetCalls = [];
+  c.forge = { keys: async () => ({ keys:[{key:'TOKEN',kind:'secret',level:'environment',environment:'production'}], problems:[] }), publish: async (repo,env,keys) => {targetCalls.push({repo,env,keys});return {sent:keys,failed:[]};} };
+  c.vault.plan = async () => ({entries:[{key:'TOKEN',secret:true,referenced:true,level:'environment',environment:'production'},{key:'UNUSED',secret:true,referenced:false,level:'repository'}],missing:[]});
+  await plugin.publish({repo:'site',env:'prod',exact:true},c);
+  assert.deepEqual(targetCalls,[{repo:'site',env:'prod',keys:['TOKEN']}]);
+  assert.ok(!c.calls.some(x=>/gh (secret|variable) set/.test(x.line||'')));
 });
