@@ -1,7 +1,7 @@
 {
   "id": "release-flow",
   "name": "Release flow of the ecosystem",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.",
   "author": "Flipova",
   "main": "index.cjs",

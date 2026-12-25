@@ -109,7 +109,7 @@ test('runners: a name drawn once and kept; an install replaces the older contain
   assert.equal(await corral.storage.get('name'), name);
 });
 
-test('runners: several jobs side by side, and a group that blocks public repositories is said', async () => {
+test('runners: a group that blocks public repositories is said', async () => {
   const corral = base({
     'docker ps -a --filter label=corral.runner=1': { code: 0, stdout: 'corral-runner-abc123\trunning\n' },
     'gh api -X GET orgs/example/actions/runner-groups': { stdout: JSON.stringify({ runner_groups: [{ id: 1, name: 'Default', default: true, allows_public_repositories: false }] }) },
@@ -118,7 +118,83 @@ test('runners: several jobs side by side, and a group that blocks public reposit
   await corral.storage.set('repos', { list: [{ name: 'site', private: false, value: plugin.LOCAL }], at: new Date().toISOString() });
   const { view } = await plugin.status({}, corral);
   assert.equal(view.rows.find((r) => r.id === 'system:group').cells.state, 'public repositories not allowed');
-  assert.equal(view.rows.find((r) => r.id === 'system:parallel').cells.state, '3');
-  await plugin.parallel({ count: '6' }, corral);
-  assert.equal(await corral.storage.get('parallel'), 6);
+});
+
+test('runners: the number recommended follows the scarcer of processors and memory', () => {
+  assert.equal(plugin.recommend({ cpus: 8, gb: 15.6 }).count, 4);
+  assert.equal(plugin.recommend({ cpus: 4, gb: 7.7 }).count, 2);
+  assert.deepEqual([plugin.recommend({ cpus: 16, gb: 7.7 }).count, plugin.recommend({ cpus: 16, gb: 7.7 }).limit], [2, 'memory']);
+  assert.equal(plugin.recommend({ cpus: 1, gb: 1 }).count, 1);
+  assert.equal(plugin.recommend({ cpus: 128, gb: 512 }).count, 16);
+  assert.equal(plugin.recommend(undefined), null);
+});
+
+/** A computer of 8 processors and 16 GB whose Docker and organization keep what the plugin does to them. */
+function computer({ containers = [], runners = [] } = {}) {
+  const slots = new Map(containers.map(([n, count]) => [n, count]));
+  let list = runners.map((r, i) => ({ id: i + 1, status: 'online', busy: false, os: 'Linux', labels: [{ name: 'self-hosted' }, { name: 'Linux' }, { name: 'corral' }], ...r }));
+  const corral = base({
+    'docker info --format {{.OSType}}': { stdout: 'linux' },
+    'docker info --format {{.NCPU}}': { stdout: `8 ${16 * 1024 ** 3}\n` },
+    'docker ps': () => ({ stdout: [...slots.keys()].map((n) => `${n}\trunning\n`).join('') }),
+    'docker inspect': (l) => ({ stdout: `PATH=/bin\nCORRAL_COUNT=${slots.get(l.split(' ').at(-1))}\n` }),
+    'docker run': (l) => { slots.set(/--name (\S+)/.exec(l)[1], 1); return {}; },
+    'docker rm': (l) => { slots.delete(l.split(' ').at(-1)); return {}; },
+    'gh api -X POST orgs/example/actions/runners/registration-token': { stdout: '{"token":"T"}' },
+    'gh api -X GET orgs/example/actions/runners': () => ({ stdout: JSON.stringify({ runners: list }) }),
+    'gh api -X DELETE orgs/example/actions/runners/': (l) => {
+      const r = list.find((x) => x.id === Number(l.split('/').at(-1)));
+      if (r.busy) return { code: 1, stderr: 'HTTP 422: Runner is currently running a job' };
+      list = list.filter((x) => x !== r); return {};
+    },
+  });
+  return { corral, slots, names: () => list.map((r) => r.name), lines: () => corral.calls.map((c) => c.line || '') };
+}
+const A = 'corral-runner-abc123';
+
+test('runners: one busy runner, the recommended number is offered and added without touching it', async () => {
+  const pc = computer({ containers: [[A, 1]], runners: [{ name: A, busy: true }] });
+  await pc.corral.storage.set('name', A);
+  const { view } = await plugin.status({}, pc.corral);
+  assert.match(view.problems[0], /^Every runner is busy \(1\/1\).*can have 4/);
+  assert.equal(view.rows.find((r) => r.id === 'system:parallel').cells.state, '1 of 4');
+  const add = view.actions.find((x) => x.command === 'parallel');
+  assert.deepEqual([add.label, add.args.count], ['Add runners (1 → 4)', '4']);
+  await plugin.parallel(add.args, pc.corral);
+  assert.deepEqual([...pc.slots.keys()], [A, `${A}.2`, `${A}.3`, `${A}.4`]);
+  assert.ok(!pc.lines().some((l) => /^docker (stop|rm) /.test(l)), 'the busy runner is not touched');
+  const volumes = pc.lines().filter((l) => l.startsWith('docker run')).map((l) => /-v (\S+):\/var\/lib\/docker/.exec(l)[1]);
+  assert.equal(new Set(volumes).size, 3, 'a Docker daemon never shares its images folder');
+  assert.ok(!volumes.includes('corral-runner-images'));
+  assert.ok(!pc.lines().some((l) => /\bT\b/.test(l)), 'the token is never an argument');
+});
+
+test('runners: fewer runners, the last ones first and never one that has a job', async () => {
+  const pc = computer({ containers: [[A, 1], [`${A}.2`, 1], [`${A}.3`, 1]], runners: [{ name: A }, { name: `${A}.2` }, { name: `${A}.3`, busy: true }] });
+  await pc.corral.storage.set('name', A);
+  await plugin.parallel({ count: '1' }, pc.corral);
+  assert.deepEqual([...pc.slots.keys()], [`${A}.3`]);
+  assert.deepEqual(pc.names(), [`${A}.3`]);
+  assert.ok(!pc.lines().includes(`docker stop -t 30 ${A}.3`));
+});
+
+test('runners: an older container with several runners becomes one container per runner', async () => {
+  const pc = computer({ containers: [[A, 3]], runners: [{ name: `${A}-1` }, { name: `${A}-2` }, { name: `${A}-3` }] });
+  await pc.corral.storage.set('name', A);
+  assert.ok((await plugin.status({}, pc.corral)).view.rows.some((r) => r.id === 'system:shared'));
+  await plugin.container({}, pc.corral);
+  assert.deepEqual([...pc.slots.entries()], [[A, 1], [`${A}.2`, 1], [`${A}.3`, 1], [`${A}.4`, 1]]);
+  assert.deepEqual(pc.names(), [`${A}-1`], 'the registration of its first runner is kept');
+});
+
+test('runners: Update leaves a runner that has a job, and nothing changes without confirmation', async () => {
+  const pc = computer({ containers: [[A, 1]], runners: [{ name: A, busy: true }] });
+  await pc.corral.storage.set('name', A);
+  await pc.corral.storage.set('parallel', 1);
+  await plugin.container({}, pc.corral);
+  assert.ok(!pc.lines().some((l) => /^docker (stop|rm|run) /.test(l)));
+  pc.corral.confirm = async () => false;
+  await plugin.parallel({ count: '3' }, pc.corral);
+  assert.equal(pc.slots.size, 1);
+  assert.equal(await pc.corral.storage.get('parallel'), 1);
 });

@@ -209,7 +209,9 @@ async function runnersOf(corral, rows, { fresh = false } = {}) {
       || (await corral.forge.call(selfHosted[0], '/actions/runners?per_page=100').catch(() => null));
     if (!Array.isArray(list?.runners)) value.known = false;
     else {
-      const runners = list.runners;
+      // the runners that carry every label asked: a Windows runner, or one of another use, takes none of these jobs
+      const asked = (() => { try { return [].concat(JSON.parse(values.find((v) => /self-hosted/.test(v)))).map((x) => String(x).toLowerCase()); } catch { return []; } })();
+      const runners = list.runners.filter((x) => !Array.isArray(x.labels) || asked.every((l) => x.labels.some((y) => String(y.name).toLowerCase() === l)));
       value = { ...value, total: runners.length, online: runners.filter((x) => x.status === 'online').length, busy: runners.filter((x) => x.status === 'online' && x.busy).length };
     }
   }
@@ -225,7 +227,7 @@ function runnerWarning(rn, only) {
   const who = names.length === 1 ? names[0] : `${names.length} repositories`;
   if (!rn.known) return `${who} run${names.length === 1 ? 's' : ''} on a self-hosted runner (CORRAL_RUNS_ON) and the forge does not say whether one is online (reading the runners needs an admin token): if none is started, the pipeline waits in the queue.`;
   if (!rn.online) return `${who} run${names.length === 1 ? 's' : ''} on a self-hosted runner (CORRAL_RUNS_ON) and none is online: the pipeline waits in the queue until one starts. Start it (Runners plugin, Start) or send the pipelines to the machines of the forge (Runners, Use).`;
-  if (rn.busy >= rn.online) return `Every self-hosted runner is busy (${rn.busy}/${rn.online}): ${who} wait${names.length === 1 ? 's' : ''} for one to be free.`;
+  if (rn.busy >= rn.online) return `Every self-hosted runner is busy (${rn.busy}/${rn.online}): ${who} wait${names.length === 1 ? 's' : ''} for one to be free. Runners > Runners on this computer adds some (the number recommended for this computer is given there).`;
   return '';
 }
 
@@ -461,7 +463,7 @@ async function wakeRunners(corral, rn, { pause = 15000 } = {}) {
   }
   const stopped = local.filter((c) => c.state !== 'running');
   if (!stopped.length) {
-    if (!local.length) await corral.out(runnerWarning(rn), 'warn');
+    if (!local.length || rn.online) await corral.out(runnerWarning(rn), 'warn');
     return;
   }
   for (const c of stopped) {
