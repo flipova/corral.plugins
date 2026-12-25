@@ -69,7 +69,7 @@ const json = (r) => { try { return r.code === 0 && r.stdout.trim() ? JSON.parse(
 async function orgOf(corral) {
   const org = (await corral.env('CORRAL_ORG')) || '';
   const host = (await corral.env('CORRAL_HOST')) || 'github.com';
-  if (!org) throw new Error('CORRAL_ORG is not set in corral.env.');
+  if (!org) throw new Error('The organization is unknown: give the starter folder a git remote, or set CORRAL_ORG in corral.env.');
   if (host !== 'github.com' && !host.endsWith('.ghe.com')) throw new Error(`${host}: this plugin manages GitHub runners only.`);
   return { org, host, h: host !== 'github.com' ? ['--hostname', host] : [] };
 }
@@ -84,28 +84,56 @@ async function pool(items, n, fn) {
   return out;
 }
 
+const LIST = 2; // the layout of the list kept: an older one is read again
+
 /**
- * The switch of each repository of the fleet. Reading it costs two calls per repository, so the answer is kept
+ * The repository of the starter folder (repos.txt, corral.env): it has a pipeline like the others but repos.txt does not
+ * list it. Corral says its name (CORRAL_STARTER_REPO); else it is the repository of the organization, out of the fleet,
+ * that holds a repos.txt. '' when there is none.
+ */
+async function starterOf(corral, o, fleet) {
+  const known = new Set(fleet.map((r) => r.name.toLowerCase()));
+  const said = (await corral.env('CORRAL_STARTER_REPO')) || '';
+  if (said) return known.has(said.toLowerCase()) ? '' : said;
+  const others = (json(await api(corral, o, `orgs/${o.org}/repos?per_page=100&sort=pushed`)) || []).filter((r) => !r.archived && !known.has(r.name.toLowerCase())).slice(0, 10);
+  const hit = await pool(others, 5, async (r) => !!json(await api(corral, o, `repos/${o.org}/${r.name}/contents/repos.txt`))?.sha);
+  return others.find((_, i) => hit[i])?.name || '';
+}
+
+/** The last pipeline, when GitHub refused to start its jobs (account payment, spending limit): a job failed without a runner nor a step. */
+async function refusedRun(corral, o, name) {
+  const run = json(await api(corral, o, `repos/${o.org}/${name}/actions/runs?per_page=1`))?.workflow_runs?.[0];
+  if (!run || run.conclusion !== 'failure') return null;
+  const jobs = json(await api(corral, o, `repos/${o.org}/${name}/actions/runs/${run.id}/jobs?per_page=100`))?.jobs || [];
+  return jobs.some((j) => j.conclusion === 'failure' && !j.runner_name && !(j.steps || []).length) ? { id: run.id, title: String(run.display_title || '').slice(0, 80) } : null;
+}
+
+/**
+ * The switch of each repository of the fleet, the starter one first. Reading it costs two calls per repository, so the answer is kept
  * (storage) and read again only when asked (fresh) or when nothing is kept yet.
  */
 async function switchOf(corral, o, { fresh = false } = {}) {
   const kept = fresh ? null : await corral.storage.get('repos').catch(() => null);
-  if (kept?.list) return { repos: kept.list, at: kept.at, org: kept.org || null, cached: true };
+  if (kept?.list && kept.v === LIST) return { repos: kept.list, at: kept.at, org: kept.org || null, cached: true };
   const orgVar = json(await api(corral, o, `orgs/${o.org}/actions/variables/${'CORRAL_RUNS_ON'}`));
   const fleet = await corral.fleet();
-  const list = (await pool(fleet, 6, async (r) => {
+  const start = await starterOf(corral, o, fleet);
+  const list = (await pool([...(start ? [{ name: start, starter: true }] : []), ...fleet], 6, async (r) => {
     const [info, v] = await Promise.all([api(corral, o, `repos/${o.org}/${r.name}`), api(corral, o, `repos/${o.org}/${r.name}/actions/variables/CORRAL_RUNS_ON`)]);
     const i = json(info);
-    return i ? { name: r.name, private: !!i.private, value: json(v)?.value || '' } : null;
+    if (!i) return null;
+    const value = json(v)?.value || '';
+    const refused = i.private && !/self-hosted/.test(value) ? await refusedRun(corral, o, r.name) : null;
+    return { name: r.name, private: !!i.private, value, ...(r.starter ? { starter: true } : {}), ...(refused ? { refused } : {}) };
   })).filter(Boolean);
   const at = new Date().toISOString();
-  await corral.storage.set('repos', { list, at, org: orgVar ? { value: orgVar.value } : null }).catch(() => {});
+  await corral.storage.set('repos', { v: LIST, list, at, org: orgVar ? { value: orgVar.value } : null }).catch(() => {});
   return { repos: list, at, org: orgVar ? { value: orgVar.value } : null, cached: false };
 }
 async function remember(corral, changes) {
   const kept = await corral.storage.get('repos').catch(() => null);
   if (!kept?.list) return;
-  for (const r of kept.list) if (r.name in changes) r.value = changes[r.name];
+  for (const r of kept.list) if (r.name in changes) { r.value = changes[r.name]; delete r.refused; }
   await corral.storage.set('repos', kept).catch(() => {});
 }
 const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
@@ -343,10 +371,11 @@ module.exports = {
     const old = sw.repos.filter((r) => r.value === OLD_LOCAL);
     const onLocal = sw.repos.filter((r) => r.value === LOCAL);
     const priv = sw.repos.filter((r) => r.private);
+    const refused = sw.repos.filter((r) => r.refused && r.value !== LOCAL);
     const rowOf = (r) => ({
       id: r.name,
-      tone: r.value === LOCAL ? (online.length ? 'ok' : 'bad') : '',
-      cells: { what: r.name, state: r.value === LOCAL ? 'your runners' : r.value === OLD_LOCAL ? 'your runners (old setting: update it)' : r.value ? 'GitHub machines (set)' : 'GitHub machines', detail: (r.private ? 'private' : 'public: pull requests from forks stay on GitHub machines') + (r.value === LOCAL && !online.length ? ' · no runner online: the jobs wait' : '') },
+      tone: r.value === LOCAL ? (online.length ? 'ok' : 'bad') : r.refused ? 'bad' : '',
+      cells: { what: r.name, state: r.value === LOCAL ? 'your runners' : r.value === OLD_LOCAL ? 'your runners (old setting: update it)' : r.value ? 'GitHub machines (set)' : 'GitHub machines', detail: (r.starter ? 'starter repository (repos.txt) · ' : '') + (r.refused ? 'GitHub refused to start its last pipeline · ' : '') + (r.private ? 'private' : 'public: pull requests from forks stay on GitHub machines') + (r.value === LOCAL && !online.length ? ' · no runner online: the jobs wait' : '') },
       actions: [
         ...(r.value === LOCAL ? [] : [{ label: 'My runners', text: true, icon: 'server', command: 'use', args: { ids: r.name, mode: 'local' }, ...(r.private ? {} : { confirm: `${r.name} is public: its minutes are free on GitHub machines. Run it on your runners anyway? Pull requests from forks stay on GitHub machines.` }) }]),
         ...(r.value === LOCAL ? [{ label: 'GitHub', text: true, icon: 'globe', command: 'use', args: { ids: r.name, mode: 'hosted' } }] : []),
@@ -403,8 +432,9 @@ module.exports = {
         notes: [`${online.length} runner(s) "corral" online`, `${onLocal.length} of ${sw.repos.length} repositories on your runners`, sw.cached ? `repositories read ${ago(sw.at)}` : 'repositories read now'],
         columns: [{ id: 'what', label: 'Repository or machine' }, { id: 'state', label: 'Runs on', state: true }, { id: 'detail', label: 'Detail' }],
         rows,
-        problems: list ? (full ? [`Every runner is busy (${busy}/${online.length}): the next jobs wait.${capacity < target ? ` This computer can have ${target}: add runners below.` : ' This computer is at its recommended number: install a runner on another computer, or send some repositories to GitHub machines.'}`] : []) : [scopes === null ? 'The GitHub CLI is not signed in: gh auth login, then Authorize' : `The runners of ${o.org} cannot be read: Authorize (admin:org), with an account that administers ${o.org}`],
+        problems: [...(refused.length ? [`GitHub refused to start the last pipeline of ${refused.map((r) => r.name).join(', ')}: an account payment or a spending limit (Billing & plans). Your own runners need neither.`] : []), ...(list ? (full ? [`Every runner is busy (${busy}/${online.length}): the next jobs wait.${capacity < target ? ` This computer can have ${target}: add runners below.` : ' This computer is at its recommended number: install a runner on another computer, or send some repositories to GitHub machines.'}`] : []) : [scopes === null ? 'The GitHub CLI is not signed in: gh auth login, then Authorize' : `The runners of ${o.org} cannot be read: Authorize (admin:org), with an account that administers ${o.org}`])],
         actions: [
+          ...(refused.length ? [{ label: `Refused by GitHub: my runners (${refused.length})`, icon: 'server', kind: 'primary', command: 'use', args: { ids: refused.map((r) => r.name).join(','), mode: 'local', rerun: 'yes' }, confirm: `Run ${refused.map((r) => r.name).join(', ')} on your runners from now on, and start again the pipeline GitHub refused?${none}` }] : []),
           ...(docker && capacity < target && (capacity || online.length) ? [{ label: `Add runners (${capacity} → ${target})`, icon: 'plus', kind: 'primary', command: 'parallel', args: { count: String(target) } }] : []),
           { label: 'Tools of the runner', icon: 'tools', command: 'tools' },
           ...(old.length ? [{ label: `Update ${old.length} old setting(s)`, icon: 'sync', kind: 'primary', command: 'use', args: { ids: old.map((r) => r.name).join(','), mode: 'local' }, title: 'They ask for any self-hosted runner, Windows included: now Linux runners only' }] : []),
@@ -429,7 +459,7 @@ module.exports = {
    * Which repositories: ids (a selection, comma-separated), target (one repository, from its pipelines screen), or
    * scope: private (default) or all. A scope never changes a repository set by hand to GitHub machines.
    */
-  async use({ target = '', ids = '', scope = '', mode = 'local' }, corral) {
+  async use({ target = '', ids = '', scope = '', mode = 'local', rerun = '' }, corral) {
     const o = await orgOf(corral);
     if (!['local', 'hosted', 'inherit'].includes(mode)) throw new Error('mode: local, hosted or inherit.');
     const sw = await switchOf(corral, o);
@@ -451,6 +481,11 @@ module.exports = {
     }
     // a variable of the organization reaches no private repository on the free plan: the repositories carry the switch
     if (sw.org) await sh(corral, 'gh', ['variable', 'delete', 'CORRAL_RUNS_ON', '--org', o.org]);
+    // the pipelines GitHub refused start again: the runner of a job is read when it starts
+    if (rerun === 'yes' && mode === 'local') for (const r of list.filter((x) => x.refused && done.includes(x.name))) {
+      const x = await api(corral, o, `repos/${o.org}/${r.name}/actions/runs/${r.refused.id}/rerun`, { method: 'POST' });
+      await corral.out(x.code ? `${r.name}: the pipeline did not start again (${why(x)}): start it from its Pipelines screen` : `${r.name}: pipeline started again (${r.refused.title})`, x.code ? 'warn' : 'ok');
+    }
     await remember(corral, Object.fromEntries(done.map((n) => [n, mode === 'inherit' ? '' : mode === 'local' ? LOCAL : HOSTED])));
     if (failed.length) await corral.out(`not changed: ${failed.join(', ')}`, 'warn');
     await corral.out(`${done.join(', ')}: ${mode === 'local' ? 'your runners' : 'GitHub machines'}`, 'ok');
