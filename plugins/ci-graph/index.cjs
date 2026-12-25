@@ -92,7 +92,8 @@ function build(model, catalog, problems = []) {
 
 async function view(repo, corral, model, extra = {}) {
   const r = await corral.ci(repo);
-  const base = { kind: 'graph', title: repo + ' · ci/ci.yml', repo, file: r.file, nodes: [], edges: [], groups: [], notes: [], editor: { plugin: 'ci-graph', preview: 'preview', apply: 'apply', state: 'layout' }, steps: r.steps, libs: r.libs || [], pos: (await corral.storage.get('pos:' + repo)) || {} };
+  // rows: one job per row (a Corral that does not know it draws one long line)
+  const base = { kind: 'graph', layout: 'rows', title: repo + ' · ci/ci.yml', repo, file: r.file, nodes: [], edges: [], groups: [], notes: [], editor: { plugin: 'ci-graph', preview: 'preview', apply: 'apply', state: 'layout' }, steps: r.steps, libs: r.libs || [], pos: (await corral.storage.get('pos:' + repo)) || {} };
   if (!r.file && !model) return { view: { ...base, notes: ['No ci/ci.yml in ' + repo + ': `corral ci init --repo ' + repo + '` writes one.'] } };
   if (!r.contract && !model) return { view: { ...base, problems: r.problems.map(String), legacyVersion: r.legacy || null, notes: [r.legacy ? 'ci/ci.yml is in version ' + r.legacy + ': upgrade it to version 3 to draw and edit it.' : r.problems.some(p => /unknown step/.test(p)) ? 'This version of Corral does not know a step of ci/ci.yml: update Corral to draw it.' : 'ci/ci.yml has problems: fix them in the file first.'] } };
   const m = model || modelOf(r.contract);
