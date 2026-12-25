@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-25T11:38:36.109Z",
+  "updated": "2026-12-25T12:04:18.163Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -197,6 +197,34 @@
           "version": "1.1.1",
           "integrity": "sha256-M0RajA5FbHxsTVsQSQVI5dgBAMm7ly+KXtHhT5lSAKs=",
           "date": "2026-12-23"
+        }
+      ]
+    },
+    {
+      "id": "git-studio",
+      "name": "Git Studio",
+      "version": "1.0.0",
+      "description": "A repository-scoped Git workspace with filtered fleet operations, staging, colored patch previews, branches, history, stashes, tags, reflog recovery, bisect and guarded synchronization.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=3.2.13"
+      },
+      "permissions": [
+        "process",
+        "corral"
+      ],
+      "slots": [
+        "fleet",
+        "repo.tools"
+      ],
+      "path": "plugins/git-studio",
+      "integrity": "sha256-sl9FB3Fjyi5ZW0ug5w2NTtCm70BI5tlOeEcX9bXfe78=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-sl9FB3Fjyi5ZW0ug5w2NTtCm70BI5tlOeEcX9bXfe78=",
+          "date": "2026-12-25"
         }
       ]
     },

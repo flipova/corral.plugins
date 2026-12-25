@@ -1,0 +1,33 @@
+{
+  "id": "git-studio",
+  "name": "Git Studio",
+  "version": "1.0.0",
+  "description": "A repository-scoped Git workspace with filtered fleet operations, staging, colored patch previews, branches, history, stashes, tags, reflog recovery, bisect and guarded synchronization.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": { "corral": ">=3.2.13" },
+  "permissions": ["process", "corral"],
+  "contributes": {
+    "commands": [
+      { "id": "open", "title": "Open Git Studio", "description": "Open the repository inventory or the current repository. Select repositories in the Repositories screen to scope the inventory." },
+      { "id": "view", "title": "Git Studio view", "description": "Open a Git Studio section. Used by the navigation in the workspace.", "args": [{"id":"repo","label":"Repository","type":"text"},{"id":"page","label":"Section","type":"select","options":["fleet","changes","branches","history","stashes","tags","reflog","advanced","worktrees"],"value":"changes"}] },
+      { "id": "operate", "title": "Git Studio operation", "description": "Run a guarded operation from its Git Studio view. Open the workspace rather than entering Git commands.", "args":[{"id":"repo","label":"Repository","type":"text"},{"id":"op","label":"Operation","type":"select","options":["menu","fetch","pull","push","merge","rebase","bisect-menu"],"value":"menu"}] }
+    ],
+    "actions": [
+      { "id": "git-studio-fleet", "slot": "fleet", "placement": "toolbar", "icon": "branch", "title": "Git Studio", "command": "open" },
+      { "id": "git-studio-repo", "slot": "repo.tools", "title": "Git Studio", "command": "open" }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Git Studio",
+      "description": "Un espace Git par dépôt : opérations de masse filtrées, index, diff, branches, historique, stash, tags, reflog, bisect et synchronisation sécurisée.",
+      "commands": {
+        "open": { "title": "Ouvrir Git Studio", "description": "Ouvrir tous les dépôts, une sélection de dépôts ou le dépôt actif." },
+        "view": { "title": "Vue Git Studio", "args": { "repo": "Dépôt", "page": "Section" } },
+        "operate": { "title": "Opération Git Studio", "args": { "repo": "Dépôt", "op": "Opération" } }
+      },
+      "actions": { "git-studio-fleet": "Git Studio", "git-studio-repo": "Git Studio" }
+    }
+  }
+}
