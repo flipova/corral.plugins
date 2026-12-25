@@ -52,7 +52,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`vault-rotate`](#vault-rotate) | Rolled keys | 1.0.1 | files, vault, network, secrets, process | Vault, next to Publish; Home, quick actions |
 | [`vault-targets`](#vault-targets) | Vault destinations | 1.0.0 | network, vault, secrets | Vault, next to Publish |
 | [`vault-template`](#vault-template) | Vault template | 1.3.1 | files, vault | Vault, next to Publish; Home, quick actions |
-| [`work-accounts`](#work-accounts) | Work Accounts | 1.0.0 | accounts | Repositories, toolbar menu; Tools of a repository; Home, quick actions |
+| [`work-accounts`](#work-accounts) | Work Accounts | 1.1.0 | accounts | Repositories, toolbar menu; Tools of a repository; Home, quick actions |
 | [`workflow-runs`](#workflow-runs) | Runs on the forge | 1.1.1 | process, forge | Pipelines of a repository, contract tab; Tools of a repository; Repositories, toolbar menu |
 
 ## Using a plugin
@@ -394,7 +394,7 @@ Every key each repository needs, per environment, in a template without values (
 </details>
 
 <a id="work-accounts"></a>
-### Work Accounts (`work-accounts` 1.0.0)
+### Work Accounts (`work-accounts` 1.1.0)
 
 Multi-forge work profiles with verified credentials, explicit API switching, access and quota checks and repository-local Git identities.
 
@@ -634,7 +634,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `vault-rotate` | Rolled keys | 1.0.1 | files, vault, network, secrets, process | Brings keys rolled on their provider back into the vault: a table of mappings (corral.vault-rotation.json, no value) says where each key comes from (Supabase, an https JSON address, a command); a check compares them with the vault and offers to update what changed. |
 | `vault-targets` | Vault destinations | 1.0.0 | network, vault, secrets | Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen. |
 | `vault-template` | Vault template | 1.3.1 | files, vault | Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value. |
-| `work-accounts` | Work Accounts | 1.0.0 | accounts | Multi-forge work profiles with verified credentials, explicit API switching, access and quota checks and repository-local Git identities. |
+| `work-accounts` | Work Accounts | 1.1.0 | accounts | Multi-forge work profiles with verified credentials, explicit API switching, access and quota checks and repository-local Git identities. |
 | `workflow-runs` | Runs on the forge | 1.1.1 | process, forge | The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. Through Corral's forge client: GitHub, GitLab, Gitea and Forgejo, with the token of Corral; with an older Corral, gh and glab. A run in progress is never deleted. |
 <!-- /corral:plugins -->
 

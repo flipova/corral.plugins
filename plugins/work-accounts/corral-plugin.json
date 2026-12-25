@@ -1,7 +1,7 @@
 {
   "id": "work-accounts",
   "name": "Work Accounts",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Multi-forge work profiles with verified credentials, explicit API switching, access and quota checks and repository-local Git identities.",
   "author": "Flipova",
   "main": "index.cjs",
