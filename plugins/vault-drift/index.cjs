@@ -68,6 +68,8 @@ async function environmentsOf(corral, dir) {
   const used = new Set();
   let unknown = false;
   for (const text of texts) {
+    // Gitea and Forgejo have no environments: Corral's pipeline reads NAME__STAGING there (secrets[format('NAME__{0}', … 'STAGING' …)])
+    for (const m of String(text).matchAll(/\b(?:secrets|vars)(?:\.[A-Z]\w*?__(STAGING|PRODUCTION)\b|\[format\('+\w+__\{0\}'+,([^\]]*)\])/g)) for (const e of m[1] ? [m[1]] : [...m[2].matchAll(/(?:&&|\|\|)\s*'+([A-Z0-9_]+)'/g)].map(q => q[1])) used.add(e.toLowerCase());
     for (const m of String(text).matchAll(/^\s*environment:[ \t]*(.*)$(?:\n\s+name:[ \t]*(.*)$)?/gm)) {
       const value = (m[1].trim() || m[2] || '').trim();
       if (!value) continue;

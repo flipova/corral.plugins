@@ -168,3 +168,13 @@ test('incomplete scan or a changed duplicate is never deleted by bulk cleanup', 
   await plugin.cleanup({ ids: id }, corral);
   assert.equal(corral.calls.filter(x => x.remove).length, 0);
 });
+
+test('vault-drift: on Gitea and Forgejo the environments are read in the names of the keys (NPM_TOKEN__STAGING)', async () => {
+  const files = {
+    '/w/a/.forgejo/workflows/release.yml': "jobs:\n  deliver:\n    env:\n      T: ${{ (secrets[format('NPM_TOKEN__{0}', contains(github.ref_name, '-rc') && 'STAGING' || 'PRODUCTION')] || secrets.NPM_TOKEN) }}\n",
+    '/w/b/.gitea/workflows/release.yml': 'jobs:\n  deliver:\n    env:\n      T: ${{ (secrets.NPM_TOKEN__PRODUCTION || secrets.NPM_TOKEN) }}\n',
+  };
+  const corral = fakeCorral({ fleet: [], files });
+  assert.deepEqual(await plugin.environmentsOf(corral, '/w/a'), ['staging', 'production']);
+  assert.deepEqual(await plugin.environmentsOf(corral, '/w/b'), ['production']);
+});
