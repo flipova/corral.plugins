@@ -3,8 +3,10 @@
 # release), registers CORRAL_COUNT runners (one per job run side by side) with the token Corral writes to
 # /runner/.token (never an environment variable), then runs them all, sharing the Docker daemon and its images.
 set -euo pipefail
-dockerd >/var/log/dockerd.log 2>&1 &
-for _ in $(seq 1 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
+. /usr/local/lib/corral-docker.sh
+keep_docker
+# a runner without its Docker would take jobs only to fail them: it stops here, and Docker starts the container again
+docker_ready || exit 1
 count="${CORRAL_COUNT:-1}"
 cd /runner
 if [ ! -f dist/run.sh ]; then
@@ -51,5 +53,15 @@ for i in $(seq 1 "$count"); do
   (cd "/runner/$i" && exec sudo -H -u runner env HOME=/home/runner "${shared[@]}" ./run.sh 2>&1 | sed -u "s/^/[$i] /") &
   pids+=($!)
 done
-trap 'kill -TERM "${pids[@]}" 2>/dev/null; wait' TERM INT
-wait -n "${pids[@]}"
+# stopped: each runner closes its session with GitHub, then the Docker daemon closes its files
+finish() {
+  trap - TERM INT
+  pkill -TERM -f bin/Runner.Listener 2>/dev/null || true
+  for _ in $(seq 1 15); do pgrep -f bin/Runner.Listener >/dev/null || break; sleep 1; done
+  kill -TERM "${pids[@]}" 2>/dev/null || true
+  stop_docker
+}
+trap 'finish; exit 0' TERM INT
+code=0; wait -n "${pids[@]}" || code=$?
+finish
+exit "$code"

@@ -368,6 +368,8 @@ module.exports = {
     const capacity = pool.reduce((n, c) => n + c.slots, 0);
     const wanted = await wantedOf(corral, advice);
     const shared = pool.filter((c) => c.slots > 1);
+    // a runner whose own Docker is down is online for GitHub, takes the jobs and fails them
+    const down = (await Promise.all(pool.filter((c) => c.state === 'running').map(async (c) => ((await corral.exec('docker', ['exec', c.name, 'docker', 'info'], { timeout: 15000 }).catch(() => ({ code: 1 }))).code ? c.name : '')))).filter(Boolean);
     const busy = online.filter((r) => r.busy).length;
     const full = online.length > 0 && busy >= online.length;
     const target = full ? Math.max(wanted, advice?.count || 1) : wanted; // a number chosen on purpose is only questioned when jobs wait
@@ -419,6 +421,11 @@ module.exports = {
         id: 'system:parallel', tone: !capacity || (advice && capacity > advice.count) || capacity < wanted ? 'warn' : 'ok',
         cells: { what: 'Runners on this computer', state: `${capacity} of ${wanted}`, detail: `${advice ? `recommended: ${advice.count} (${advice.why})` : 'the power of Docker here is unknown'}${advice && capacity > advice.count ? ' · more than recommended: the jobs may slow each other down' : ''}` },
         actions: [{ label: 'Change', text: true, icon: 'edit', command: 'parallel', fields: [{ id: 'count', label: `Runners on this computer${advice ? ` (recommended: ${advice.count})` : ''}`, type: 'select', value: String(advice?.count || wanted), options: Array.from({ length: MAX_RUNNERS }, (_, i) => ({ value: String(i + 1), label: `${i + 1}${advice?.count === i + 1 ? ' (recommended)' : advice && i + 1 > advice.count ? ' (more than this computer carries well)' : ''}` })) }] }],
+      }] : []),
+      ...(down.length ? [{
+        id: 'system:docker-down', tone: 'bad',
+        cells: { what: 'Docker of the runner', state: 'does not answer', detail: `${down.join(', ')}: the jobs that start Supabase or run in an image fail there ("Cannot connect to the Docker daemon"); Update starts it again` },
+        actions: [{ label: 'Update', text: true, icon: 'refresh', command: 'container', confirm: 'Rebuild the image and restart the runners of this computer? Their registrations and Docker images are kept; a runner that has a job is left alone.' }],
       }] : []),
       ...(shared.length ? [{
         id: 'system:shared', tone: 'warn',
