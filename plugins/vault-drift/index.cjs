@@ -12,7 +12,10 @@
  *               environment copy overriding the repository value, a Dependabot copy nothing sends (none read: can
  *               go); a repository copy overriding the organization one (kept: shared by the others)
  *   unused      in a deployment environment no workflow of the repository runs in
+ *   pipeline    read by the workflows and not kept in the vault: set on the forge by Corral or by hand (CORRAL_RUNS_ON…)
+ *   unread      the vault has it, no workflow of the repository reads it: Publish no longer sends it, the copy can go
  *   extra       on the forge, unknown to the vault and to the workflows
+ *   Every key of the repository on the forge has a line: none is left out without a word.
  *   stale       published more than DRIFT_STALE_DAYS days ago (default 180)
  *
  * Beside each key, its state in the vault for that environment: filled, empty (declared, no value yet) or absent.
@@ -26,7 +29,7 @@ const ENV_OF = { staging: 'staging', prod: 'production' };
 const DAY = 86400000;
 const refId = (level, environment, key, kind) => JSON.stringify([level, environment || '', key, kind]);
 const rowId = x => encodeURIComponent(JSON.stringify([x.repo, x.env, x.level, x.key, x.kind, x.state, x.at?.level, x.at?.environment, x.at?.kind, x.updated || '']));
-const safeRemove = x => ['extra', 'duplicate', 'unused'].includes(x.state) && !x.relevant && x.at && ['repository', 'environment', 'dependabot'].includes(x.at.level);
+const safeRemove = x => ['extra', 'duplicate', 'unused', 'unread'].includes(x.state) && !x.relevant && x.at && ['repository', 'environment', 'dependabot'].includes(x.at.level);
 const publishable = x => ['missing', 'elsewhere', 'different'].includes(x.state) && x.env && x.vault === 'filled';
 const fillable = x => x.env && x.vault !== 'filled';
 const unique = (rows, key) => [...new Map(rows.map(x => [key(x), x])).values()];
@@ -53,18 +56,44 @@ async function published(corral, repo) {
   return { found, problems: r.problems || [], label: r.label || 'the forge', kind: r.kind };
 }
 
-/**
- * The deployment environments the pipelines of a repository run in, read in its workflows (GitHub, Gitea:
- * .github/workflows, .gitea/workflows, .forgejo/workflows; GitLab: .gitlab-ci.yml): a name, or the quoted names of an
- * expression (${{ ... && 'staging' || 'production' }}). null when one of them cannot be read (a variable of GitLab).
- */
-async function environmentsOf(corral, dir) {
+/** The text of the pipelines of a repository, whatever its forge. */
+async function workflowsOf(corral, dir) {
   const texts = [];
   for (const sub of ['.github/workflows', '.gitea/workflows', '.forgejo/workflows']) {
     const names = await corral.list(`${dir}/${sub}`).catch(() => []);
     for (const n of names) { const f = n.split('/').pop(); if (/\.ya?ml$/.test(f)) texts.push(await corral.readFile(`${dir}/${sub}/${f}`).catch(() => '')); }
   }
   texts.push(await corral.readFile(`${dir}/.gitlab-ci.yml`).catch(() => ''));
+  return texts;
+}
+
+/**
+ * The names the workflows read, and whether they can be told: { names: Set of 'secret:KEY' and 'variable:KEY', sure }.
+ * `sure` is false when a workflow takes its keys without naming them (secrets: inherit, toJSON(secrets), secrets[…]),
+ * and on GitLab, where a script reads $KEY without a declaration: no key is then said to be unread.
+ */
+function readsOf(texts, kind = 'github') {
+  const names = new Set();
+  let sure = kind !== 'gitlab' && texts.some(x => String(x).trim());
+  for (const text of texts) {
+    // comments left out: a name in a comment is not read
+    const code = String(text).split(/\r?\n/).filter(l => !/^\s*#/.test(l)).join('\n');
+    for (const m of code.matchAll(/\b(secrets|vars)(?:\.([A-Za-z_]\w*)|\[\s*'([A-Za-z_]\w*)'\s*\]|\[format\('+([A-Za-z_]\w*?)__\{0\}'+)/g)) {
+      const name = m[2] || m[3] || m[4];
+      for (const n of [name, name.replace(/__(STAGING|PRODUCTION)$/, '')]) names.add((m[1] === 'secrets' ? 'secret:' : 'variable:') + n);
+    }
+    if (/^\s*secrets:\s*inherit\b/m.test(code) || /toJSON\(\s*(?:secrets|vars)\s*\)/i.test(code) || /\b(?:secrets|vars)\[(?!\s*'|format\('+[A-Za-z_]\w*?__\{0\}')/.test(code)) sure = false;
+  }
+  return { names, sure };
+}
+
+/**
+ * The deployment environments the pipelines of a repository run in, read in its workflows (GitHub, Gitea:
+ * .github/workflows, .gitea/workflows, .forgejo/workflows; GitLab: .gitlab-ci.yml): a name, or the quoted names of an
+ * expression (${{ ... && 'staging' || 'production' }}). null when one of them cannot be read (a variable of GitLab).
+ */
+async function environmentsOf(corral, dir, read) {
+  const texts = read || await workflowsOf(corral, dir);
   const used = new Set();
   let unknown = false;
   for (const text of texts) {
@@ -84,7 +113,7 @@ async function environmentsOf(corral, dir) {
 }
 
 /** The rows of one repository: what the vault would publish beside what the forge has. */
-function drift({ repo, slug, plans, found, inVault, used = null, settings = '', now = Date.now(), staleDays = 180 }) {
+function drift({ repo, slug, plans, found, inVault, used = null, reads = null, settings = '', now = Date.now(), staleDays = 180 }) {
   const rows = [];
   const seen = new Set();
   const covered = new Set();
@@ -152,14 +181,23 @@ function drift({ repo, slug, plans, found, inVault, used = null, settings = '', 
       push({ key: f.key, env: '', kind: f.kind, level: where(f.level, f.environment), state: 'duplicate', relevant: false, detail, updated: f.updated, at });
       continue;
     }
-    if (known.has(f.key)) continue;
-    push({ key: f.key, env: '', kind: f.kind, level: where(f.level, f.environment), state: 'extra', updated: f.updated, at });
+    const line = { key: f.key, env: '', kind: f.kind, level: where(f.level, f.environment), updated: f.updated, at };
+    if (reads?.names.has(`${f.kind}:${f.key}`) && f.level !== 'dependabot') { push({ ...line, state: 'pipeline', relevant: true, detail: 'not kept in the vault' }); continue; }
+    if (known.has(f.key)) {
+      const other = f.kind === 'secret' ? 'variable' : 'secret';
+      const detail = reads?.names.has(`${other}:${f.key}`) ? `the workflows read it as a ${other}`
+        : f.level === 'dependabot' ? 'dependabot.yml does not name it'
+        : reads?.sure ? 'in the vault; Publish no longer sends it here' : 'in the vault; this pipeline may read it without naming it: check before deleting';
+      push({ ...line, state: 'unread', relevant: !reads?.sure, detail });
+      continue;
+    }
+    push({ ...line, state: 'extra' });
   }
   return rows;
 }
 
-const LABEL = { published: 'published', missing: 'missing on the forge', elsewhere: 'not at its level', different: 'different value', novault: 'not in the vault', duplicate: 'duplicate', unused: 'unused environment', extra: 'extra on the forge' };
-const TONE = { published: 'ok', missing: 'bad', elsewhere: 'warn', different: 'warn', novault: 'bad', duplicate: 'warn', unused: 'warn', extra: 'info' };
+const LABEL = { published: 'published', missing: 'missing on the forge', elsewhere: 'not at its level', different: 'different value', novault: 'not in the vault', duplicate: 'duplicate', unused: 'unused environment', pipeline: 'read by the pipeline', unread: 'read by no pipeline', extra: 'extra on the forge' };
+const TONE = { published: 'ok', missing: 'bad', elsewhere: 'warn', different: 'warn', novault: 'bad', duplicate: 'warn', unused: 'warn', pipeline: 'ok', unread: 'warn', extra: 'info' };
 
 async function pool(items, n, fn) {
   const out = new Array(items.length);
@@ -178,10 +216,11 @@ function vaultState(inventory, repo, key, env) {
   return { state: 'absent', scope: repo };
 }
 
+const RANK = { filled: 0, empty: 1, absent: 2 };
 const VAULT = { filled: 'filled', empty: 'empty (no value)', absent: 'absent' };
 
 module.exports = {
-  drift, published, vaultState, environmentsOf,
+  drift, published, vaultState, workflowsOf, environmentsOf, readsOf,
 
   /** The table: every repository of the fleet on its forge (or the one given). */
   async check({ repo } = {}, corral) {
@@ -201,9 +240,9 @@ module.exports = {
         plans[env] = await corral.vault.targets(r.name, env).catch(() => null);
         if (info.kind === 'github' && plans[env]) plans[env].entries = (plans[env].entries || []).filter(e => e.referenced !== false);
       }
-      const [{ found, problems }, used] = await Promise.all([published(corral, r.name), environmentsOf(corral, r.dir).catch(() => null)]);
+      const [{ found, problems }, texts] = await Promise.all([published(corral, r.name), workflowsOf(corral, r.dir).catch(() => [])]);
       const inVault = new Set([...shared, ...(inventory.find((s) => s.scope === r.name)?.keys || []).map((k) => k.key)]);
-      return { repo: r.name, slug, forge: info.label, complete: ENVS.every(e => plans[e]) && !problems.length, rows: drift({ repo: r.name, slug, plans, found, inVault, used, settings: info.settings, staleDays }), problems };
+      return { repo: r.name, slug, forge: info.label, complete: ENVS.every(e => plans[e]) && !problems.length, rows: drift({ repo: r.name, slug, plans, found, inVault, used: await environmentsOf(corral, r.dir, texts).catch(() => null), reads: readsOf(texts, info.kind), settings: info.settings, staleDays }), problems };
     });
     const all = results.flatMap((x) => (x.rows || []).map(r => ({ ...r, complete: x.complete })));
     // variables: their value on the forge against the vault, compared by Corral (no value comes back)
@@ -214,7 +253,11 @@ module.exports = {
     }
     for (const x of all) delete x.compare;
     for (const x of all) {
-      const v = x.env ? vaultState(inventory, x.repo, x.key, x.env) : null;
+      // a copy outside the plan: the environment it stands in, or the best state over the environments at the repository level
+      const envs = x.env ? [x.env] : x.state === 'unread' ? (x.at?.environment ? ENVS.filter(e => ENV_OF[e] === x.at.environment) : ENVS) : [];
+      const v = envs.map(e => vaultState(inventory, x.repo, x.key, e)).sort((a, b) => RANK[a.state] - RANK[b.state])[0] || null;
+      // a secret cannot be read back from a forge: the only copy of a value is never a candidate of the bulk cleaning
+      if (x.state === 'unread' && v?.state !== 'filled') { x.relevant = true; x.detail = 'its value is not in the vault: the forge has the only copy'; }
       x.vault = v?.state || '';
       x.scope = v?.scope || x.repo;
     }
@@ -233,7 +276,7 @@ module.exports = {
           confirm: `${x.key} · ${x.scope} · ${x.env}: written into the vault by Corral`, fields: [{ id: 'value', label: `${x.key} (${x.env})`, type: x.kind === 'secret' ? 'password' : 'text' }] });
       if (x.complete && ['missing', 'elsewhere', 'different'].includes(x.state) && x.env && x.vault === 'filled')
         actions.push({ label: 'Publish', icon: 'upload', command: 'publish', args: { repo: x.repo, env: x.env, key: x.key } });
-      if (x.complete && x.at && ['extra', 'elsewhere', 'novault', 'duplicate', 'unused'].includes(x.state) && x.at.level !== 'organization')
+      if (x.complete && x.at && ['extra', 'elsewhere', 'novault', 'duplicate', 'unused', 'unread'].includes(x.state) && x.at.level !== 'organization')
         actions.push({ label: 'Delete from the forge', icon: 'trash', command: 'remove', args: { repo: x.repo, key: x.key, level: x.at.level, environment: x.at.environment || '', kind: x.at.kind } });
       return {
         id: rowId(x),
@@ -258,7 +301,7 @@ module.exports = {
     return {
       view: {
         kind: 'table', title: 'Vault and forge', icon: 'lock', select: true, selectionScope: 'visible',
-        notes: [`${fleet.length} repositories`, `${count('missing')} missing, ${count('novault')} not in the vault, ${count('different')} different, ${count('elsewhere')} elsewhere, ${all.filter((x) => x.state === 'duplicate' && !x.relevant).length} duplicate, ${count('unused')} in an unused environment, ${count('extra')} extra`, `${all.filter((x) => x.vault === 'empty').length} empty in the vault`, `${all.filter((x) => x.stale).length} older than ${staleDays} days`],
+        notes: [`${fleet.length} repositories`, `${count('missing')} missing, ${count('novault')} not in the vault, ${count('different')} different, ${count('elsewhere')} elsewhere, ${all.filter((x) => x.state === 'duplicate' && !x.relevant).length} duplicate, ${count('unused')} in an unused environment, ${count('unread')} read by no pipeline, ${count('extra')} extra`, `${all.filter((x) => x.vault === 'empty').length} empty in the vault`, `${all.filter((x) => x.stale).length} older than ${staleDays} days`],
         filters: [
           { id: 'state', label: 'State', options: Object.keys(LABEL).map((k) => ({ value: k, label: LABEL[k] })).concat([{ value: 'stale', label: `older than ${staleDays} days` }, { value: 'vault-empty', label: 'empty in the vault' }, { value: 'vault-absent', label: 'absent from the vault' }]) },
           { id: 'repo', label: 'Repository', options: [...new Set(all.map((x) => x.repo))].sort().map((x) => ({ value: x, label: x })) },
@@ -272,11 +315,11 @@ module.exports = {
         empty: 'Nothing to compare: no cloned repository of the fleet.',
         actions: [
           { label: 'Read again', icon: 'refresh', command: 'check', args: repo ? { repo } : {} },
-          { label: 'Delete selected candidates', icon: 'trash', kind: 'danger', command: 'cleanup', selection: true, title: 'Only selected removable extras, duplicates and unused environments; organization or incomplete scans are kept.' },
+          { label: 'Delete selected candidates', icon: 'trash', kind: 'danger', command: 'cleanup', selection: true, title: 'Only selected removable extras, duplicates, unused environments and keys no pipeline reads; organization or incomplete scans are kept.' },
           { label: 'Publish selection', icon: 'upload', command: 'publish-selected', selection: true, title: 'Publish selected filled keys needing publication, grouped by repository and environment.' },
           { label: 'Copy / declare selection', icon: 'download', command: 'fill-selected', selection: true, title: 'Copy selected variable values when available; declare secrets to fill without replacing a value.' },
         ],
-        foot: 'Filter the table, then tick individual rows or the header checkbox. Bulk operations affect selected eligible rows only. GitHub, GitLab, Gitea or Forgejo, through Corral. Secrets cannot be read back from a forge: they are compared by name and date; variables are compared with the vault by Corral, without any value reaching the plugin. Duplicate: a second copy of a key the vault puts elsewhere (an environment copy overrides the repository one, the repository one overrides the organization); one that no job reads can go. Unused environment: no workflow of the repository runs in it. Delete asks Corral first and never touches the organization level.',
+        foot: 'Filter the table, then tick individual rows or the header checkbox. Bulk operations affect selected eligible rows only. GitHub, GitLab, Gitea or Forgejo, through Corral. Secrets cannot be read back from a forge: they are compared by name and date; variables are compared with the vault by Corral, without any value reaching the plugin. Duplicate: a second copy of a key the vault puts elsewhere (an environment copy overrides the repository one, the repository one overrides the organization); one that no job reads can go. Unused environment: no workflow of the repository runs in it. Read by no pipeline: the vault keeps it, no workflow names it, so the copy on the forge serves nothing. Read by the pipeline: set on the forge itself (the runners of Corral, for example), kept. Delete asks Corral first and never touches the organization level.',
       },
     };
   },
