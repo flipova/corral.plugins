@@ -112,6 +112,19 @@ async function jobsNow(corral, o) {
   return { running: jobs.filter((j) => j.status === 'in_progress').sort(byAge), waiting: jobs.filter((j) => j.status === 'queued').sort(byAge), unread: [...new Set(unread)] };
 }
 
+/** The workflows of the clones that name a machine of GitHub themselves: the switch does not reach them. { repo: [files] } */
+async function fixedWorkflows(corral) {
+  const out = {};
+  for (const r of (await corral.fleet()).filter((x) => x.cloned)) {
+    const dir = path.join(r.dir, '.github', 'workflows');
+    for (const f of (await corral.list(dir).catch(() => [])).map((x) => path.basename(x)).filter((x) => /\.ya?ml$/.test(x))) {
+      const text = await corral.readFile(path.join(dir, f)).catch(() => '');
+      if (/^\s*runs-on:\s*["']?ubuntu-/m.test(text)) (out[r.name] ||= []).push(f);
+    }
+  }
+  return out;
+}
+
 /** The job of the moment of a runner container of this computer, from the sign it keeps (docker/job-sign.sh); '' when free or unknown. */
 async function signOf(corral, name) {
   const r = await corral.exec('docker', ['exec', name, 'sh', '-c', 'cat /runner/*/.job 2>/dev/null'], { timeout: 10000 }).catch(() => ({ stdout: '' }));
@@ -426,6 +439,8 @@ module.exports = {
     const onLocal = sw.repos.filter((r) => r.value === LOCAL);
     const priv = sw.repos.filter((r) => r.private);
     const refused = sw.repos.filter((r) => r.refused && r.value !== LOCAL);
+    const fixed = await fixedWorkflows(corral).catch(() => ({}));
+    const ignored = onLocal.filter((r) => fixed[r.name]);
     const rowOf = (r) => ({
       id: r.name,
       tone: r.value === LOCAL ? (online.length ? 'ok' : 'bad') : r.refused ? 'bad' : '',
@@ -493,7 +508,7 @@ module.exports = {
         notes: [`${online.length} runner(s) "corral" online`, `${onLocal.length} of ${sw.repos.length} repositories on your runners`, sw.cached ? `repositories read ${ago(sw.at)}` : 'repositories read now'],
         columns: [{ id: 'what', label: 'Repository or machine' }, { id: 'state', label: 'Runs on', state: true }, { id: 'detail', label: 'Detail' }],
         rows,
-        problems: [...(refused.length ? [`GitHub refused to start the last pipeline of ${refused.map((r) => r.name).join(', ')}: an account payment or a spending limit (Billing & plans). Your own runners need neither.`] : []), ...(list ? (full ? [`Every runner is busy (${busy}/${online.length}): the next jobs wait.${capacity < target ? ` This computer can have ${target}: add runners below.` : ' This computer is at its recommended number: install a runner on another computer, or send some repositories to GitHub machines.'}`] : []) : [scopes === null ? 'The GitHub CLI is not signed in: gh auth login, then Authorize' : `The runners of ${o.org} cannot be read: Authorize (admin:org), with an account that administers ${o.org}`])],
+        problems: [...(ignored.length ? [`On GitHub machines whatever this switch says, because the file names one itself: ${ignored.map((r) => `${r.name} (${fixed[r.name].join(', ')})`).join(' · ')}. Write runs-on: \${{ fromJSON(vars.CORRAL_RUNS_ON || '"ubuntu-latest"') }} there`] : []), ...(refused.length ? [`GitHub refused to start the last pipeline of ${refused.map((r) => r.name).join(', ')}: an account payment or a spending limit (Billing & plans). Your own runners need neither.`] : []), ...(list ? (full ? [`Every runner is busy (${busy}/${online.length}): the next jobs wait.${capacity < target ? ` This computer can have ${target}: add runners below.` : ' This computer is at its recommended number: install a runner on another computer, or send some repositories to GitHub machines.'}`] : []) : [scopes === null ? 'The GitHub CLI is not signed in: gh auth login, then Authorize' : `The runners of ${o.org} cannot be read: Authorize (admin:org), with an account that administers ${o.org}`])],
         actions: [
           ...(refused.length ? [{ label: `Refused by GitHub: my runners (${refused.length})`, icon: 'server', kind: 'primary', command: 'use', args: { ids: refused.map((r) => r.name).join(','), mode: 'local', rerun: 'yes' }, confirm: `Run ${refused.map((r) => r.name).join(', ')} on your runners from now on, and start again the pipeline GitHub refused?${none}` }] : []),
           ...(docker && capacity < target && (capacity || online.length) ? [{ label: `Add runners (${capacity} → ${target})`, icon: 'plus', kind: 'primary', command: 'parallel', args: { count: String(target) } }] : []),

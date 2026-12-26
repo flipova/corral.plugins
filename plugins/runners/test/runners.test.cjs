@@ -312,3 +312,13 @@ test('runners: a runner hangs the sign of its job in its log, and never fails th
   assert.ok(!fs.existsSync(path.join(dir, '.job')));
   assert.equal(run('job-started.sh', { PATH: process.env.PATH, RUNNER_WORKSPACE: '/nowhere/_work/x' }).status, 0);
 });
+
+test('runners: a workflow that names a machine of GitHub itself is said, when the repository is on your runners', async () => {
+  const corral = base({ 'gh api -X GET repos/example/app/actions/variables/CORRAL_RUNS_ON': { stdout: JSON.stringify({ value: '["self-hosted","linux","corral"]' }) } });
+  const files = { 'preview.yml': 'jobs:\n  build:\n    runs-on: ubuntu-latest\n', 'release.yml': "jobs:\n  a:\n    runs-on: ${{ fromJSON(vars.CORRAL_RUNS_ON || '\"ubuntu-latest\"') }}\n" };
+  corral.list = async (dir) => (/workflows$/.test(dir) ? Object.keys(files) : []);
+  corral.readFile = async (f) => files[require('node:path').basename(f)] ?? '';
+  const { view } = await plugin.status({}, corral);
+  assert.match(view.problems[0], /app \(preview\.yml\)/);
+  assert.ok(!view.problems[0].includes('release.yml'));
+});

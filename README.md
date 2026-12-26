@@ -35,7 +35,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | Plugin | Name | Version | Permissions | Where it appears |
 |---|---|---|---|---|
 | [`branch-ops`](#branch-ops) | Branch operations | 1.0.0 | process | Branches, graph: menu of a commit; Branches, graph: menu of a branch; Branches, graph: a branch dropped on another one |
-| [`ci-graph`](#ci-graph) | Pipeline graph | 1.3.1 | files | Pipelines of a repository, contract tab; Tools of a repository |
+| [`ci-graph`](#ci-graph) | Pipeline graph | 1.3.2 | files | Pipelines of a repository, contract tab; Tools of a repository |
 | [`devenv`](#devenv) | Work environments | 1.1.0 | process, network, files | Home, quick actions; Tools of a repository |
 | [`env-matrix`](#env-matrix) | Environments | 1.0.0 | files, vault | Vault, next to Publish; Home, quick actions |
 | [`env-switch`](#env-switch) | Staging or production | 1.0.1 | files, vault, corral | Tools of a repository |
@@ -44,9 +44,9 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`github-forge`](#github-forge) | GitHub forge | 1.3.0 | process, vault, forge | Vault, next to Publish |
 | [`organization-studio`](#organization-studio) | Organization Studio | 1.0.0 | organization | Repositories, toolbar menu; Tools of a repository; Home, quick actions |
 | [`oss-tools`](#oss-tools) | Open source tools | 1.0.0 | network, secrets | Tools of a repository; Repositories, toolbar menu; Versions, header |
-| [`release-flow`](#release-flow) | Release flow of the ecosystem | 2.1.1 | process, files, vault, corral, forge | Versions, header; Repositories, toolbar menu |
+| [`release-flow`](#release-flow) | Release flow of the ecosystem | 2.2.0 | process, files, vault, corral, forge | Versions, header; Repositories, toolbar menu; Home, quick actions |
 | [`release-graph`](#release-graph) | Versions graph | 1.0.0 | process | Versions, header |
-| [`runners`](#runners) | CI runners | 1.13.0 | process, network, files | Home, quick actions; Pipelines of a repository, Runners tab |
+| [`runners`](#runners) | CI runners | 1.14.0 | process, network, files | Home, quick actions; Pipelines of a repository, Runners tab |
 | [`vault-cloud`](#vault-cloud) | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Vault, next to Publish |
 | [`vault-drift`](#vault-drift) | Vault and forge | 2.6.0 | vault, corral, forge, files | Vault, next to Publish; Home, quick actions |
 | [`vault-rotate`](#vault-rotate) | Rolled keys | 1.0.1 | files, vault, network, secrets, process | Vault, next to Publish; Home, quick actions |
@@ -109,7 +109,7 @@ Git operations on the graph of the branches: from the menu of a commit or a bran
 </details>
 
 <a id="ci-graph"></a>
-### Pipeline graph (`ci-graph` 1.3.1)
+### Pipeline graph (`ci-graph` 1.3.2)
 
 Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept.
 
@@ -259,12 +259,12 @@ Reads the open source tools of the team for the repositories of the fleet: open 
 </details>
 
 <a id="release-flow"></a>
-### Release flow of the ecosystem (`release-flow` 2.1.1)
+### Release flow of the ecosystem (`release-flow` 2.2.0)
 
 The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.
 
 - **Permissions**: `process` (run programs and open terminals), `files` (read and write files of the workspace), `vault` (read values of the vault (asked each time)), `corral` (run corral commands), `forge` (use the forge of the fleet: names of the CI secrets and variables, publishing from the vault and deleting (asked each time), CI runs).
-- **Where**: **Ecosystem flow** in Versions, header; **Release flow** in Repositories, toolbar menu.
+- **Where**: **Ecosystem flow** in Versions, header; **Release flow** in Repositories, toolbar menu; **Pull requests in order** in Home, quick actions.
 - **Files**: [plugins/release-flow](plugins/release-flow) · [README](plugins/release-flow/README.md)
 
 <details><summary>Commands</summary>
@@ -274,6 +274,7 @@ The releases of the ecosystem in one click: the variables and secrets of each re
 - `review` **Variables and secrets**: The review before a release: for each repository, the keys of the environment of the channel, in the vault and on the forge.
 - `release` **Release one repository**: Dispatches the pipeline of one repository with its advised version.
 - `reset` **Forget the run in progress**: The next run starts again from the first wave.
+- `prs` **Pull requests in order**: The open pull requests of the ecosystem, in the order of the dependencies, and what each one waits for.
 
 </details>
 
@@ -293,7 +294,7 @@ The versions of a repository as a graph: one lane per channel (stable, rc, beta,
 </details>
 
 <a id="runners"></a>
-### CI runners (`runners` 1.13.0)
+### CI runners (`runners` 1.14.0)
 
 The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer.
 
@@ -619,7 +620,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | Plugin | Name | Version | Permissions | What it does |
 |---|---|---|---|---|
 | `branch-ops` | Branch operations | 1.0.0 | process | Git operations on the graph of the branches: from the menu of a commit or a branch (switch, new branch, merge, rebase, cherry-pick, revert, tag, publish, delete) and by dragging a branch onto another one to merge it. Every operation is described and confirmed; a conflict stops it, nothing is forced. |
-| `ci-graph` | Pipeline graph | 1.3.1 | files | Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept. |
+| `ci-graph` | Pipeline graph | 1.3.2 | files | Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept. |
 | `devenv` | Work environments | 1.1.0 | process, network, files | Checks and installs what a kind of project needs on this computer (Node, React Native, Python, Java, C and C++, Go, Rust, .NET, PHP, Ruby, Flutter, Docker…), for the system detected, with the latest versions. |
 | `env-matrix` | Environments | 1.0.0 | files, vault | A grid repository × environment × key: what each repository needs (ENVIRONMENT.md and the keys its workflows read) beside what the vault holds. A red cell is a key a deployment to staging or prod would miss; fill it or declare it from the grid. |
 | `env-switch` | Staging or production | 1.0.1 | files, vault, corral | Runs the scripts of a repository against the development, staging or production values of the vault, in one click: the same code, plugged into the chosen database. |
@@ -628,9 +629,9 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `github-forge` | GitHub forge | 1.3.0 | process, vault, forge | Publishes only CI-referenced vault keys using Corral's rate-limited GitHub client, with explicit manual overrides via gh. Complete inventories, filtered selection and safe cleanup. |
 | `organization-studio` | Organization Studio | 1.0.0 | organization | Multi-forge organization and group members, teams, visible assigned work and pull or merge requests, with confirmed membership management. |
 | `oss-tools` | Open source tools | 1.0.0 | network, secrets | Reads the open source tools of the team for the repositories of the fleet: open errors (GlitchTip or Sentry), availability (Uptime Kuma status page), quality gate (SonarQube), last pipeline (Woodpecker CI). Declares a release in GlitchTip or Sentry. |
-| `release-flow` | Release flow of the ecosystem | 2.1.1 | process, files, vault, corral, forge | The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them. |
+| `release-flow` | Release flow of the ecosystem | 2.2.0 | process, files, vault, corral, forge | The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them. |
 | `release-graph` | Versions graph | 1.0.0 | process | The versions of a repository as a graph: one lane per channel (stable, rc, beta, alpha), a wire to the next version and from a prerelease to the stable version it became; a click shows the date, the author and the commits since the version before. |
-| `runners` | CI runners | 1.13.0 | process, network, files | The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer. |
+| `runners` | CI runners | 1.14.0 | process, network, files | The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer. |
 | `vault-cloud` | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers and Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku through their APIs, Expo (EAS) through its CLI, installed if missing. Adds a destination next to Publish in the Vault screen. |
 | `vault-drift` | Vault and forge | 2.6.0 | vault, corral, forge, files | Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, not read by the pipelines (with the place where the code uses it), extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches. |
 | `vault-rotate` | Rolled keys | 1.0.1 | files, vault, network, secrets, process | Brings keys rolled on their provider back into the vault: a table of mappings (corral.vault-rotation.json, no value) says where each key comes from (Supabase, an https JSON address, a command); a check compares them with the vault and offers to update what changed. |

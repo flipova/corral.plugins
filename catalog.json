@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-26T22:31:40.065Z",
+  "updated": "2026-12-26T23:25:47.273Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -34,7 +34,7 @@
     {
       "id": "ci-graph",
       "name": "Pipeline graph",
-      "version": "1.3.1",
+      "version": "1.3.2",
       "description": "Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept.",
       "author": "Flipova",
       "engines": {
@@ -48,7 +48,7 @@
         "repo.tools"
       ],
       "path": "plugins/ci-graph",
-      "integrity": "sha256-7cqtPxFv2UGGHMzTNk3jNkqBWRwhrkvOdMpVUWyLdqA=",
+      "integrity": "sha256-5VMRV/N4y8w0CsypHImByZhLOG0NZ+aTqx7rfqM0KQ8=",
       "builtin": true,
       "versions": [
         {
@@ -74,6 +74,11 @@
         {
           "version": "1.3.1",
           "integrity": "sha256-7cqtPxFv2UGGHMzTNk3jNkqBWRwhrkvOdMpVUWyLdqA=",
+          "date": "2026-12-26"
+        },
+        {
+          "version": "1.3.2",
+          "integrity": "sha256-5VMRV/N4y8w0CsypHImByZhLOG0NZ+aTqx7rfqM0KQ8=",
           "date": "2026-12-26"
         }
       ]
@@ -341,7 +346,7 @@
     {
       "id": "release-flow",
       "name": "Release flow of the ecosystem",
-      "version": "2.1.1",
+      "version": "2.2.0",
       "description": "The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.",
       "author": "Flipova",
       "engines": {
@@ -356,10 +361,11 @@
       ],
       "slots": [
         "releases",
-        "fleet"
+        "fleet",
+        "home"
       ],
       "path": "plugins/release-flow",
-      "integrity": "sha256-gn5K9ubQjbRIlUbX4XjglAutQsZGxdMJUtCcg/cYJEo=",
+      "integrity": "sha256-/yhhmhwO9r2P1qXZMSUQqtY77IFl8MbVs92svZ/l50Q=",
       "builtin": true,
       "versions": [
         {
@@ -371,6 +377,11 @@
           "version": "2.1.1",
           "integrity": "sha256-gn5K9ubQjbRIlUbX4XjglAutQsZGxdMJUtCcg/cYJEo=",
           "date": "2026-12-25"
+        },
+        {
+          "version": "2.2.0",
+          "integrity": "sha256-/yhhmhwO9r2P1qXZMSUQqtY77IFl8MbVs92svZ/l50Q=",
+          "date": "2026-12-26"
         }
       ]
     },
@@ -403,7 +414,7 @@
     {
       "id": "runners",
       "name": "CI runners",
-      "version": "1.13.0",
+      "version": "1.14.0",
       "description": "The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer.",
       "author": "Flipova",
       "engines": {
@@ -419,7 +430,7 @@
         "repo.runners"
       ],
       "path": "plugins/runners",
-      "integrity": "sha256-NUNdlYiqxGMktgmK/XYi6nUp7qsfUxIIdRNxNspJexs=",
+      "integrity": "sha256-iuuNMvIqdr+bqNZJPJyKXaASpxp0rlMIsuc+4534qm4=",
       "builtin": true,
       "versions": [
         {
@@ -475,6 +486,11 @@
         {
           "version": "1.13.0",
           "integrity": "sha256-NUNdlYiqxGMktgmK/XYi6nUp7qsfUxIIdRNxNspJexs=",
+          "date": "2026-12-26"
+        },
+        {
+          "version": "1.14.0",
+          "integrity": "sha256-iuuNMvIqdr+bqNZJPJyKXaASpxp0rlMIsuc+4534qm4=",
           "date": "2026-12-26"
         }
       ]
