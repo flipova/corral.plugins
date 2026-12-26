@@ -1,8 +1,8 @@
 {
   "id": "runners",
   "name": "CI runners",
-  "version": "1.12.1",
-  "description": "The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer.",
+  "version": "1.13.0",
+  "description": "The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer.",
   "author": "Flipova",
   "main": "index.cjs",
   "engines": {
@@ -19,6 +19,11 @@
         "id": "status",
         "title": "CI runners",
         "description": "Where the pipelines run, the runners of the organization and what this computer has."
+      },
+      {
+        "id": "activity",
+        "title": "Activity and queue",
+        "description": "Which repository and pipeline each runner has now, and the jobs that wait for a runner, in order."
       },
       {
         "id": "use",
@@ -199,17 +204,33 @@
         "slot": "repo.runners",
         "command": "status",
         "title": "CI runners"
+      },
+      {
+        "id": "home-activity",
+        "slot": "home",
+        "command": "activity",
+        "title": "Runners: activity and queue"
+      },
+      {
+        "id": "ci-activity",
+        "slot": "repo.runners",
+        "command": "activity",
+        "title": "Runners: activity and queue"
       }
     ]
   },
   "l10n": {
     "fr": {
       "name": "Runners de CI",
-      "description": "L'interrupteur entre les machines de GitHub et les vôtres pour les dépôts privés de l'organisation (la variable CORRAL_RUNS_ON que lisent les pipelines), les runners en ligne, et le runner officiel installé et enregistré sur cet ordinateur.",
+      "description": "L'interrupteur entre les machines de GitHub et les vôtres pour les dépôts privés de l'organisation (la variable CORRAL_RUNS_ON que lisent les pipelines), les runners en ligne, ce que chacun exécute et les jobs en attente, et le runner officiel installé et enregistré sur cet ordinateur.",
       "commands": {
         "status": {
           "title": "Runners de CI",
           "description": "Où tournent les pipelines, les runners de l'organisation et ce qu'a cet ordinateur."
+        },
+        "activity": {
+          "title": "Activité et file d'attente",
+          "description": "Quel dépôt et quel pipeline occupent chaque runner, et les jobs qui attendent un runner, dans l'ordre."
         },
         "use": {
           "title": "Changer de runners",
@@ -299,7 +320,9 @@
       },
       "actions": {
         "home-runners": "Runners de CI",
-        "ci-runners": "Runners de CI"
+        "ci-runners": "Runners de CI",
+        "home-activity": "Runners : activité et file d'attente",
+        "ci-activity": "Runners : activité et file d'attente"
       }
     }
   }

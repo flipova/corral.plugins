@@ -50,7 +50,11 @@ fi
 # -H: the home of the runner user (/home/runner), not the one of root: git, npm and the actions write their settings there
 pids=()
 for i in $(seq 1 "$count"); do
-  (cd "/runner/$i" && exec sudo -H -u runner env HOME=/home/runner "${shared[@]}" ./run.sh 2>&1 | sed -u "s/^/[$i] /") &
+  # the sign of the job of the moment (job-sign.sh), in the same log; nothing is left of an earlier start
+  rm -f "/runner/$i/.job"; : > "/runner/$i/.sign"; chown runner:runner "/runner/$i/.sign"
+  tail -n 0 -F "/runner/$i/.sign" 2>/dev/null | sed -u "s/^/[$i] /" &
+  sign=("CORRAL_SIGN_DIR=/runner/$i" ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/lib/corral-sign/job-started.sh ACTIONS_RUNNER_HOOK_JOB_COMPLETED=/usr/local/lib/corral-sign/job-completed.sh)
+  (cd "/runner/$i" && exec sudo -H -u runner env HOME=/home/runner "${shared[@]}" "${sign[@]}" ./run.sh 2>&1 | sed -u "s/^/[$i] /") &
   pids+=($!)
 done
 # stopped: each runner closes its session with GitHub, then the Docker daemon closes its files

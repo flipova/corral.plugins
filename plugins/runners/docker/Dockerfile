@@ -34,6 +34,7 @@ RUN useradd -m -s /bin/bash runner \
  && echo 'runner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/runner
 COPY daemon.sh /usr/local/lib/corral-docker.sh
 COPY entrypoint.sh /usr/local/bin/corral-runner
-RUN chmod +x /usr/local/bin/corral-runner && mkdir -p /runner && chown runner:runner /runner
+COPY job-sign.sh job-started.sh job-completed.sh /usr/local/lib/corral-sign/
+RUN chmod +x /usr/local/bin/corral-runner /usr/local/lib/corral-sign/*.sh && mkdir -p /runner && chown runner:runner /runner
 VOLUME ["/runner", "/var/lib/docker"]
 ENTRYPOINT ["/usr/local/bin/corral-runner"]
