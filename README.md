@@ -35,7 +35,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | Plugin | Name | Version | Permissions | Where it appears |
 |---|---|---|---|---|
 | [`branch-ops`](#branch-ops) | Branch operations | 1.0.0 | process | Branches, graph: menu of a commit; Branches, graph: menu of a branch; Branches, graph: a branch dropped on another one |
-| [`ci-graph`](#ci-graph) | Pipeline graph | 1.3.0 | files | Pipelines of a repository, contract tab; Tools of a repository |
+| [`ci-graph`](#ci-graph) | Pipeline graph | 1.3.1 | files | Pipelines of a repository, contract tab; Tools of a repository |
 | [`devenv`](#devenv) | Work environments | 1.1.0 | process, network, files | Home, quick actions; Tools of a repository |
 | [`env-matrix`](#env-matrix) | Environments | 1.0.0 | files, vault | Vault, next to Publish; Home, quick actions |
 | [`env-switch`](#env-switch) | Staging or production | 1.0.1 | files, vault, corral | Tools of a repository |
@@ -109,7 +109,7 @@ Git operations on the graph of the branches: from the menu of a commit or a bran
 </details>
 
 <a id="ci-graph"></a>
-### Pipeline graph (`ci-graph` 1.3.0)
+### Pipeline graph (`ci-graph` 1.3.1)
 
 Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept.
 
@@ -618,7 +618,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | Plugin | Name | Version | Permissions | What it does |
 |---|---|---|---|---|
 | `branch-ops` | Branch operations | 1.0.0 | process | Git operations on the graph of the branches: from the menu of a commit or a branch (switch, new branch, merge, rebase, cherry-pick, revert, tag, publish, delete) and by dragging a branch onto another one to merge it. Every operation is described and confirmed; a conflict stops it, nothing is forced. |
-| `ci-graph` | Pipeline graph | 1.3.0 | files | Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept. |
+| `ci-graph` | Pipeline graph | 1.3.1 | files | Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept. |
 | `devenv` | Work environments | 1.1.0 | process, network, files | Checks and installs what a kind of project needs on this computer (Node, React Native, Python, Java, C and C++, Go, Rust, .NET, PHP, Ruby, Flutter, Docker…), for the system detected, with the latest versions. |
 | `env-matrix` | Environments | 1.0.0 | files, vault | A grid repository × environment × key: what each repository needs (ENVIRONMENT.md and the keys its workflows read) beside what the vault holds. A red cell is a key a deployment to staging or prod would miss; fill it or declare it from the grid. |
 | `env-switch` | Staging or production | 1.0.1 | files, vault, corral | Runs the scripts of a repository against the development, staging or production values of the vault, in one click: the same code, plugged into the chosen database. |
