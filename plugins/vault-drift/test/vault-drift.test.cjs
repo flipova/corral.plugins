@@ -178,3 +178,29 @@ test('vault-drift: on Gitea and Forgejo the environments are read in the names o
   assert.deepEqual(await plugin.environmentsOf(corral, '/w/a'), ['staging', 'production']);
   assert.deepEqual(await plugin.environmentsOf(corral, '/w/b'), ['production']);
 });
+
+test('vault-drift: every key of the forge has a line (known to the vault but read by no pipeline, set on the forge itself)', async () => {
+  const k = (level, environment, key, kind = 'secret') => ({ level, environment, key, kind, updated: '2026-12-01T00:00:00Z' });
+  const keys = [
+    k('repository', '', 'CORRAL_RUNS_ON', 'variable'), k('repository', '', 'NODE_VERSION', 'variable'), k('repository', '', 'SMTP_PASS'), k('repository', '', 'ONLY_HERE'),
+    k('environment', 'production', 'STRIPE_SECRET_KEY'), k('environment', 'staging', 'STRIPE_SECRET_KEY'), k('environment', 'production', 'STRIPE_API_KEY'),
+  ];
+  const wf = "jobs:\n  a:\n    runs-on: ${{ fromJSON(vars.CORRAL_RUNS_ON || '\"ubuntu-latest\"') }}\n    # secrets.SMTP_PASS is not read here\n    environment: ${{ contains(github.ref_name, '-rc') && 'staging' || 'production' }}\n    env:\n      K: ${{ secrets.STRIPE_API_KEY }}\n";
+  const check = async (text) => {
+    const corral = fakeCorral({ fleet: [{ name: 'api', dir: '/w/api', cloned: true, enabled: true }], files: { '/w/api/.github/workflows/release.yml': text }, forge: { keys: { api: keys } } });
+    corral.vault.targets = async (repo, env) => ({ entries: ['STRIPE_API_KEY', 'STRIPE_SECRET_KEY', 'SMTP_PASS'].map((key) => ({ key, secret: true, level: 'environment', environment: env === 'prod' ? 'production' : 'staging', referenced: key === 'STRIPE_API_KEY' })), missing: [] });
+    corral.vault.inventory = async () => [{ scope: 'api', keys: [{ key: 'STRIPE_API_KEY', envs: ['prod'] }, { key: 'STRIPE_SECRET_KEY', envs: ['prod'], pending: ['staging'] }, { key: 'SMTP_PASS', envs: ['prod'] }] }];
+    const { view } = await plugin.check({}, corral);
+    return { view, records: (await corral.storage.get('selection')).rows, row: (key, level) => view.rows.find((r) => r.cells.key === key && (!level || r.cells.level === level)) };
+  };
+  const a = await check(wf);
+  for (const x of keys) assert.ok(a.row(x.key, x.level === 'environment' ? `environment ${x.environment}` : x.level), `${x.key} (${x.level} ${x.environment}) has a line`);
+  assert.equal(a.row('CORRAL_RUNS_ON').facets.state[0], 'pipeline');
+  assert.ok(!a.row('CORRAL_RUNS_ON').actions.some((x) => x.command === 'remove'), 'a variable the pipeline reads is not offered for deletion');
+  assert.equal(a.row('NODE_VERSION').facets.state[0], 'extra');
+  assert.equal(a.row('SMTP_PASS').facets.state[0], 'unread', 'a name in a comment is not read');
+  const removable = a.records.filter((r) => r.removable).map((r) => `${r.key}/${r.at.environment}`).sort();
+  assert.deepEqual(removable, ['NODE_VERSION/', 'ONLY_HERE/', 'SMTP_PASS/', 'STRIPE_SECRET_KEY/production'], 'staging has no value in the vault: the forge has the only copy');
+  const b = await check(wf + '  b:\n    uses: ./x.yml\n    secrets: inherit\n');
+  assert.ok(!b.records.some((r) => r.state === 'unread' && r.removable), 'keys passed without a name: nothing is said to be unread for sure');
+});

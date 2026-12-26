@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-26T10:07:36.163Z",
+  "updated": "2026-12-26T14:43:07.490Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -496,8 +496,8 @@
     {
       "id": "vault-drift",
       "name": "Vault and forge",
-      "version": "2.3.1",
-      "description": "Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches.",
+      "version": "2.4.0",
+      "description": "Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, read by no pipeline, extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches.",
       "author": "Flipova",
       "engines": {
         "corral": ">=3.0.0"
@@ -513,7 +513,7 @@
         "home"
       ],
       "path": "plugins/vault-drift",
-      "integrity": "sha256-NKoeq0UkJHWZg1/T6CbQYBYlVdIW2rOJwYxOFWf3IwA=",
+      "integrity": "sha256-fhPToBhqQoGqplzsuE9S4WLqvCjOAPMVjSHK42+d4NE=",
       "builtin": true,
       "versions": [
         {
@@ -539,6 +539,11 @@
         {
           "version": "2.3.1",
           "integrity": "sha256-NKoeq0UkJHWZg1/T6CbQYBYlVdIW2rOJwYxOFWf3IwA=",
+          "date": "2026-12-26"
+        },
+        {
+          "version": "2.4.0",
+          "integrity": "sha256-fhPToBhqQoGqplzsuE9S4WLqvCjOAPMVjSHK42+d4NE=",
           "date": "2026-12-26"
         }
       ]
