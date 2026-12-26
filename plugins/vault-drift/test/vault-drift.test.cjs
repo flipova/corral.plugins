@@ -229,3 +229,16 @@ test('vault-drift: the code of the clones says where a key is used; only a key f
   const c = await run({ computed: { api: [{ file: 'src/env.ts', line: 4 }] } });
   assert.deepEqual(c.removable, []); assert.match(c.row('NOWHERE').cells.state, /src\/env\.ts:4/);
 });
+
+test('vault-drift: with a Corral that fits its tables, five columns whose widths fill the row, the keys together, the repository as a heading', async () => {
+  const k = (environment, key) => ({ level: 'environment', environment, key, kind: 'secret', updated: '2026-12-01T00:00:00Z' });
+  const corral = fakeCorral({ fleet: [{ name: 'api', dir: '/w/api', cloned: true, enabled: true }], forge: { keys: { api: [k('production', 'B_KEY'), k('production', 'A_KEY'), k('staging', 'A_KEY')] } } });
+  corral.version = '9.0.0';
+  corral.vault.inventory = async () => [{ scope: 'api', keys: [{ key: 'A_KEY', envs: ['prod', 'staging'] }] }];
+  corral.code = { usage: async () => ({ usage: { A_KEY: [{ repo: 'api', file: 'src/a.ts', line: 3, how: 'read' }] }, computed: {}, searched: ['api'], failed: [] }) };
+  const { view } = await plugin.check({}, corral);
+  assert.deepEqual(view.columns.map((c) => c.id), ['key', 'level', 'state', 'vault', 'code']);
+  assert.ok(view.columns.every((c) => c.width > 0)); assert.equal(view.group, 'repo');
+  assert.deepEqual(view.rows.map((r) => `${r.cells.key.text} ${r.cells.level.text}`), ['A_KEY production', 'A_KEY staging', 'B_KEY production']);
+  assert.equal(view.rows[0].cells.code.sub, 'read by the code'); assert.doesNotMatch(view.rows[0].cells.state.sub, /named in/, 'the place is said once');
+});
