@@ -236,3 +236,27 @@ test('runners: without a name given by Corral, the starter repository is the one
   const { view } = await plugin.status({}, corral);
   assert.deepEqual(view.rows.slice(0, 2).map((r) => r.id), ['home', 'app']);
 });
+
+test('runners: the Docker of a container starts over a docker.pid left by a shutdown, starts again when it stops, and its failure is said', { skip: process.platform === 'win32' }, () => {
+  const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'corral-daemon-'));
+  try {
+    // dockerd as it behaves: refuses to start when docker.pid names a living process
+    fs.writeFileSync(path.join(dir, 'dockerd'), '#!/bin/bash\n[ -n "$BROKEN" ] && { echo no storage; exit 1; }\nif [ -f "$DOCKER_RUN/docker.pid" ] && kill -0 "$(cat "$DOCKER_RUN/docker.pid")" 2>/dev/null; then echo "process with PID is still running"; exit 1; fi\necho $$ > "$DOCKER_RUN/docker.pid"; echo up >> "$DOCKER_RUN/starts"\ntrap "echo closed >> $DOCKER_RUN/starts; exit 0" TERM\nwhile :; do sleep 0.1; done\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, 'docker'), '#!/bin/bash\n[ -f "$DOCKER_RUN/docker.pid" ] && kill -0 "$(cat "$DOCKER_RUN/docker.pid")" 2>/dev/null && [ "$(cat "$DOCKER_RUN/docker.pid")" != "$OTHER" ]\n', { mode: 0o755 });
+    const run = (script, env = {}) => spawnSync('bash', ['-c', `set -euo pipefail; export OTHER=$$; . "${path.join(__dirname, '..', 'docker', 'daemon.sh')}"; ${script}`], { encoding: 'utf8', timeout: 30000, env: { ...process.env, PATH: dir + ':' + process.env.PATH, DOCKERD: path.join(dir, 'dockerd'), DOCKER_RUN: dir, DOCKER_LOG: path.join(dir, 'log'), DOCKER_WAIT: '8', ...env } });
+    const ok = run('echo $$ > "$DOCKER_RUN/docker.pid"; keep_docker; docker_ready; kill -9 "$(cat "$DOCKER_RUN/docker.pid")"; sleep 1; docker_ready; stop_docker');
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+    assert.deepEqual(fs.readFileSync(path.join(dir, 'starts'), 'utf8').trim().split('\n'), ['up', 'up', 'closed']);
+    const ko = run('keep_docker; docker_ready || { stop_docker; exit 1; }', { BROKEN: '1', DOCKER_WAIT: '2' });
+    assert.equal(ko.status, 1); assert.match(ko.stdout, /did not start[\s\S]*no storage/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('runners: a runner whose Docker does not answer is named, with Update', async () => {
+  const exec = (code) => ({ 'docker ps': { stdout: 'corral-runner-1a\trunning\n' }, 'docker inspect': { stdout: 'CORRAL_COUNT=1\n' }, 'docker exec corral-runner-1a docker info': { code } });
+  const row = async (code) => (await plugin.status({}, base(exec(code)))).view.rows.find((r) => r.id === 'system:docker-down');
+  assert.match((await row(1)).cells.detail, /corral-runner-1a/); assert.equal((await row(1)).actions[0].command, 'container');
+  assert.equal(await row(0), undefined);
+});

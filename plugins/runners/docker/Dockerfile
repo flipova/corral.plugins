@@ -32,6 +32,7 @@ RUN chmod +x /usr/local/bin/corral-toolsets && corral-toolsets "$TOOLSETS" "$EXT
 RUN useradd -m -s /bin/bash runner \
  && usermod -aG docker runner \
  && echo 'runner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/runner
+COPY daemon.sh /usr/local/lib/corral-docker.sh
 COPY entrypoint.sh /usr/local/bin/corral-runner
 RUN chmod +x /usr/local/bin/corral-runner && mkdir -p /runner && chown runner:runner /runner
 VOLUME ["/runner", "/var/lib/docker"]
