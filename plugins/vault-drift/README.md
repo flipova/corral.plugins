@@ -12,8 +12,17 @@ Corral : Forge), the plugin sees names, dates and the values of variables only.
 | not in the vault | read by the workflows (`vars.X`, `secrets.X`), absent from the vault: on the forge only, or nowhere |
 | duplicate | a second copy of a key the vault puts elsewhere, with whether it is read (below) |
 | unused environment | in a deployment environment no workflow of the repository runs in (read in `.github/workflows`, `.gitea/workflows`, `.forgejo/workflows`, `.gitlab-ci.yml`) |
+| read by no pipeline | the vault has it, no workflow of the repository names it: Publish does not send it, the copy on the forge serves nothing and can go (a key used at run time belongs to the platform that runs the code: Supabase, Cloudflare…) |
+| read by the pipeline | read by the workflows and set on the forge itself, not in the vault (`CORRAL_RUNS_ON`, written by the *runners* plugin): kept, never offered for deletion |
 | extra on the forge | known neither to the vault nor to the workflows |
 | older than N days | published more than `DRIFT_STALE_DAYS` days ago (corral.env, default 180) |
+
+Every key of the repository, its environments and Dependabot has a line. Before 2.4, a key the vault knows but no
+workflow reads was left out without a word, and `CORRAL_RUNS_ON` was called extra.
+
+A workflow can take keys without naming them (`secrets: inherit`, `toJSON(secrets)`), and a GitLab script reads `$KEY`
+without declaring it: the line then says to check, and the bulk cleaning leaves it. It also leaves a secret whose value
+is not in the vault: the forge has the only copy.
 
 ## Duplicates: relevant or not
 
@@ -39,7 +48,7 @@ The vault plan says where each key belongs; a copy anywhere else is a duplicate,
 - **Publish**: a key missing on the forge, at another level or with another value is published alone
   (`corral vault publish --repo <r> --env <e> --only <KEY>`, the review of Corral first).
 - **Delete from the forge**: one line (an extra, a copy at the wrong level, a duplicate, an unused environment, a key
-  the vault does not have). **Delete selected candidates** removes only selected extras, duplicates considered redundant and keys of unused environments. Corral asks first, naming each key. The organization level is never deleted
+  the vault does not have). **Delete selected candidates** removes only selected extras, duplicates considered redundant, keys of unused environments and keys no pipeline reads. Corral asks first, naming each key. The organization level is never deleted
   from here.
 
 - **Where**: Vault screen, next to Publish (the repository shown); Home (the whole fleet).
