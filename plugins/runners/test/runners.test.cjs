@@ -260,3 +260,55 @@ test('runners: a runner whose Docker does not answer is named, with Update', asy
   assert.match((await row(1)).cells.detail, /corral-runner-1a/); assert.equal((await row(1)).actions[0].command, 'container');
   assert.equal(await row(0), undefined);
 });
+
+test('runners: the activity says which repository each runner has, and the queue in order with the reason', async () => {
+  const at = (min) => new Date(Date.now() - min * 60000).toISOString();
+  const job = (id, status, min, extra = {}) => ({ id, name: 'verify', workflow_name: 'pipeline', status, created_at: at(min), started_at: at(min), labels: ['self-hosted', 'linux', 'corral'], html_url: `https://x/${id}`, ...extra });
+  const runs = (...ids) => ({ stdout: JSON.stringify({ workflow_runs: ids.map((id) => ({ id, name: 'pipeline', display_title: 'feat: x', head_branch: 'main', created_at: at(9) })) }) });
+  const labels = [{ name: 'self-hosted' }, { name: 'Linux' }, { name: 'corral' }];
+  const corral = fakeCorral({ env: { CORRAL_ORG: 'example' }, exec: {
+    'gh api -X GET orgs/example/actions/runners': { stdout: JSON.stringify({ runners: [{ id: 1, name: 'box', status: 'online', busy: true, os: 'Linux', labels }, { id: 2, name: 'old', status: 'offline', busy: false, os: 'Linux', labels }] }) },
+    'gh api -X GET repos/example/app/actions/runs?status=in_progress': runs(10),
+    'gh api -X GET repos/example/site/actions/runs?status=queued': runs(20),
+    'gh api -X GET repos/example/app/actions/runs/10/jobs': { stdout: JSON.stringify({ jobs: [job(1, 'in_progress', 4, { runner_name: 'box' }), job(2, 'queued', 3), job(3, 'completed', 9)] }) },
+    'gh api -X GET repos/example/site/actions/runs/20/jobs': { stdout: JSON.stringify({ jobs: [job(4, 'queued', 8), job(5, 'queued', 1, { labels: ['ubuntu-latest'] }), job(6, 'queued', 1, { labels: ['self-hosted', 'windows'] })] }) },
+  } });
+  corral.fleet = async () => ['app', 'site', 'new'].map((name) => ({ name, dir: '/w/' + name, cloned: true, enabled: true }));
+  const { view } = await plugin.activity({}, corral);
+  const of = (g) => view.rows.filter((r) => r.facets.group === g).map((r) => [r.cells.where.text, r.cells.repo]);
+  assert.deepEqual(of('Your runners'), [['box', 'app'], ['old', '']]);
+  assert.deepEqual(of('Waiting for your runners'), [['n° 1', 'site'], ['n° 2', 'app'], ['n° 3', 'site']]);
+  assert.deepEqual(of('Waiting for GitHub machines'), [['ubuntu-latest', 'site']]);
+  const sub = (id) => view.rows.find((r) => r.id === id).cells.where.sub;
+  assert.equal(sub('job:4'), 'every runner is busy');
+  assert.match(sub('job:6'), /no runner has the labels self-hosted, windows/);
+  assert.match(view.rows[0].cells.pipeline.text, /pipeline · verify/);
+  assert.equal(view.rows[0].cells.since, '4 min');
+  assert.deepEqual([view.every, view.again.command], [120, 'activity']);
+  assert.ok(view.actions.some((a) => a.navigation && a.command === 'status'));
+});
+
+test('runners: the queue shows without the right to list the runners', async () => {
+  const { view } = await plugin.activity({}, base({ 'gh api -X GET orgs/example/actions/runners': { code: 1, stderr: 'HTTP 403' } }));
+  assert.match(view.problems[0], /cannot be read/);
+});
+
+test('runners: a runner hangs the sign of its job in its log, and never fails the job', { skip: process.platform === 'win32' }, () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  const docker = path.join(__dirname, '..', 'docker');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sign-'));
+  const env = { PATH: process.env.PATH, RUNNER_WORKSPACE: path.join(dir, '_work', 'app'), GITHUB_REPOSITORY: 'example/app', GITHUB_WORKFLOW: 'pipeline', GITHUB_JOB: 'verify', GITHUB_REF_NAME: 'feat/x\u001b[31m', GITHUB_ACTOR: 'me', GITHUB_RUN_ID: '9', GITHUB_RUN_NUMBER: '3', GITHUB_SERVER_URL: 'https://github.com' };
+  const run = (hook, e = env) => spawnSync('bash', ['-e', path.join(docker, hook)], { env: e, encoding: 'utf8' });
+  assert.equal(run('job-started.sh').status, 0);
+  let log = fs.readFileSync(path.join(dir, '.sign'), 'utf8');
+  assert.match(log, /║  app\n║  pipeline · verify  \(#3\)/);
+  assert.match(log, /https:\/\/github\.com\/example\/app\/actions\/runs\/9/);
+  assert.ok(!log.includes('\u001b[31m'), 'the name of a branch cannot colour or clear the terminal');
+  assert.deepEqual(fs.readFileSync(path.join(dir, '.job'), 'utf8').split('\t').slice(0, 3), ['app', 'pipeline', 'verify']);
+  assert.equal(run('job-completed.sh').status, 0);
+  log = fs.readFileSync(path.join(dir, '.sign'), 'utf8');
+  assert.match(log, /app · pipeline · verify: finished after 0 min \d+ s, this runner is free/);
+  assert.ok(!fs.existsSync(path.join(dir, '.job')));
+  assert.equal(run('job-started.sh', { PATH: process.env.PATH, RUNNER_WORKSPACE: '/nowhere/_work/x' }).status, 0);
+});

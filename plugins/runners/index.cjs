@@ -13,6 +13,7 @@
  *   status    the switch, the runners of the organization (online, busy), and what this computer has
  *   use       local, hosted or default, for the private repositories, all, a selection or one repository
  *   install   the official GitHub runner on this computer, registered for the organization, label "corral"
+ *   activity  what runs now (each runner, its repository, its pipeline), and the jobs that wait for a runner, in order
  *   parallel  how many runners this computer has (recommended from the processors and the memory Docker has), each in its
  *             own container with its own Docker daemon: GitHub gives each waiting job to the first one free
  *
@@ -74,6 +75,48 @@ async function orgOf(corral) {
   return { org, host, h: host !== 'github.com' ? ['--hostname', host] : [] };
 }
 const api = (corral, o, route, { method = 'GET', body } = {}) => sh(corral, 'gh', ['api', ...o.h, '-X', method, ...(body ? ['--input', '-'] : []), route], body ? { input: JSON.stringify(body) } : {});
+
+const minutes = (iso, now = Date.now()) => { const m = Math.max(0, Math.floor((now - Date.parse(iso)) / 60000)); return m < 1 ? 'less than a minute' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
+const selfHosted = (labels) => (labels || []).some((l) => String(l).toLowerCase() === 'self-hosted');
+/** Can this runner take a job that asks for these labels? */
+const takes = (runner, labels) => labels.every((l) => (runner.labels || []).some((x) => x.name.toLowerCase() === String(l).toLowerCase()));
+
+/** The names of the repositories that have pipelines: those of the last reading, else the fleet. */
+async function reposOf(corral) {
+  const kept = await corral.storage.get('repos').catch(() => null);
+  return [...new Set([...(kept?.list || []).map((r) => r.name), ...(await corral.fleet()).map((r) => r.name)])];
+}
+
+/**
+ * The jobs that run and those that wait, in every repository: { running, waiting, unread }. Two small calls per
+ * repository (the runs in progress, the runs queued), then one per run found: a run in progress can hold jobs that wait.
+ */
+async function jobsNow(corral, o) {
+  const names = await reposOf(corral);
+  const unread = [];
+  const runs = (await pool(names.flatMap((name) => ['in_progress', 'queued'].map((status) => ({ name, status }))), 8, async ({ name, status }) => {
+    const r = await api(corral, o, `repos/${o.org}/${name}/actions/runs?status=${status}&per_page=50`);
+    const list = json(r)?.workflow_runs;
+    // a repository not yet on the forge, or without pipelines, has nothing to say
+    if (!list && !/404/.test(why(r))) unread.push(name);
+    return (list || []).map((run) => ({ name, run }));
+  })).flat();
+  const once = [...new Map(runs.map((x) => [x.run.id, x])).values()];
+  const jobs = (await pool(once, 8, async ({ name, run }) => (json(await api(corral, o, `repos/${o.org}/${name}/actions/runs/${run.id}/jobs?per_page=100`))?.jobs || [])
+    .filter((j) => j.status === 'in_progress' || j.status === 'queued')
+    .map((j) => ({
+      id: j.id, repo: name, pipeline: j.workflow_name || run.name || '', job: j.name, title: String(run.display_title || '').slice(0, 90), branch: j.head_branch || run.head_branch || '',
+      status: j.status, runner: j.runner_name || '', labels: j.labels || [], at: (j.status === 'queued' ? j.created_at : j.started_at) || j.created_at || run.created_at, url: j.html_url || run.html_url,
+    })))).flat();
+  const byAge = (a, b) => Date.parse(a.at) - Date.parse(b.at);
+  return { running: jobs.filter((j) => j.status === 'in_progress').sort(byAge), waiting: jobs.filter((j) => j.status === 'queued').sort(byAge), unread: [...new Set(unread)] };
+}
+
+/** The job of the moment of a runner container of this computer, from the sign it keeps (docker/job-sign.sh); '' when free or unknown. */
+async function signOf(corral, name) {
+  const r = await corral.exec('docker', ['exec', name, 'sh', '-c', 'cat /runner/*/.job 2>/dev/null'], { timeout: 10000 }).catch(() => ({ stdout: '' }));
+  return (r.stdout || '').split('\n').filter(Boolean).map((l) => { const [repo, flow, job] = l.split('\t'); return `${repo} · ${flow} · ${job}`; }).join(', ');
+}
 
 /** The value of CORRAL_RUNS_ON for the organization and for each repository that sets its own. */
 /** Runs `fn` on each item, a few at a time (the forge answers faster to parallel calls than to a queue). */
@@ -334,6 +377,12 @@ async function dropContainer(corral, o, name) {
   for (const r of list.filter((x) => x.name.toLowerCase() === name.toLowerCase() || x.name.toLowerCase().startsWith(`${name.toLowerCase()}-`))) await api(corral, o, `orgs/${o.org}/actions/runners/${r.id}`, { method: 'DELETE' });
 }
 
+/** The two sections of the plugin, in the header of each. */
+const sections = (now) => [
+  { label: 'Activity and queue', icon: 'layers', command: 'activity', navigation: true, active: now === 'activity' },
+  { label: 'Settings', icon: 'server', command: 'status', navigation: true, active: now === 'status' },
+];
+
 module.exports = {
   LOCAL, describe, scopesOf, recommend,
 
@@ -387,6 +436,8 @@ module.exports = {
         ...(r.value ? [{ label: 'Default', text: true, icon: 'sync', command: 'use', args: { ids: r.name, mode: 'inherit' } }] : []),
       ],
     });
+    // what each busy runner of this computer has now, from the sign it hangs
+    const signs = Object.fromEntries((await Promise.all(runners.filter((r) => r.busy && pool.some((c) => c.name === r.name && c.state === 'running')).map(async (r) => [r.name, await signOf(corral, r.name)]))));
     const rows = [
       ...sw.repos.map(rowOf),
       ...runners.map((r) => {
@@ -395,7 +446,7 @@ module.exports = {
         const linux = (r.labels || []).some((l) => l.name.toLowerCase() === 'linux');
         return {
           id: `runner:${r.id}`, tone: !linux ? 'warn' : r.status === 'online' ? (r.busy ? 'info' : 'ok') : 'warn',
-          cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}${mine ? (mine.container ? ' · in a container on this computer' : ' · on this computer') : ''}${linux ? '' : ' · not Linux: the pipelines cannot run there'}` },
+          cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${signs[r.name] ? `${signs[r.name]} · ` : ''}${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}${mine ? (mine.container ? ' · in a container on this computer' : ' · on this computer') : ''}${linux ? '' : ' · not Linux: the pipelines cannot run there'}` },
           actions: [
             ...(mine && linux ? [{ label: r.status === 'online' ? 'Logs' : 'Start', text: true, icon: r.status === 'online' ? 'terminal' : 'play', command: 'start', args: { name: own } }] : []),
             ...(mine?.container ? [
@@ -438,7 +489,7 @@ module.exports = {
     const none = online.length ? '' : ' No runner "corral" is online: the jobs will wait until one starts.';
     return {
       view: {
-        kind: 'table', icon: 'server', title: 'CI runners', repo, select: true,
+        kind: 'table', icon: 'server', title: 'CI runners', viewKey: 'status', repo, select: true,
         notes: [`${online.length} runner(s) "corral" online`, `${onLocal.length} of ${sw.repos.length} repositories on your runners`, sw.cached ? `repositories read ${ago(sw.at)}` : 'repositories read now'],
         columns: [{ id: 'what', label: 'Repository or machine' }, { id: 'state', label: 'Runs on', state: true }, { id: 'detail', label: 'Detail' }],
         rows,
@@ -458,8 +509,68 @@ module.exports = {
           { label: 'Install a runner here', icon: 'download', command: 'install' },
           { label: 'Refresh', icon: 'refresh', command: 'status' },
           { label: 'Read the repositories again', icon: 'sync', command: 'status', args: { fresh: 'yes' }, title: 'Two calls to the forge per repository: only when something changed elsewhere' },
+          ...sections('status'),
         ],
         foot: 'The switch is the variable CORRAL_RUNS_ON of each repository, read by the pipelines Corral generates: nothing to regenerate. GitHub gives each waiting job to the first runner that is free, on this computer or another: on a second computer, open this screen and choose Install a runner here. Default: the private repositories. A pull request from a fork always runs on GitHub machines.',
+      },
+    };
+  },
+
+  /**
+   * What runs now and what waits. One line per runner, with the repository and the pipeline that have it; the jobs on
+   * GitHub machines; then the queue of your runners, the oldest first, and why each one waits.
+   */
+  async activity(_args, corral) {
+    const o = await orgOf(corral);
+    const [{ running, waiting, unread }, listed, here] = await Promise.all([jobsNow(corral, o), runnersOfOrg(corral, o), containersHere(corral)]);
+    const runners = listed || [];
+    const mine = new Set(here.map((c) => c.name.toLowerCase()));
+    const of = (r) => running.find((j) => j.runner.toLowerCase() === r.name.toLowerCase());
+    const row = (j, id, tone, group, where, since) => ({
+      id, tone, url: j.url, facets: { group, repo: j.repo },
+      cells: { where, repo: j.repo, pipeline: { text: `${j.pipeline} · ${j.job}`, sub: [j.branch, j.title].filter(Boolean).join(' · ') }, since },
+    });
+    const shown = new Set();
+    const lines = runners.slice().sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
+      const j = of(r);
+      const where = { text: r.name, sub: mine.has(r.name.toLowerCase()) ? 'this computer' : r.os };
+      if (j) { shown.add(j.id); return row(j, `runner:${r.id}`, 'info', 'Your runners', where, `${minutes(j.at)}`); }
+      const state = r.status !== 'online' ? 'offline' : r.busy ? 'busy: a job that just started or ends' : 'free';
+      return { id: `runner:${r.id}`, tone: r.status !== 'online' ? 'warn' : 'ok', facets: { group: 'Your runners', repo: '' }, cells: { where, repo: '', pipeline: { text: state, tone: r.status !== 'online' ? 'warn' : r.busy ? 'info' : 'ok' }, since: '' } };
+    });
+    const own = waiting.filter((j) => selfHosted(j.labels));
+    const why = (j) => {
+      const able = runners.filter((r) => takes(r, j.labels));
+      if (!listed) return 'waits for a runner';
+      if (!able.length) return `no runner has the labels ${j.labels.join(', ')}`;
+      const up = able.filter((r) => r.status === 'online');
+      return !up.length ? 'every runner is offline' : up.every((r) => r.busy) ? 'every runner is busy' : 'a runner is free: GitHub is about to give it, or its group does not allow this repository';
+    };
+    const rows = [
+      ...lines,
+      ...running.filter((j) => !shown.has(j.id) && selfHosted(j.labels)).map((j) => row(j, `job:${j.id}`, 'info', 'Your runners', { text: j.runner || 'a runner', sub: 'not in the list of the organization' }, minutes(j.at))),
+      ...own.map((j, i) => row(j, `job:${j.id}`, 'warn', 'Waiting for your runners', { text: `n° ${i + 1}`, sub: why(j) }, `waits ${minutes(j.at)}`)),
+      ...running.filter((j) => !shown.has(j.id) && !selfHosted(j.labels)).map((j) => row(j, `job:${j.id}`, 'info', 'GitHub machines', { text: j.labels.join(', ') || 'GitHub' }, minutes(j.at))),
+      ...waiting.filter((j) => !selfHosted(j.labels)).map((j) => row(j, `job:${j.id}`, 'warn', 'Waiting for GitHub machines', { text: j.labels.join(', ') || 'GitHub' }, `waits ${minutes(j.at)}`)),
+    ];
+    const online = runners.filter((r) => r.status === 'online');
+    const busy = online.filter((r) => r.busy).length;
+    const repos = [...new Set([...running, ...waiting].map((j) => j.repo))].sort();
+    await corral.out(`${busy} of ${online.length} runner(s) busy, ${running.length} job(s) running, ${own.length} waiting for your runners`, own.length ? 'warn' : 'ok');
+    return {
+      view: {
+        kind: 'table', icon: 'server', title: 'Activity of the runners', viewKey: 'activity', group: 'group', every: 120, again: { command: 'activity' },
+        notes: [`${busy} of ${online.length} runner(s) busy`, `${running.length} job(s) running`, `${own.length} in the queue`],
+        columns: [{ id: 'where', label: 'Runner or place in the queue', width: 26 }, { id: 'repo', label: 'Repository', width: 18 }, { id: 'pipeline', label: 'Pipeline · job', width: 42 }, { id: 'since', label: 'Since', width: 14 }],
+        filters: [{ id: 'repo', label: 'Repository', options: repos.map((r) => ({ value: r, label: r })) }],
+        rows,
+        problems: [
+          ...(listed ? [] : [`The runners of ${o.org} cannot be read: Authorize (admin:org). The jobs are shown without them.`]),
+          ...(own.length && listed && !online.length ? [`${own.length} job(s) wait and no runner is online: start one from Settings.`] : []),
+          ...(unread.length ? [`not read: ${unread.slice(0, 5).join(', ')}${unread.length > 5 ? ` and ${unread.length - 5} more` : ''}`] : []),
+        ],
+        actions: [...sections('activity'), { label: 'Refresh', icon: 'refresh', command: 'activity' }],
+        foot: 'GitHub gives a waiting job to the first free runner that has its labels, the oldest job first as a rule: the order is the one to expect, not a promise. A job whose earlier steps are not done is not in the queue yet. Read again every two minutes while this tab is in view; reading costs two calls to the forge per repository, and one per pipeline that is not finished.',
       },
     };
   },
@@ -514,7 +625,9 @@ module.exports = {
       return;
     }
     const win = corral.os.platform === 'win32';
-    await corral.terminal(`runner ${r.name}`, [`cd "${r.dir}"`, win ? '.\\run.cmd' : './run.sh'], { window: true });
+    // the sign of the job of the moment (docker/job-sign.sh) goes to this window too; without it the runner works the same
+    const sign = win ? '' : ` && cp "${path.join(__dirname, 'docker')}"/job-*.sh . && : > .sign && { tail -n 0 -F .sign 2>/dev/null & } && export CORRAL_SIGN_DIR="$PWD" ACTIONS_RUNNER_HOOK_JOB_STARTED="$PWD/job-started.sh" ACTIONS_RUNNER_HOOK_JOB_COMPLETED="$PWD/job-completed.sh"`;
+    await corral.terminal(`runner ${r.name}`, [`cd "${r.dir}"${sign}`, win ? '.\\run.cmd' : './run.sh'], { window: true });
     await corral.out(`${r.name}: started in its window (closing the window stops it).`, 'info');
   },
 
