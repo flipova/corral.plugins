@@ -129,7 +129,7 @@ plugins/my-plugin/
 |---|---|
 | nothing | the output of the terminal at the bottom is enough (`corral.out`) |
 | `{ rows: [{ name, detail, status, state }] }` | a list under the plugin, in the Plugins screen (`state`: ok, warn, bad) |
-| `{ view: { kind: 'table', title, columns, rows, actions, select } }` | a full screen table: search, selection, actions per row and on the selection |
+| `{ view: { kind: 'table', title, columns, rows, actions, select } }` | a full screen table that fits the window: search, selection, actions per row and on the selection; a column takes a `width` (its share of the row), a cell `{ text, sub, tone, mono }` a second line, `group` a heading per value of a facet |
 | `{ view: { kind: 'graph', title, nodes, edges, groups, actions } }` | a full screen graph: nodes, arrowed wires, frames, detail panel |
 
 In a `table` or `graph` view, an action (`{ label, command, args, confirm, fields, selection, danger }`) calls back a command of the plugin; its answer replaces the view in place. `fields` asks for values first (lists or text), `confirm` for a confirmation (`{n}` becomes the number of selected rows), `selection: true` sends the ids of the ticked rows in `ids`.
