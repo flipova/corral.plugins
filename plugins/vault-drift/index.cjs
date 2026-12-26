@@ -58,7 +58,7 @@ function placeOf(code, repo, key) {
   const best = hits.find(h => h.repo === repo) || hits.find(h => ['read', 'computed', 'named'].includes(h.how));
   if (!best) return code.searched.includes(repo) ? { text: 'not found', tone: '', facet: 'none' } : { text: 'not searched', tone: 'warn', facet: 'unknown' };
   const where = `${best.repo === repo ? '' : best.repo + ' · '}${best.file}:${best.line}`;
-  return { text: `${where} (${HOW[best.how]})`, tone: ['read', 'computed', 'named'].includes(best.how) ? 'ok' : 'info', facet: ['read', 'computed', 'named'].includes(best.how) ? 'code' : 'mention', where, own: best.repo === repo };
+  return { text: `${where} (${HOW[best.how]})`, how: HOW[best.how], tone: ['read', 'computed', 'named'].includes(best.how) ? 'ok' : 'info', facet: ['read', 'computed', 'named'].includes(best.how) ? 'code' : 'mention', where, own: best.repo === repo };
 }
 
 /**
@@ -244,6 +244,22 @@ function vaultState(inventory, repo, key, env) {
   return { state: 'absent', scope: repo };
 }
 
+/** The cells of a row on two lines: what it is, then what explains it. */
+function compactCells(x, code) {
+  const tone = rowTone(x);
+  const environment = /^environment (.+)$/.exec(x.level || '')?.[1];
+  const date = x.updated ? `${x.updated.slice(0, 10)}${x.age !== null ? ` (${x.age} d)` : ''}` : '';
+  return {
+    key: { text: x.key, mono: true, sub: x.kind },
+    // the environment of the vault is said when the level does not already say it
+    level: { text: environment || x.level || '·', sub: environment ? 'environment' : x.env ? `for ${x.env}` : '' },
+    state: { text: LABEL[x.state], tone, sub: [x.code?.own && x.state === 'unread' ? x.detail.replace(`named in ${x.code.where}`, '').replace(/^; /, '') : x.detail, date].filter(Boolean).join(' · ') },
+    vault: x.vault ? { text: VAULT[x.vault], tone: x.vault === 'filled' ? 'ok' : 'bad' } : '',
+    ...(code ? { code: x.code.where ? { text: x.code.where, tone: x.code.tone, sub: x.code.how } : { text: x.code.text, tone: x.code.tone } } : {}),
+  };
+}
+const rowTone = (x) => (x.state === 'duplicate' && x.relevant ? 'info' : x.state === 'published' && (x.stale || x.vault === 'empty') ? 'warn' : TONE[x.state]);
+
 const RANK = { filled: 0, empty: 1, absent: 2 };
 const VAULT = { filled: 'filled', empty: 'empty (no value)', absent: 'absent' };
 
@@ -307,6 +323,10 @@ module.exports = {
       x.vault = v?.state || '';
       x.scope = v?.scope || x.repo;
     }
+    // a Corral that fits the tables in the window: five columns of two lines, the repository as a heading
+    const compact = !!corral.version;
+    // by key, so that the environments of one key stand together
+    if (compact) all.sort((a, b) => fleet.findIndex(r => r.name === a.repo) - fleet.findIndex(r => r.name === b.repo) || a.key.localeCompare(b.key) || String(a.level).localeCompare(String(b.level)));
     const rows = all.map((x) => {
       const actions = [];
       const onForge = x.complete && x.state === 'novault' && x.onGithub && x.env && x.at;
@@ -326,11 +346,11 @@ module.exports = {
         actions.push({ label: 'Delete from the forge', icon: 'trash', command: 'remove', ...(x.state === 'unread' ? { confirm: `${x.key}: no pipeline reads it, ${x.code?.where ? `but it is used in ${x.code.where}` : 'but the code or a service may rely on it'}. Delete this copy from the forge all the same?` } : {}), args: { repo: x.repo, key: x.key, level: x.at.level, environment: x.at.environment || '', kind: x.at.kind } });
       return {
         id: rowId(x),
-        tone: x.state === 'duplicate' && x.relevant ? 'info' : x.state === 'published' && x.stale ? 'warn' : x.state === 'published' && x.vault === 'empty' ? 'warn' : TONE[x.state],
+        tone: rowTone(x),
         url: x.url, urlTitle: 'Secrets and variables on the forge',
         facets: { state: [x.state, ...(x.stale ? ['stale'] : []), ...(x.vault && x.vault !== 'filled' ? ['vault-' + x.vault] : [])], repo: x.repo, kind: x.kind, level: x.level, env: x.env || 'none', ...(x.code ? { code: x.code.facet } : {}) },
         actions,
-        cells: {
+        cells: compact ? compactCells(x, code) : {
           key: x.key, repo: x.repo, env: x.env || '·', level: x.level || '·',
           state: LABEL[x.state] + (x.detail ? ` (${x.detail})` : ''),
           vault: x.vault ? { text: VAULT[x.vault], tone: x.vault === 'filled' ? 'ok' : 'bad' } : '·',
@@ -348,7 +368,7 @@ module.exports = {
     return {
       view: {
         kind: 'table', title: 'Vault and forge', icon: 'lock', select: true, selectionScope: 'visible',
-        notes: [`${fleet.length} repositories`, `${count('missing')} missing, ${count('novault')} not in the vault, ${count('different')} different, ${count('elsewhere')} elsewhere, ${all.filter((x) => x.state === 'duplicate' && !x.relevant).length} duplicate, ${count('unused')} in an unused environment, ${count('unread')} not read by the pipelines, ${count('extra')} extra`, `${all.filter((x) => x.vault === 'empty').length} empty in the vault`, `${all.filter((x) => x.stale).length} older than ${staleDays} days`],
+        notes: [`${fleet.length} ${fleet.length === 1 ? 'repository' : 'repositories'}`, [[count('missing'), 'missing'], [count('novault'), 'not in the vault'], [count('different'), 'different'], [count('elsewhere'), 'elsewhere'], [all.filter((x) => x.state === 'duplicate' && !x.relevant).length, 'duplicate'], [count('unused'), 'in an unused environment'], [count('unread'), 'not read by the pipelines'], [count('extra'), 'extra'], [all.filter((x) => x.vault === 'empty').length, 'empty in the vault'], [all.filter((x) => x.stale).length, `older than ${staleDays} days`]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(', ') || 'everything is in place'],
         filters: [
           { id: 'state', label: 'State', options: Object.keys(LABEL).map((k) => ({ value: k, label: LABEL[k] })).concat([{ value: 'stale', label: `older than ${staleDays} days` }, { value: 'vault-empty', label: 'empty in the vault' }, { value: 'vault-absent', label: 'absent from the vault' }]) },
           { id: 'repo', label: 'Repository', options: [...new Set(all.map((x) => x.repo))].sort().map((x) => ({ value: x, label: x })) },
@@ -357,7 +377,8 @@ module.exports = {
           ...(code ? [{ id: 'code', label: 'In the code', options: [{ value: 'code', label: 'used by the code' }, { value: 'mention', label: 'settings, tests or documents only' }, { value: 'none', label: 'not found' }] }] : []),
           { id: 'env', label: 'Vault environment', options: [...ENVS, 'none'].map(x => ({ value: x, label: x })) },
         ],
-        columns: [{ id: 'key', label: 'Key', mono: true }, { id: 'repo', label: 'Repository' }, { id: 'env', label: 'Env' }, { id: 'level', label: 'Level' }, { id: 'state', label: 'Forge', state: true }, { id: 'vault', label: 'Vault', state: true }, ...(code ? [{ id: 'code', label: 'In the code', state: true }] : []), { id: 'kind', label: 'Kind' }, { id: 'updated', label: 'Published' }],
+        ...(compact ? { group: 'repo' } : {}),
+        columns: compact ? [{ id: 'key', label: 'Key', width: 26 }, { id: 'level', label: 'Where', width: 14 }, { id: 'state', label: 'Forge', state: true, width: 25 }, { id: 'vault', label: 'Vault', width: 11 }, ...(code ? [{ id: 'code', label: 'In the code', width: 24 }] : [])] : [{ id: 'key', label: 'Key', mono: true }, { id: 'repo', label: 'Repository' }, { id: 'env', label: 'Env' }, { id: 'level', label: 'Level' }, { id: 'state', label: 'Forge', state: true }, { id: 'vault', label: 'Vault', state: true }, ...(code ? [{ id: 'code', label: 'In the code', state: true }] : []), { id: 'kind', label: 'Kind' }, { id: 'updated', label: 'Published' }],
         rows,
         problems: [...skipped, ...problems].slice(0, 8),
         empty: 'Nothing to compare: no cloned repository of the fleet.',

@@ -48,7 +48,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`release-graph`](#release-graph) | Versions graph | 1.0.0 | process | Versions, header |
 | [`runners`](#runners) | CI runners | 1.12.1 | process, network, files | Home, quick actions; Pipelines of a repository, Runners tab |
 | [`vault-cloud`](#vault-cloud) | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Vault, next to Publish |
-| [`vault-drift`](#vault-drift) | Vault and forge | 2.5.0 | vault, corral, forge, files | Vault, next to Publish; Home, quick actions |
+| [`vault-drift`](#vault-drift) | Vault and forge | 2.6.0 | vault, corral, forge, files | Vault, next to Publish; Home, quick actions |
 | [`vault-rotate`](#vault-rotate) | Rolled keys | 1.0.1 | files, vault, network, secrets, process | Vault, next to Publish; Home, quick actions |
 | [`vault-targets`](#vault-targets) | Vault destinations | 1.0.0 | network, vault, secrets | Vault, next to Publish |
 | [`vault-template`](#vault-template) | Vault template | 1.3.1 | files, vault | Vault, next to Publish; Home, quick actions |
@@ -331,7 +331,7 @@ Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers
 </details>
 
 <a id="vault-drift"></a>
-### Vault and forge (`vault-drift` 2.5.0)
+### Vault and forge (`vault-drift` 2.6.0)
 
 Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, not read by the pipelines (with the place where the code uses it), extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches.
 
@@ -503,7 +503,7 @@ plugins/my-plugin/
 |---|---|
 | nothing | the output of the terminal at the bottom is enough (`corral.out`) |
 | `{ rows: [{ name, detail, status, state }] }` | a list under the plugin, in the Plugins screen (`state`: ok, warn, bad) |
-| `{ view: { kind: 'table', title, columns, rows, actions, select } }` | a full screen table: search, selection, actions per row and on the selection |
+| `{ view: { kind: 'table', title, columns, rows, actions, select } }` | a full screen table that fits the window: search, selection, actions per row and on the selection; a column takes a `width` (its share of the row), a cell `{ text, sub, tone, mono }` a second line, `group` a heading per value of a facet |
 | `{ view: { kind: 'graph', title, nodes, edges, groups, actions } }` | a full screen graph: nodes, arrowed wires, frames, detail panel |
 
 In a `table` or `graph` view, an action (`{ label, command, args, confirm, fields, selection, danger }`) calls back a command of the plugin; its answer replaces the view in place. `fields` asks for values first (lists or text), `confirm` for a confirmation (`{n}` becomes the number of selected rows), `selection: true` sends the ids of the ticked rows in `ids`.
@@ -631,7 +631,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `release-graph` | Versions graph | 1.0.0 | process | The versions of a repository as a graph: one lane per channel (stable, rc, beta, alpha), a wire to the next version and from a prerelease to the stable version it became; a click shows the date, the author and the commits since the version before. |
 | `runners` | CI runners | 1.12.1 | process, network, files | The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, and the official runner installed and registered on this computer. |
 | `vault-cloud` | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers and Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku through their APIs, Expo (EAS) through its CLI, installed if missing. Adds a destination next to Publish in the Vault screen. |
-| `vault-drift` | Vault and forge | 2.5.0 | vault, corral, forge, files | Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, not read by the pipelines (with the place where the code uses it), extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches. |
+| `vault-drift` | Vault and forge | 2.6.0 | vault, corral, forge, files | Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, not read by the pipelines (with the place where the code uses it), extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches. |
 | `vault-rotate` | Rolled keys | 1.0.1 | files, vault, network, secrets, process | Brings keys rolled on their provider back into the vault: a table of mappings (corral.vault-rotation.json, no value) says where each key comes from (Supabase, an https JSON address, a command); a check compares them with the vault and offers to update what changed. |
 | `vault-targets` | Vault destinations | 1.0.0 | network, vault, secrets | Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen. |
 | `vault-template` | Vault template | 1.3.1 | files, vault | Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value. |

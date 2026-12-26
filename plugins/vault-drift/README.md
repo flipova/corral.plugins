@@ -65,6 +65,13 @@ The vault plan says where each key belongs; a copy anywhere else is a duplicate,
 - **Values**: a forge never gives back the value of a secret, so secrets are compared by name and date; variables are
   compared with the vault by Corral, and no value of the vault reaches the plugin.
 
+## Read at a glance
+
+The table fits the width of the window, whatever it is: the key and its kind, where it stands (repository, `staging`,
+`production`), the forge with the reason and the date, the vault, the code. The keys are in alphabetical order, so the
+environments of one key stand together; with several repositories, each one is a heading. In a narrow window every row
+becomes a card. It needs the Corral that came with this version of the plugin; an older one keeps the former columns.
+
 ## Filter and select
 
 Use the State, Repository, Kind, Level or Vault environment filters plus search. Tick individual rows or select
