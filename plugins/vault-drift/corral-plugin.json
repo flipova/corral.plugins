@@ -1,152 +1,86 @@
 {
   "id": "vault-drift",
   "name": "Vault and forge",
-  "version": "3.3.0",
-  "description": "Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, not read by the pipelines, extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. The code of a repository is searched on request, for one key, the ticked rows or everything. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches.",
+  "version": "5.0.0",
+  "description": "Brings the forge of a repository, GitHub, GitLab, Gitea or Forgejo, to what the template of the vault says: which secrets and variables, for whom, where each one goes (repository, environments, both, organization, or the vault only) and the exceptions. The vault gives the values. One repository at a time, chosen in a list; a line per key with its state at each place. One button sends what is missing or different and deletes what is out of place or unknown; another rebuilds everything. Nothing is guessed: neither the pipelines nor the code are read.",
   "author": "Flipova",
   "main": "index.cjs",
   "engines": {
-    "corral": ">=3.0.0"
+    "corral": ">=4.1.4"
   },
   "permissions": [
     "vault",
-    "corral",
-    "forge",
-    "files"
+    "forge"
   ],
   "contributes": {
     "commands": [
       {
         "id": "check",
         "title": "Vault and forge",
-        "description": "Every repository of the fleet on its forge: what the vault would publish beside what the forge holds.",
+        "description": "One repository, chosen in a list: what the template says, what the vault has, what the forge holds.",
         "args": [
           {
             "id": "repo",
-            "label": "Repository (empty: the whole fleet)",
+            "label": "Repository (empty: the last one, or chosen in the list)",
             "type": "text"
           }
         ]
       },
       {
-        "id": "scan",
-        "title": "Search the code",
-        "description": "Where the code of a repository uses its keys: one key, the ticked rows, or everything.",
+        "id": "apply",
+        "title": "Bring to the template",
+        "description": "What is missing or different sent from the vault, what is out of place or unknown deleted; the exceptions stay.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "reset",
+        "title": "Rebuild everything",
+        "description": "Everything on the forge but the exceptions deleted, then sent again from the vault.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "place",
+        "title": "Change the place of a key",
+        "description": "Written in the template of the vault.",
         "hidden": true
       },
       {
-        "id": "publish",
-        "title": "Publish a repository and an environment",
-        "description": "Publish of Corral, with its review.",
+        "id": "keep",
+        "title": "Exceptions",
+        "description": "Keys set on the forge itself: never sent nor deleted.",
+        "hidden": true
+      },
+      {
+        "id": "expect",
+        "title": "Add to the template",
+        "description": "A key of the forge, expected from now on.",
         "hidden": true
       },
       {
         "id": "fill",
         "title": "Fill a key",
-        "description": "One value written into the vault.",
+        "description": "Values written into the vault.",
         "hidden": true
       },
       {
-        "id": "remove",
-        "title": "Delete from the forge",
-        "description": "One secret or variable deleted from the forge (never the organization level).",
+        "id": "describe",
+        "title": "Write the places",
+        "description": "Once, the places a template does not give yet.",
         "hidden": true
-      },
-      {
-        "id": "cleanup",
-        "title": "Delete selected candidates",
-        "description": "Selected eligible extras, duplicates and unused environments; one confirmation, organization entries kept.",
-        "hidden": true
-      },
-      {
-        "id": "import",
-        "title": "Copy to the vault",
-        "description": "A key only the forge holds, brought into the vault (a variable with its value, a secret typed again).",
-        "hidden": true
-      },
-      {
-        "id": "publish-selected",
-        "title": "Publish selected rows",
-        "description": "Publish selected rows after review.",
-        "hidden": true
-      },
-      {
-        "id": "fill-selected",
-        "title": "Copy or declare the selected rows",
-        "description": "Copy or declare the selected rows after review.",
-        "hidden": true
-      },
-      {
-        "id": "place",
-        "title": "Choose the place of a key",
-        "description": "One value for the repository, one per environment, or where the pipelines read it.",
-        "hidden": true,
-        "args": [
-          {
-            "id": "repo",
-            "label": "Repository",
-            "type": "text",
-            "required": true
-          },
-          {
-            "id": "key",
-            "label": "Key",
-            "type": "text",
-            "required": true
-          }
-        ]
-      },
-      {
-        "id": "settle",
-        "title": "Put a key in its place",
-        "description": "Publish for each environment that needs it.",
-        "hidden": true,
-        "args": [
-          {
-            "id": "repo",
-            "label": "Repository",
-            "type": "text",
-            "required": true
-          },
-          {
-            "id": "key",
-            "label": "Key",
-            "type": "text",
-            "required": true
-          },
-          {
-            "id": "envs",
-            "label": "Environments",
-            "type": "text",
-            "required": true
-          }
-        ]
-      },
-      {
-        "id": "remove-copies",
-        "title": "Delete the copies of a key",
-        "description": "Those that stand at a place that is not its own.",
-        "hidden": true,
-        "args": [
-          {
-            "id": "repo",
-            "label": "Repository",
-            "type": "text",
-            "required": true
-          },
-          {
-            "id": "key",
-            "label": "Key",
-            "type": "text",
-            "required": true
-          },
-          {
-            "id": "at",
-            "label": "Copies",
-            "type": "text",
-            "required": true
-          }
-        ]
       }
     ],
     "actions": [
@@ -167,72 +101,48 @@
   "l10n": {
     "fr": {
       "name": "Coffre et forge",
-      "description": "Compare le coffre avec ce qui est réellement publié sur la forge de chaque dépôt, GitHub, GitLab, Gitea ou Forgejo (secrets et variables du dépôt, de ses environnements, de Dependabot et de l’organisation) : manquant, pas à son niveau, valeur différente, lu par les workflows mais absent du coffre, en double (et si la copie est lue ou non), dans un environnement où aucun pipeline ne tourne, en trop, publié il y a longtemps. À côté de chaque clé, son état dans le coffre (remplie, vide, absente) ; le ménage présente les candidats à supprimer, publie les clés sélectionnées et remplit le coffre depuis le tableau. Filtrez et sélectionnez les lignes pour supprimer les candidats éligibles, publier les clés ou copier/déclarer les entrées manquantes en masse.",
+      "description": "Remet la forge d’un dépôt, GitHub, GitLab, Gitea ou Forgejo, à ce que dit le modèle du coffre : quels secrets et variables, pour qui, où va chacun (dépôt, environnements, les deux, organisation, ou coffre seulement) et les exceptions. Le coffre donne les valeurs. Un dépôt à la fois, choisi dans une liste ; une ligne par clé avec son état à chaque place. Un bouton envoie ce qui manque ou diffère et supprime ce qui est mal placé ou inconnu ; un autre reconstruit tout. Rien n’est deviné : ni les pipelines ni le code ne sont lus.",
       "commands": {
         "check": {
           "title": "Coffre et forge",
-          "description": "Chaque dépôt de la flotte sur sa forge : ce que le coffre publierait à côté de ce que la forge contient.",
+          "description": "Un dépôt, choisi dans une liste : ce que dit le modèle, ce qu’a le coffre, ce que contient la forge.",
           "args": {
-            "repo": "Dépôt (vide : toute la flotte)"
+            "repo": "Dépôt (vide : le dernier, ou choisi dans la liste)"
           }
         },
-        "scan": {
-          "title": "Chercher dans le code",
-          "description": "Où le code d’un dépôt se sert de ses clés : une clé, les lignes cochées, ou tout."
+        "apply": {
+          "title": "Remettre au modèle",
+          "description": "Ce qui manque ou diffère est envoyé depuis le coffre, ce qui est mal placé ou inconnu est supprimé ; les exceptions restent.",
+          "args": {
+            "repo": "Dépôt"
+          }
         },
-        "publish": {
-          "title": "Publier un dépôt et un environnement",
-          "description": "La publication de Corral, avec sa relecture."
+        "reset": {
+          "title": "Tout reconstruire",
+          "description": "Tout ce que contient la forge est supprimé sauf les exceptions, puis renvoyé depuis le coffre.",
+          "args": {
+            "repo": "Dépôt"
+          }
+        },
+        "place": {
+          "title": "Changer la place d’une clé",
+          "description": "Écrit dans le modèle du coffre."
+        },
+        "keep": {
+          "title": "Exceptions",
+          "description": "Des clés posées sur la forge : jamais envoyées ni supprimées."
+        },
+        "expect": {
+          "title": "Ajouter au modèle",
+          "description": "Une clé de la forge, attendue désormais."
         },
         "fill": {
           "title": "Remplir une clé",
-          "description": "Une valeur écrite dans le coffre."
+          "description": "Des valeurs écrites dans le coffre."
         },
-        "remove": {
-          "title": "Supprimer de la forge",
-          "description": "Un secret ou une variable supprimé de la forge (jamais au niveau de l’organisation)."
-        },
-        "cleanup": {
-          "title": "Supprimer les candidats sélectionnés",
-          "description": "Uniquement les lignes sélectionnées éligibles ; le niveau organisation reste intact."
-        },
-        "import": {
-          "title": "Copier dans le coffre",
-          "description": "Une clé que seule la forge contient, ramenée dans le coffre (une variable avec sa valeur, un secret saisi à nouveau)."
-        },
-        "publish-selected": {
-          "title": "Publier la sélection",
-          "description": "Publier la sélection après vérification."
-        },
-        "fill-selected": {
-          "title": "Copier ou déclarer la sélection",
-          "description": "Copier ou déclarer la sélection après vérification."
-        },
-        "place": {
-          "title": "Choisir la place d'une clé",
-          "description": "Une valeur pour le dépôt, une par environnement, ou là où les pipelines la lisent.",
-          "args": {
-            "repo": "Dépôt",
-            "key": "Clé"
-          }
-        },
-        "settle": {
-          "title": "Mettre une clé à sa place",
-          "description": "Publier pour chaque environnement qui en a besoin.",
-          "args": {
-            "repo": "Dépôt",
-            "key": "Clé",
-            "envs": "Environnements"
-          }
-        },
-        "remove-copies": {
-          "title": "Supprimer les copies d'une clé",
-          "description": "Celles qui sont à une place qui n'est pas la leur.",
-          "args": {
-            "repo": "Dépôt",
-            "key": "Clé",
-            "at": "Copies"
-          }
+        "describe": {
+          "title": "Écrire les places",
+          "description": "Une fois, les places qu’un modèle ne donne pas encore."
         }
       },
       "actions": {

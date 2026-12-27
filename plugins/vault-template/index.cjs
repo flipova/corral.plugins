@@ -53,11 +53,15 @@ function parseCi(text) {
   return [...out.values()];
 }
 
+/** The exceptions of the template (keep): keys set on the forge itself, a name or NAME_*. */
+const excepted = (template, key) => Object.keys(template.keep || {}).some((rule) => new RegExp(`^${rule.split('*').map((x) => x.replace(/[^\w]/g, '\\$&')).join('.*')}$`).test(key));
+const PLACE = { repository: 'one value on the forge', environment: 'one per environment on the forge', both: 'one for the checks, one per environment', organization: 'the organization', vault: 'never on the forge' };
+
 /** Adds what is found to the template (never removes, never changes a line someone wrote). Returns the count added. */
 function merge(template, found) {
   let added = 0;
   for (const f of found) {
-    if (!KEY.test(f.key) || IGNORED.has(f.key)) continue;
+    if (!KEY.test(f.key) || IGNORED.has(f.key) || excepted(template, f.key)) continue;
     const shared = f.shared || SHARED.has(f.key);
     const bucket = shared ? template.shared : (template.repos[f.repo] ||= {});
     const src = sourceOf(f.key);
@@ -71,6 +75,8 @@ function merge(template, found) {
       cur.envs = ENVS.filter((e) => envs.has(e));
       if (cur.envs.length !== before) added++;
       if (f.secret && cur.secret === undefined) cur.secret = true;
+      // a pipeline that reads a shared key receives it
+      if (shared && f.ci && Array.isArray(cur.repos) && !cur.repos.includes(f.repo)) { cur.repos = [...cur.repos, f.repo].sort(); added++; }
     }
   }
   return added;
@@ -157,7 +163,7 @@ module.exports = {
       const doc = await corral.readFile(path.join(r.dir, 'ENVIRONMENT.md')).catch(() => '');
       for (const row of parseEnvironmentDoc(doc)) found.push({ ...row, repo: r.name });
       const ci = await corral.readFile(path.join(r.dir, 'ci', 'ci.yml')).catch(() => '');
-      for (const row of parseCi(ci)) found.push({ ...row, repo: r.name, envs: SHARED.has(row.key) ? ENVS.filter((e) => e !== 'dev') : undefined });
+      for (const row of parseCi(ci)) found.push({ ...row, ci: true, repo: r.name, envs: SHARED.has(row.key) ? ENVS.filter((e) => e !== 'dev') : undefined });
     }
     const added = merge(template, found);
     if (!added && exists) {
@@ -196,7 +202,7 @@ module.exports = {
         }] : [],
         facets: { state: [...(s.missing.length ? ['missing'] : []), ...(s.pending.length ? ['pending'] : []), ...(!s.missing.length && !s.pending.length ? ['filled'] : []), ...(s.filled.length && (s.missing.length || s.pending.length) ? ['partly'] : [])], scope: e.scope },
         cells: {
-          key: { text: e.key, kind: 'code', sub: e.note || '' },
+          key: { text: e.key, kind: 'code', sub: [PLACE[e.place], e.note].filter(Boolean).join(' · ') },
           scope: e.scope,
           kind: { text: e.secret ? 'Secret' : 'Plain', kind: 'tag' },
           ...Object.fromEntries(ENVS.map((env) => [env, cellOf(env)])),
