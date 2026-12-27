@@ -332,3 +332,17 @@ test('vault-drift: as many environments as the vault has, and the organization w
   assert.equal(line('DEPLOY').cells.environments.text, '2 of 5 in place'); assert.match(line('DEPLOY').cells.environments.sub, /missing: staging, production, production-us/);
 });
 
+
+test('vault-drift: shown as it is read, and an action reads again only what it changed', async () => {
+  const fleet = ['a', 'b'].map((name) => ({ name, dir: `/w/${name}`, cloned: true, enabled: true })), key = (updated) => [{ level: 'repository', environment: '', key: 'TOKEN', kind: 'secret', updated }];
+  const corral = fakeCorral({ fleet, forge: { keys: { a: key('2026-12-01T00:00:00Z'), b: key('2026-12-01T00:00:00Z') } } }), shown = [], ages = [], read = corral.forge.keys;
+  corral.show = async (v) => { shown.push(structuredClone(v)); };
+  corral.forge.keys = async (repo, o) => { ages.push([repo, o.maxAge]); if (repo === 'b') await new Promise((r) => { setTimeout(r, 20); }); return read(repo); };
+  corral.vault.targets = async () => ({ entries: [{ key: 'TOKEN', secret: true, level: 'repository', environment: '' }], missing: [] });
+  corral.vault.inventory = async () => [{ scope: 'shared', keys: [{ key: 'TOKEN', envs: ['staging', 'prod'] }] }];
+  await plugin.check({}, corral); assert.deepEqual([...new Set(shown.at(-1).rows.map((r) => r.facets.repo))], ['a'], 'the first repository does not wait for the second'); assert.match(shown.at(-1).line, /1 of 2/);
+  shown.length = 0; const { view } = await plugin.check({}, corral);
+  assert.equal(new Set(shown[0].rows.map((r) => r.facets.repo)).size, 2, 'opened again: what was known is there at once'); assert.ok(ages.every(([, age]) => age === 600));
+  assert.deepEqual(view.problems, []); ages.length = 0;
+  await plugin.check(view.actions.find((a) => a.label === 'Read again').args, corral); assert.ok(ages.every(([, age]) => age === 0));
+});

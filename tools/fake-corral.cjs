@@ -21,7 +21,7 @@ function fakeCorral({ fleet = [], env = {}, exec = {}, answers = {}, files = {},
     return { code: 0, stdout: '', stderr: '' };
   };
   return {
-    lines, calls,
+    lines, calls, files,
     plugin: 'test',
     os: { platform: process.platform, arch: process.arch, release: 'test' },
     out: async (text, tone = '') => { lines.push({ text: String(text), tone }); },
