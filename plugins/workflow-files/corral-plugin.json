@@ -1,0 +1,94 @@
+{
+  "id": "workflow-files",
+  "name": "Workflow files",
+  "version": "1.0.0",
+  "description": "The workflow files of a repository beside what its forge has registered: the files of the default branch, those the forge does not read, and the workflows whose file is gone but that stay listed because of their runs. Deletes files (pull request, or commit on the default branch) and the runs that go with them, one by one or by selection. GitHub, GitLab, Gitea and Forgejo. Each deletion is confirmed with the exact list; a run in progress is never deleted.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": {
+    "corral": ">=3.4.0"
+  },
+  "permissions": [
+    "process",
+    "forge"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "files",
+        "title": "Workflow files",
+        "description": "The files, what the forge has registered, their runs, and what to delete.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "placeholder": "name in repos.txt",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "remove",
+        "title": "Delete workflow files",
+        "description": "Used by the table: deletes the chosen files, and their runs when asked.",
+        "hidden": true,
+        "args": []
+      },
+      {
+        "id": "purge",
+        "title": "Delete the runs of workflows",
+        "description": "Used by the table: deletes the finished runs of the chosen workflows.",
+        "hidden": true,
+        "args": []
+      },
+      {
+        "id": "toggle",
+        "title": "Enable or disable a workflow",
+        "description": "Used by the table.",
+        "hidden": true,
+        "args": []
+      }
+    ],
+    "actions": [
+      {
+        "id": "wf-ci",
+        "slot": "repo.ci",
+        "placement": "runs",
+        "icon": "flow",
+        "command": "files",
+        "title": "Workflow files"
+      }
+    ]
+  },
+  "l10n": {
+    "fr": {
+      "name": "Fichiers de workflow",
+      "description": "Les fichiers de workflow d’un dépôt face à ce que sa forge a enregistré : les fichiers de la branche par défaut, ceux que la forge ne lit pas, et les workflows dont le fichier a disparu mais que leurs runs gardent dans la liste. Supprime des fichiers (pull request, ou commit sur la branche par défaut) et les runs qui vont avec, un par un ou par sélection. GitHub, GitLab, Gitea et Forgejo. Chaque suppression est confirmée avec la liste exacte ; un run en cours n’est jamais supprimé.",
+      "commands": {
+        "files": {
+          "title": "Fichiers de workflow",
+          "description": "Les fichiers, ce que la forge a enregistré, leurs runs, et ce qu’il faut supprimer.",
+          "args": {
+            "repo": "Dépôt"
+          }
+        },
+        "remove": {
+          "title": "Supprimer des fichiers de workflow",
+          "description": "Utilisé par le tableau : supprime les fichiers choisis, et leurs runs si demandé."
+        },
+        "purge": {
+          "title": "Supprimer les runs de workflows",
+          "description": "Utilisé par le tableau : supprime les runs terminés des workflows choisis."
+        },
+        "toggle": {
+          "title": "Activer ou désactiver un workflow",
+          "description": "Utilisé par le tableau."
+        }
+      },
+      "actions": {
+        "wf-ci": "Fichiers de workflow"
+      }
+    }
+  }
+}
