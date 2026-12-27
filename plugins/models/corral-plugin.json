@@ -1,7 +1,7 @@
 {
   "id": "models",
   "name": "Models",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "A laboratory for the models a repository trains: create a model from an open base, set everything in its sheet, number its versions apart from the releases of the project, train it where you want (the runner of the pipelines, a server of yours over SSH, Google Colab, Kaggle), compare what was published. The repositories that train models are found by themselves. Each place is connected once; the connections go into the vault, then to the forge.",
   "author": "Flipova",
   "main": "index.cjs",

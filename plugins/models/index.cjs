@@ -113,6 +113,8 @@ async function base(corral, id) {
   const size = Number(m.safetensors?.total) || 0, license = m.cardData?.license || (m.tags || []).find((t) => t.startsWith('license:'))?.slice(8) || '';
   return { id: m.id || id, revision: m.sha || 'main', license, size, reads: m.pipeline_tag || '', gated: !!m.gated };
 }
+/** A base that reads pictures too. */
+const sees = (b) => /^(image-text-to-text|any-to-any)$/.test(b.reads);
 const billions = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} billion` : `${Math.round(n / 1e6)} million`);
 /** What a base asks of the machine, in one line. Two bytes per value, and half as much again for lora and its activations. */
 const weight = (b) => (b.size ? `${billions(b.size)} values: about ${Math.max(1, Math.ceil(b.size * 3 / 1e9))} GB of memory on the graphics card to learn with lora` : 'size unknown');
@@ -230,7 +232,7 @@ module.exports = {
   /** Every setting of a model, with what it does. */
   async settings({ repo, model }, corral) {
     const { r, text } = await sheetOf(corral, repo, model), all = sheets.settings(text), args = { repo, model };
-    const quick = ['learning.epochs', 'learning.learning_rate', 'learning.batch_size', 'method.rank', 'grow.layers', 'memory.max_length', 'data.cards', 'measure.rows'].map((p) => all.find((s) => s.path === p)).filter(Boolean);
+    const quick = ['learning.epochs', 'learning.learning_rate', 'learning.batch_size', 'method.rank', 'grow.layers', 'memory.max_length', 'data.cards', 'data.pictures', 'measure.rows'].map((p) => all.find((s) => s.path === p)).filter(Boolean);
     return { view: { kind: 'table', title: 'Models', viewKey: `settings:${model}`, icon: 'tools', repo, group: 'section', notes: [model, `${all.length} settings`],
       columns: [{ id: 'key', label: 'Setting', width: 4 }, { id: 'value', label: 'Value', mono: true, width: 3 }, { id: 'help', label: 'What it does', width: 8 }],
       rows: all.map((s) => ({ id: s.path, facets: { section: s.section || 'model' }, cells: { key: { text: s.key, mono: true }, value: s.value || '·', help: s.help.length > 420 ? `${s.help.slice(0, 420)}…` : s.help },
@@ -263,15 +265,16 @@ module.exports = {
     const has = new Set(sheets.settings(text).map((s) => s.path)), values = { model: name, version: '1.0.0', base: b.id, base_revision: b.revision, base_license: b.license || 'unknown' };
     // what was tied to the first model does not follow
     if (has.has('grow.layers')) values['grow.layers'] = '0';
+    if (has.has('data.pictures')) values['data.pictures'] = sees(b) ? '0.3' : '0';
     const file = sheetFile(r, `${name}-1.0`), title = name[0].toUpperCase() + name.slice(1);
     const fresh = sheets.change(text, Object.fromEntries(Object.entries(values).filter(([k]) => has.has(k)))).replaceAll(from, `${name}-1.0`).replace(/^#[^\n]*\n#[^\n]*\n/, (head) => (/fiche|sheet/i.test(head) ? `# ${title} 1.0 : ${/fiche/i.test(head) ? 'la fiche complète.' : 'its complete sheet.'}\n# ${about.trim()}\n` : head));
     if (await corral.writeFile(file, fresh) === false) return module.exports.models({ repo }, corral);
     if (r.family && !r.family.data.models[name]) {
       const data = structuredClone(r.family.data), ranks = Object.values(data.models).map((m) => Number(m.rank) || 0);
-      data.models[name] = { rank: Math.max(0, ...ranks) + 1, title, about: about.trim(), base: b.id, versions: {}, base_revision: b.revision };
+      data.models[name] = { rank: Math.max(0, ...ranks) + 1, title, about: about.trim(), base: b.id, versions: {}, base_revision: b.revision, ...(sees(b) ? { sees: true } : {}) };
       if (await corral.writeFile(path.join(r.dir, r.family.file), JSON.stringify(data, null, 2) + '\n') === false) await corral.out(`${r.family.file} was not changed: the project does not know ${name} yet.`, 'warn');
     }
-    return module.exports.models({ repo, notice: `${name}-1.0 is written on this computer. ${b.id}: ${weight(b)}${b.license ? `, licence ${b.license}` : ', licence unknown: read its page'}. Next: Settings, then Send, then Train.` }, corral);
+    return module.exports.models({ repo, notice: `${name}-1.0 is written on this computer. ${b.id}: ${sees(b) ? 'reads pictures, ' : ''}${weight(b)}${b.license ? `, licence ${b.license}` : ', licence unknown: read its page'}. Next: Settings, then Send, then Train.` }, corral);
   },
 
   /** The next version of a model, numbered by what changed. */

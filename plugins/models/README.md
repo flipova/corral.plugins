@@ -9,7 +9,8 @@ choose one by one.
 - **Models**: one line per sheet (`configs/`, or `with: { sheets: … }` of the step `train`), its version, what it starts
   from, its last training with a link to the run.
   - **New model**: a complete sheet, with the settings of one you have. Its base is checked on Hugging Face: exact revision,
-    licence, size, and the memory it asks to learn.
+    licence, size, and the memory it asks to learn. A base that reads pictures is marked as such, and a part of its
+    exercises become pictures (`data.pictures`).
   - **Settings**: every setting of the sheet with what it does; **Tune** gathers those that matter most. The file keeps its
     comments and its order.
   - **New version**: what changes decides the number (below).
