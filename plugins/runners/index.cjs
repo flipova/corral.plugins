@@ -14,12 +14,14 @@
  *   use       local, hosted or default, for the private repositories, all, a selection or one repository
  *   install   the official GitHub runner on this computer, registered for the organization, label "corral"
  *   activity  what runs now (each runner, its repository, its pipeline), and the jobs that wait for a runner, in order
+ *   service   the runners of this computer start with it, whether Corral is open or not (service.cjs)
  *   parallel  how many runners this computer has (recommended from the processors and the memory Docker has), each in its
  *             own container with its own Docker daemon: GitHub gives each waiting job to the first one free
  *
  * Needs the GitHub CLI signed in with an account that administers the organization (gh auth refresh -s admin:org).
  */
 const path = require('path');
+const service = require('./service.cjs');
 
 const LABEL = 'corral';
 // linux too: the pipelines are written for Linux (bash, apt, Linux containers), a Windows or macOS runner must not take them
@@ -396,6 +398,14 @@ const sections = (now) => [
   { label: 'Settings', icon: 'server', command: 'status', navigation: true, active: now === 'status' },
 ];
 
+/** What starting with the computer means here, said plainly. */
+function bootDetail(b) {
+  if (!b.can) return b.wsl ? 'this WSL distribution has no systemd: its Docker is started by hand' : `${b.engine}: use its own setting`;
+  const session = `${b.engine} does not run without a session: after a restart, the runners are ready once you sign in`;
+  if (b.kind === 'systemd') return b.on ? `${b.wsl ? 'with this WSL distribution, once Windows starts it' : 'before anyone signs in, Corral closed'}; the containers follow Docker` : 'after a restart, the jobs wait until Docker is started by hand';
+  return b.on ? `Corral closed too. ${session}${b.by === 'docker' ? ' (setting of Docker Desktop)' : ''}` : `after a restart, the jobs wait until ${b.engine} is opened`;
+}
+
 module.exports = {
   LOCAL, describe, scopesOf, recommend,
 
@@ -441,6 +451,8 @@ module.exports = {
     const refused = sw.repos.filter((r) => r.refused && r.value !== LOCAL);
     const fixed = await fixedWorkflows(corral).catch(() => ({}));
     const ignored = onLocal.filter((r) => fixed[r.name]);
+    const boot = pool.length ? await service.stateOf(corral) : null;
+    const units = Object.fromEntries(await Promise.all(corral.os.platform === 'linux' ? here.filter((x) => x.dir && !x.guessed).map(async (x) => [x.name.toLowerCase(), await service.unitOf(corral, x.dir)]) : []));
     const rowOf = (r) => ({
       id: r.name,
       tone: r.value === LOCAL ? (online.length ? 'ok' : 'bad') : r.refused ? 'bad' : '',
@@ -461,7 +473,7 @@ module.exports = {
         const linux = (r.labels || []).some((l) => l.name.toLowerCase() === 'linux');
         return {
           id: `runner:${r.id}`, tone: !linux ? 'warn' : r.status === 'online' ? (r.busy ? 'info' : 'ok') : 'warn',
-          cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${signs[r.name] ? `${signs[r.name]} · ` : ''}${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}${mine ? (mine.container ? ' · in a container on this computer' : ' · on this computer') : ''}${linux ? '' : ' · not Linux: the pipelines cannot run there'}` },
+          cells: { what: `Runner ${r.name}`, state: r.status === 'online' ? (r.busy ? 'busy' : 'online, idle') : 'offline', detail: `${signs[r.name] ? `${signs[r.name]} · ` : ''}${r.os} · ${(r.labels || []).map((l) => l.name).join(', ')}${mine ? (mine.container ? ' · in a container on this computer' : units[r.name.toLowerCase()]?.on ? ' · on this computer, a service of the system' : ' · on this computer') : ''}${linux ? '' : ' · not Linux: the pipelines cannot run there'}` },
           actions: [
             ...(mine && linux ? [{ label: r.status === 'online' ? 'Logs' : 'Start', text: true, icon: r.status === 'online' ? 'terminal' : 'play', command: 'start', args: { name: own } }] : []),
             ...(mine?.container ? [
@@ -469,6 +481,9 @@ module.exports = {
               ...(mine.state === 'running' ? [{ label: 'Stop', text: true, icon: 'stop', command: 'stop', args: { name: own } }] : []),
               { label: 'Remove', text: true, icon: 'trash', command: 'drop', args: { name: own }, danger: true, confirm: `Remove ${own}: its container, its volume and its registration in ${o.org}? The Docker images stay for the next runner.` },
             ] : []),
+            ...(units[r.name.toLowerCase()] ? [units[r.name.toLowerCase()].on
+              ? { label: 'No longer a service', text: true, icon: 'minus', command: 'service', args: { name: r.name, on: 'no' } }
+              : { label: 'Start with the computer', text: true, icon: 'play', command: 'service', args: { name: r.name, on: 'yes' } }] : []),
             ...(!linux ? [{ label: 'Remove', text: true, icon: 'trash', command: 'remove', args: { id: String(r.id), name: r.name }, danger: true, confirm: `Remove the runner ${r.name} from ${o.org}? The pipelines are written for Linux: install the Linux runner (in a container on this computer) instead.` }] : []),
           ],
         };
@@ -487,6 +502,13 @@ module.exports = {
         id: 'system:parallel', tone: !capacity || (advice && capacity > advice.count) || capacity < wanted ? 'warn' : 'ok',
         cells: { what: 'Runners on this computer', state: `${capacity} of ${wanted}`, detail: `${advice ? `recommended: ${advice.count} (${advice.why})` : 'the power of Docker here is unknown'}${advice && capacity > advice.count ? ' · more than recommended: the jobs may slow each other down' : ''}` },
         actions: [{ label: 'Change', text: true, icon: 'edit', command: 'parallel', fields: [{ id: 'count', label: `Runners on this computer${advice ? ` (recommended: ${advice.count})` : ''}`, type: 'select', value: String(advice?.count || wanted), options: Array.from({ length: MAX_RUNNERS }, (_, i) => ({ value: String(i + 1), label: `${i + 1}${advice?.count === i + 1 ? ' (recommended)' : advice && i + 1 > advice.count ? ' (more than this computer carries well)' : ''}` })) }] }],
+      }] : []),
+      ...(boot ? [{
+        id: 'system:boot', tone: boot.on ? 'ok' : 'warn',
+        cells: { what: 'Start with the computer', state: boot.on ? (boot.when === 'boot' ? 'with the system' : 'when your session opens') : 'no', detail: bootDetail(boot) },
+        actions: !boot.can || (boot.on && boot.by === 'docker') ? [] : [boot.on
+          ? { label: 'Turn off', text: true, icon: 'minus', command: 'service', args: { on: 'no' }, confirm: 'The runners will wait for Docker to be started by hand after the next restart. Nothing stops now.' }
+          : { label: 'Turn on', text: true, icon: 'play', command: 'service', args: { on: 'yes' } }],
       }] : []),
       ...(down.length ? [{
         id: 'system:docker-down', tone: 'bad',
@@ -512,6 +534,7 @@ module.exports = {
         actions: [
           ...(refused.length ? [{ label: `Refused by GitHub: my runners (${refused.length})`, icon: 'server', kind: 'primary', command: 'use', args: { ids: refused.map((r) => r.name).join(','), mode: 'local', rerun: 'yes' }, confirm: `Run ${refused.map((r) => r.name).join(', ')} on your runners from now on, and start again the pipeline GitHub refused?${none}` }] : []),
           ...(docker && capacity < target && (capacity || online.length) ? [{ label: `Add runners (${capacity} → ${target})`, icon: 'plus', kind: 'primary', command: 'parallel', args: { count: String(target) } }] : []),
+          ...(boot && !boot.on && boot.can ? [{ label: 'Start with the computer', icon: 'play', command: 'service', args: { on: 'yes' } }] : []),
           { label: 'Tools of the runner', icon: 'tools', command: 'tools' },
           ...(old.length ? [{ label: `Update ${old.length} old setting(s)`, icon: 'sync', kind: 'primary', command: 'use', args: { ids: old.map((r) => r.name).join(','), mode: 'local' }, title: 'They ask for any self-hosted runner, Windows included: now Linux runners only' }] : []),
           { label: 'Private ones: my runners', icon: 'server', command: 'use', kind: 'primary', args: { scope: 'private', mode: 'local' }, confirm: `Run the ${priv.length} private repositories on your runners labelled "corral"?${none}` },
@@ -628,6 +651,36 @@ module.exports = {
     return module.exports.status({ repo: named.length === 1 ? named[0] : '' }, corral);
   },
 
+  /**
+   * The runners of this computer start with it, Corral open or not. Without a name: those in containers, so Docker.
+   * With the name of a runner without a container (Linux): its own systemd service.
+   */
+  async service({ name = '', on = 'yes' }, corral) {
+    const yes = on !== 'no';
+    if (name) {
+      const r = (await installedHere(corral)).find((x) => x.name.toLowerCase() === String(name).toLowerCase() && x.dir);
+      if (!r || corral.os.platform !== 'linux') throw new Error(`${name}: only a runner installed on Linux without a container becomes a service of its own.`);
+      const lines = service.unitLines(r.dir, yes, path.join(__dirname, 'docker'));
+      if (yes && !await corral.confirm(`Make ${r.name} a service of this computer?`, `It starts with the system, before anyone signs in, and runs as you. If its window is open, close it first: a runner runs once. A terminal opens and asks for the password of the administrator:\n\n${lines.join('\n')}`)) return module.exports.status({}, corral);
+      await corral.terminal(`service ${r.name}`, lines);
+      await corral.out('Follow the terminal, then Refresh.', 'info');
+      return;
+    }
+    // a container stopped by hand is not started again by Docker: turning it on brings it back
+    if (yes) for (const c of await containersHere(corral)) {
+      await sh(corral, 'docker', ['update', '--restart', 'unless-stopped', c.name]);
+      if (c.state !== 'running') await sh(corral, 'docker', ['start', c.name]);
+    }
+    const r = await service.set(corral, yes);
+    if (r.failed) await corral.out(r.failed, 'warn');
+    else if (r.terminal) {
+      await corral.terminal('Docker with the computer', r.terminal);
+      await corral.out(`${r.text}, once the terminal has the password of the administrator; then Refresh.`, 'info');
+      return;
+    } else await corral.out(r.text, 'ok');
+    return module.exports.status({}, corral);
+  },
+
   /** Starts a runner of this computer in a floating window: its log (each job received, its steps, its result) stays in view. */
   async start({ name = '', dir = '' }, corral) {
     const r = dir ? { name, dir } : (await installedHere(corral)).find((x) => x.name.toLowerCase() === String(name).toLowerCase());
@@ -637,6 +690,14 @@ module.exports = {
       if (st.code) throw new Error(`docker start: ${why(st)}`);
       await corral.terminal(`runner ${r.name}`, [`docker logs -f --tail 80 ${r.name}`], { window: true });
       await corral.out(`${r.name}: running in its container (it restarts with Docker); the window shows its log, closing it does not stop the runner.`, 'info');
+      return;
+    }
+    // already a service: a second copy would be refused by GitHub, so the window shows the log of the first
+    const unit = corral.os.platform === 'linux' ? await service.unitOf(corral, r.dir) : { on: false };
+    if (unit.on || unit.active) {
+      const dir = service.quoted(r.dir);
+      await corral.terminal(`runner ${r.name}`, [`systemctl is-active --quiet ${unit.unit} || sudo systemctl start ${unit.unit}`, `{ tail -n 0 -F ${dir}/.sign 2>/dev/null & }; journalctl -u ${unit.unit} -n 80 -f`], { window: true });
+      await corral.out(`${r.name}: a service of this computer; the window shows its log, closing it does not stop the runner.`, 'info');
       return;
     }
     const win = corral.os.platform === 'win32';
@@ -686,6 +747,14 @@ module.exports = {
     }
     if (kept.length) await corral.out(`${kept.join(', ')}: a job is running there, left as it is; Update again when it is done.`, 'warn');
     const r = await scale(corral, o, wanted, { image, token });
+    if (!mine.length) {
+      const b = await service.stateOf(corral);
+      if (!b.on && b.can && await corral.confirm('Start the runners with this computer?', `Ready ${b.when === 'boot' ? 'as soon as the system starts, before anyone signs in' : `when your session opens (${b.engine} does not run without one)`}, whether Corral is open or not. It can be changed at any time.`)) {
+        const x = await service.set(corral, true);
+        if (x.terminal) await corral.terminal('Docker with the computer', x.terminal);
+        await corral.out(x.failed || x.text, x.failed ? 'warn' : 'ok');
+      }
+    }
     if (!mine.length) await corral.terminal(`runner ${name}`, [`docker logs -f --tail 80 ${name}`], { window: true });
     await corral.out(`${r.have} runner(s) on this computer; they take a job as soon as they are online (Logs on their line).`, 'ok');
     return module.exports.status({}, corral);
@@ -846,6 +915,11 @@ module.exports = {
     if (cfg.code) throw new Error(`registration: ${why(cfg)}`);
     const installed = ((await corral.storage.get('installed').catch(() => null)) || []).filter((x) => x.name !== name);
     await corral.storage.set('installed', [...installed, { name, dir }]).catch(() => {});
+    if (await corral.confirm(`Start ${name} with this computer?`, 'As a service of the system: ready before anyone signs in, whether Corral is open or not. A terminal asks for the password of the administrator. Otherwise it runs in a window you keep open.')) {
+      await corral.terminal(`service ${name}`, service.unitLines(dir, true, path.join(__dirname, 'docker')));
+      await corral.out(`Runner ${name} registered for ${o.org} (label ${LABEL}); follow the terminal, then Refresh.`, 'ok');
+      return;
+    }
     await module.exports.start({ name, dir }, corral);
     await corral.out(`Runner ${name} registered for ${o.org} (label ${LABEL}) and started in its window: keep it open while it works.`, 'ok');
     return module.exports.status({}, corral);
