@@ -1,7 +1,7 @@
 # vault-drift
 
-The vault beside what is really published on the forge, for every repository of the fleet (or the one open in the
-Vault screen). GitHub, GitLab, Gitea or Forgejo: Corral reads the forge with its own client (the token of
+The vault beside what is really published on the forge, for **one repository at a time**: the one open in the Vault screen,
+or the one chosen in the list at the top. The others are not read. GitHub, GitLab, Gitea or Forgejo: Corral reads the forge with its own client (the token of
 Corral : Forge), the plugin sees names, dates and the values of variables only.
 
 ## One line per key
@@ -68,9 +68,9 @@ in the others (`corral.code.usage(keys, { repos })`, `git grep`): the ways of re
 from a written start (`VITE_${name}`), then the name anywhere, settings and example files, templates of pipelines, tests,
 documents. The answer is kept with its date.
 
-The cleaning searches again just before it deletes. It takes such a key only when its repository does not use it, the
-vault keeps its value, and the code reads no name it builds (`env[name]`). Any key can be deleted
-on its own line, after a confirmation. A workflow can take keys without naming them too
+The cleaning searches again just before it deletes. Such a key goes without another question only when its repository does
+not use it, the vault keeps its value, and the code reads no name it builds (`env[name]`). Otherwise the reason is given
+and you decide. A workflow can take keys without naming them too
 (`secrets: inherit`, `toJSON(secrets)`): the line says it. With a Corral older than the search, the files that say what a
 project needs (`ENVIRONMENT.md`, `.env.example`, `supabase/config.toml`…) are read instead, and nothing is a candidate.
 
@@ -98,10 +98,11 @@ The vault plan says where each key belongs; a copy anywhere else is a duplicate,
 - **Publish**: a key missing on the forge, at another level or with another value is published alone
   (`corral vault publish --repo <r> --env <e> --only <KEY>`, the review of Corral first).
 - **Delete from the forge**: one line (an extra, a copy at the wrong level, a duplicate, an unused environment, a key
-  the vault does not have). **Delete selected candidates** removes only selected extras, duplicates considered redundant and keys of unused environments and keys their repository does not use; keys the code uses are left. Corral asks first, naming each key. The organization level is never deleted
-  from here.
+  the vault does not have). **Delete the selection** takes the ticked copies: what nothing reads goes after
+  the confirmation of Corral, naming each key; what has a reason to stay (used by the code, only copy of a value) is named
+  with it, and goes only on a second yes. The organization level is never deleted from here.
 
-- **Where**: Vault screen, next to Publish (the repository shown); Home (the whole fleet).
+- **Where**: Vault screen, next to Publish (the repository shown); Home (the last repository shown, or one to choose).
 - **Permissions**: forge (names of the CI keys, deleting, through Corral), files (the workflows, for the environments
   they run in), vault (where Publish sends each key and the comparison of variables, names only), corral (Publish).
 - **Values**: a forge never gives back the value of a secret, so secrets are compared by name and date; variables are
@@ -111,20 +112,26 @@ The vault plan says where each key belongs; a copy anywhere else is a duplicate,
 
 The table fits the width of the window, whatever it is: the key and its kind, where it stands (repository, `staging`,
 `production`), the forge with the reason and the date, the vault, the code. The keys are in alphabetical order, so the
-environments of one key stand together; with several repositories, each one is a heading. In a narrow window every row
+environments of one key stand together. In a narrow window every row
 becomes a card. It needs the Corral that came with this version of the plugin; an older one keeps the former columns.
 
 ## Filter and select
 
-Use the State, Repository, Kind, Level or Vault environment filters plus search. Tick individual rows or select
-the filtered results, then use **Delete selected candidates**, **Publish selection**, or **Copy / declare selection**.
-The delete operation rechecks the selected candidates and keeps organization-level entries, incomplete scans and
-rows that are not removable. It never silently falls back to all rows. Publication groups selected filled keys
-by repository and vault environment; Corral reviews each batch. Copying reads available variable values; secrets
+Use the State, Kind, Level or Vault environment filters plus search. Tick individual rows or select
+the filtered results, then use **Delete the selection**, **Publish selection**, or **Copy / declare selection**.
+The delete operation reads the forge and the code again, says which keys have nothing to delete, and keeps
+organization-level entries, copies still in service and everything when the forge was not read completely. It never silently falls back to all rows. Publication groups selected filled keys
+by vault environment; Corral reviews each batch. Copying reads available variable values; secrets
 are declared to fill, because a forge never returns them. Existing vault values remain intact. Filter-scoped
 selection (hidden picks automatically discarded) needs the updated Corral table renderer; with older Corral,
-clear previous selections before changing filters. Limits: 200 deletions or 500 vault entries per batch.
+clear previous selections before changing filters. Deletions go 200 at a time; 500 vault entries per batch.
 
 ## Read once
 
-The table opens with what was known and fills in, repository by repository. What the forge said is kept ten minutes; an action (publish, delete, place) reads again only the repository it changed. A key changed on the forge itself is seen with **Read again**. The cleaning always reads the forge first.
+What was read of a repository is kept ten minutes, for the last twelve opened. Coming back to one, changing the form of the
+table or searching the code reads nothing again. It is compared again when the vault, the pipelines or the environments
+moved, or after an action from here; the forge itself is asked only for what changed. A key changed on the forge itself, or
+a value changed elsewhere in the vault, is seen with **Read again** or after ten minutes; the header says when it was read.
+Out of reach, the forge leaves the last table known, without the actions that change something.
+
+A forge can still list, for a moment, what was just deleted: such a line does not come back, unless the key is written again.

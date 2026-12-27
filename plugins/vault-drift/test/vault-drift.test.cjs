@@ -55,7 +55,7 @@ test('vault-drift: check reads the forge through Corral and marks a variable who
   assert.equal(row.actions[0].command, 'publish');
   assert.equal(row.actions[0].args.key, 'VITE_SUPABASE_URL', 'that key alone is published');
   assert.equal(row.url, 'https://github.com/flipova/site/settings/secrets/actions');
-  assert.deepEqual(view.filters.map((f) => f.id), ['state', 'repo', 'kind', 'level', 'env']);
+  assert.deepEqual(view.filters.map((f) => f.id), ['state', 'kind', 'level', 'env']);
   assert.equal(view.select, true);
   assert.equal(view.selectionScope, 'visible');
 });
@@ -181,7 +181,7 @@ test('incomplete scan or a changed duplicate is never deleted by bulk cleanup', 
   const id = view.rows.find(r => r.cells.key === 'OLD').id;
   corral.vault.targets = async () => { throw Error('unavailable'); };
   await plugin.cleanup({ ids: id }, corral);
-  assert.equal(corral.calls.filter(x => x.remove).length, 0);
+  assert.equal(corral.calls.filter(x => x.remove).length, 0); assert.match(corral.lines.at(-1).text, /not read completely/);
 });
 
 test('vault-drift: on Gitea and Forgejo the environments are read in the names of the keys (NPM_TOKEN__STAGING)', async () => {
@@ -236,14 +236,14 @@ test('vault-drift: the code is searched on request only, in the repository of th
   const { corral, asked, usage } = make();
   let forge = 0; const read = corral.forge.keys; corral.forge.keys = async (r) => { forge++; return read(r); };
 
-  let r = await plugin.check({}, corral);
+  let r = await plugin.check({ repo: 'api' }, corral);
   assert.equal(asked.length, 0, 'nothing is searched when the screen opens'); assert.ok(!r.view.columns.some((c) => c.id === 'code'));
   assert.ok(!(await corral.storage.get('selection')).rows.find((x) => x.key === 'NOWHERE').removable, 'never said to be useless without a search');
   const before = forge;
   r = await plugin.scan({ repo: 'api', key: 'USED' }, corral);
   assert.deepEqual(asked.pop(), { api: ['USED'] }); assert.match(row(r, 'USED').cells.code.text, /^f\/index\.ts:13 \(read by the code\)/); assert.equal(row(r, 'SIBLING').cells.code.text, 'not searched');
-  r = await plugin.scan({ ids: await ids(corral, 'SIBLING', 'OTHER') }, corral);
-  assert.deepEqual(asked.pop(), { api: ['SIBLING'], ai: ['OTHER'] }, 'each key in its own repository'); assert.equal(row(r, 'SIBLING').cells.code.text, 'not found', 'the code of another repository does not count');
+  r = await plugin.scan({ ids: await ids(corral, 'SIBLING') }, corral);
+  assert.deepEqual(asked.pop(), { api: ['SIBLING'] }, 'in its own repository'); assert.equal(row(r, 'SIBLING').cells.code.text, 'not found', 'the code of another repository does not count');
   r = await plugin.scan({}, corral); assert.equal(asked.pop().api.length, 6); assert.equal(forge, before, 'the forge is not read again');
   assert.equal(row(r, 'CODE_ONLY').facets.state[0], 'unread', 'not in the vault, but read by the code: not an extra');
   assert.deepEqual((await corral.storage.get('selection')).rows.filter((x) => x.removable && x.repo === 'api').map((x) => x.key).sort(), ['EXTRA', 'NOWHERE', 'SIBLING']);
@@ -251,12 +251,17 @@ test('vault-drift: the code is searched on request only, in the repository of th
 
   // used since: the search made just before keeps it
   usage.NOWHERE = [{ repo: 'api', file: 'new.ts', line: 1, how: 'read' }];
+  const said = []; corral.confirm = async (m, d) => { said.push(m, d); return false; };
   await plugin.cleanup({ ids: await ids(corral, 'NOWHERE', 'EXTRA', 'USED') }, corral);
   assert.deepEqual(corral.calls.filter((x) => x.remove).flatMap((x) => x.remove.map((e) => e.key)), ['EXTRA']);
+  assert.match(said[0], /^2 selected copies have a reason/); assert.match(said[1], /NOWHERE \(repository\): used in new\.ts:1/);
+  // the person knows better: a second yes deletes them too
+  corral.confirm = async () => true; await plugin.cleanup({ ids: await ids(corral, 'USED', 'NO_VALUE') }, corral);
+  assert.deepEqual(corral.calls.filter((x) => x.remove).at(-1).remove.map((e) => e.key).sort(), ['NO_VALUE', 'USED']);
 
-  const c = make({ computed: { api: [{ file: 'src/env.ts', line: 4 }] } }); await plugin.check({}, c.corral); r = await plugin.scan({}, c.corral);
+  const c = make({ computed: { api: [{ file: 'src/env.ts', line: 4 }] } }); await plugin.check({ repo: 'api' }, c.corral); r = await plugin.scan({}, c.corral);
   assert.match(row(r, 'NOWHERE').cells.state, /src\/env\.ts:4/); assert.ok(!(await c.corral.storage.get('selection')).rows.find((x) => x.key === 'NOWHERE').removable);
-  const f = make({ failed: ['api'] }); await plugin.check({ repo: 'api' }, f.corral); await plugin.cleanup({ ids: await ids(f.corral, 'EXTRA', 'NOWHERE') }, f.corral);
+  const f = make({ failed: ['api'] }); f.corral.confirm = async () => false; await plugin.check({ repo: 'api' }, f.corral); await plugin.cleanup({ ids: await ids(f.corral, 'EXTRA', 'NOWHERE') }, f.corral);
   assert.equal(f.corral.calls.filter((x) => x.remove).length, 0, 'a search that failed deletes nothing');
 });
 
@@ -268,7 +273,7 @@ test('vault-drift: with a Corral that fits its tables, five columns whose widths
   corral.code = { usage: async () => ({ usage: { A_KEY: [{ repo: 'api', file: 'src/a.ts', line: 3, how: 'read' }] }, computed: {}, searched: ['api'], failed: [] }) };
   await plugin.check({}, corral); const { view } = await plugin.scan({}, corral);
   assert.deepEqual(view.columns.map((c) => c.id), ['key', 'level', 'state', 'vault', 'code']);
-  assert.ok(view.columns.every((c) => c.width > 0)); assert.equal(view.group, 'repo');
+  assert.ok(view.columns.every((c) => c.width > 0)); assert.equal(view.group, undefined, 'one repository: no heading');
   assert.deepEqual(view.rows.map((r) => `${r.cells.key.text} ${r.cells.level.text}`), ['A_KEY production', 'A_KEY staging', 'B_KEY production']);
   assert.match(view.rows[0].cells.code.sub, /^read by the code · 20/); assert.doesNotMatch(view.rows[0].cells.state.sub, /named in/, 'the place is said once');
 });
@@ -333,16 +338,45 @@ test('vault-drift: as many environments as the vault has, and the organization w
 });
 
 
-test('vault-drift: shown as it is read, and an action reads again only what it changed', async () => {
-  const fleet = ['a', 'b'].map((name) => ({ name, dir: `/w/${name}`, cloned: true, enabled: true })), key = (updated) => [{ level: 'repository', environment: '', key: 'TOKEN', kind: 'secret', updated }];
-  const corral = fakeCorral({ fleet, forge: { keys: { a: key('2026-12-01T00:00:00Z'), b: key('2026-12-01T00:00:00Z') } } }), shown = [], ages = [], read = corral.forge.keys;
+const two = () => {
+  const fleet = ['b', 'a'].map((name) => ({ name, dir: `/w/${name}`, cloned: true, enabled: true })), key = (k) => ({ level: 'repository', environment: '', key: k, kind: 'secret', updated: '2026-12-01T00:00:00Z' });
+  const corral = fakeCorral({ fleet, forge: { keys: { a: [key('TOKEN'), key('OLD')], b: [key('TOKEN')] } } }), shown = [], read = [], keys = corral.forge.keys, targets = corral.vault.targets;
   corral.show = async (v) => { shown.push(structuredClone(v)); };
-  corral.forge.keys = async (repo, o) => { ages.push([repo, o.maxAge]); if (repo === 'b') await new Promise((r) => { setTimeout(r, 20); }); return read(repo); };
-  corral.vault.targets = async () => ({ entries: [{ key: 'TOKEN', secret: true, level: 'repository', environment: '' }], missing: [] });
+  corral.forge.keys = async (repo, o) => { read.push([repo, o.maxAge]); return keys(repo); };
+  corral.vault.targets = async (repo, env) => { read.push([repo, env]); void targets; return { entries: [{ key: 'TOKEN', secret: true, level: 'repository', environment: '' }], missing: [] }; };
   corral.vault.inventory = async () => [{ scope: 'shared', keys: [{ key: 'TOKEN', envs: ['staging', 'prod'] }] }];
-  await plugin.check({}, corral); assert.deepEqual([...new Set(shown.at(-1).rows.map((r) => r.facets.repo))], ['a'], 'the first repository does not wait for the second'); assert.match(shown.at(-1).line, /1 of 2/);
-  shown.length = 0; const { view } = await plugin.check({}, corral);
-  assert.equal(new Set(shown[0].rows.map((r) => r.facets.repo)).size, 2, 'opened again: what was known is there at once'); assert.ok(ages.every(([, age]) => age === 600));
-  assert.deepEqual(view.problems, []); ages.length = 0;
-  await plugin.check(view.actions.find((a) => a.label === 'Read again').args, corral); assert.ok(ages.every(([, age]) => age === 0));
+  return { corral, shown, read };
+};
+
+test('vault-drift: one repository at a time, chosen in a list, and nothing read twice', async () => {
+  const { corral, shown, read } = two(), list = (v) => v.actions.find((a) => a.inline), names = (v) => v.rows.map((r) => r.cells.key);
+  let { view } = await plugin.check({}, corral);
+  assert.equal(read.length, 0, 'nothing is read before the choice'); assert.match(view.empty, /Choose a repository/); assert.deepEqual(list(view).fields[0].options.map((o) => o.value), ['', 'a', 'b']);
+  ({ view } = await plugin.check({ ...list(view).args, repo: 'a' }, corral));
+  assert.deepEqual([...new Set(read.map(([r]) => r))], ['a'], 'the other one is not read'); assert.deepEqual(names(view).sort(), ['OLD', 'TOKEN']); assert.equal(view.repo, 'a');
+  assert.equal(shown[0].line, 'reading a'); assert.equal(list(view).fields[0].value, 'a'); assert.ok(!view.filters.some((f) => f.id === 'repo'));
+  // shown again, in another form, or after another repository: what was read is enough
+  read.length = shown.length = 0; await plugin.check({}, corral); await plugin.check({ view: 'copies' }, corral); assert.deepEqual([read, shown], [[], []]);
+  await plugin.check({ repo: 'b' }, corral); read.length = 0; await plugin.check({ repo: 'a' }, corral); await plugin.check({}, corral); assert.deepEqual(read, []);
+  // the vault moved: compared again, without asking the forge more than it must
+  corral.vault.inventory = async () => [{ scope: 'shared', keys: [{ key: 'TOKEN', envs: ['staging', 'prod'] }, { key: 'OLD', envs: ['prod'] }] }];
+  shown.length = 0; await plugin.check({ repo: 'a' }, corral); assert.deepEqual(read.filter(([, x]) => typeof x === 'number'), [['a', 600]]);
+  assert.equal(shown[0].rows.length, 2, 'what was known is there while it reads'); assert.ok(shown[0].rows.every((r) => !r.actions.some((x) => x.command === 'remove')));
+  // asked for, or too old
+  read.length = 0; await plugin.check(view.actions.find((a) => a.label === 'Read again').args, corral); assert.ok(read.some(([r, x]) => r === 'a' && x === 0));
+  const table = await corral.storage.get('table'); table.parts.a.at = new Date(Date.now() - 11 * 60000).toISOString(); read.length = 0; await plugin.check({ repo: 'a' }, corral); assert.ok(read.length && read.every(([r]) => r === 'a'));
+  // out of reach: what was known stays, nothing can be deleted
+  corral.forge.info = async () => { throw Error('offline'); }; ({ view } = await plugin.check({ repo: 'a', fresh: 'yes' }, corral)); assert.match(view.problems[0], /offline/); assert.equal(view.rows.length, 2); assert.ok(view.rows.every((r) => !r.actions.some((x) => x.command === 'remove')));
+});
+
+test('vault-drift: what was deleted leaves the table at once, even when the forge still lists it', async () => {
+  const { corral, read } = two(); const { view } = await plugin.check({ repo: 'a' }, corral), row = view.rows.find((r) => r.cells.key === 'OLD');
+  const lines = corral.lines; let after = await plugin.cleanup({ ids: view.rows.map((r) => r.id).join(',') }, corral);
+  assert.deepEqual(after.view.rows.map((r) => r.cells.key), ['TOKEN']); assert.match(after.view.notes[0], /1 deleted/);
+  assert.match(lines.map((l) => l.text).join('\n'), /Nothing to delete for TOKEN \(published\)/);
+  assert.deepEqual((await plugin.check({ repo: 'a', fresh: 'yes' }, corral)).view.rows.map((r) => r.cells.key), ['TOKEN']); assert.ok(read.length); assert.ok(row);
+  // refused by the forge: said once, with the reason, and the line stays
+  const b = two(); let v = (await plugin.check({ repo: 'a' }, b.corral)).view; b.corral.forge.remove = async (l) => ({ removed: [], failed: l.map((x) => ({ ...x, why: 'HTTP 403' })) });
+  after = await plugin.cleanup({ ids: v.rows.find((r) => r.cells.key === 'OLD').id }, b.corral);
+  assert.equal(after.view.rows.length, 2); assert.match(b.corral.lines.at(-1).text, /Not deleted, HTTP 403: OLD/); assert.equal(after.view.notes[0], 'nothing was deleted');
 });
