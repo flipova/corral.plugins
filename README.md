@@ -4,7 +4,7 @@
 
 <!-- README.md is written by `npm run sync` from tools/readme.template.md and plugins/: edit the template or the manifests, never README.md (the CI checks it is up to date). -->
 
-The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 20 plugins are available here.
+The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 21 plugins are available here.
 
 - Extension: [flipova/corral](https://github.com/flipova/corral) · documentation: [flipova.github.io/corral](https://flipova.github.io/corral/)
 - This library: each `plugins/<id>` folder is a plugin, `catalog.json` gives their versions and their SHA-256 fingerprint.
@@ -48,11 +48,12 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`release-graph`](#release-graph) | Versions graph | 1.0.0 | process | Versions, header |
 | [`runners`](#runners) | CI runners | 1.16.0 | process, network, files | Home, quick actions; Pipelines of a repository, Runners tab |
 | [`vault-cloud`](#vault-cloud) | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Vault, next to Publish |
-| [`vault-drift`](#vault-drift) | Vault and forge | 2.6.0 | vault, corral, forge, files | Vault, next to Publish; Home, quick actions |
+| [`vault-drift`](#vault-drift) | Vault and forge | 2.6.1 | vault, corral, forge, files | Vault, next to Publish; Home, quick actions |
 | [`vault-rotate`](#vault-rotate) | Rolled keys | 1.0.1 | files, vault, network, secrets, process | Vault, next to Publish; Home, quick actions |
 | [`vault-targets`](#vault-targets) | Vault destinations | 1.0.0 | network, vault, secrets | Vault, next to Publish |
 | [`vault-template`](#vault-template) | Vault template | 1.3.1 | files, vault | Vault, next to Publish; Home, quick actions |
 | [`work-accounts`](#work-accounts) | Work Accounts | 1.1.0 | accounts | Repositories, toolbar menu; Tools of a repository; Home, quick actions |
+| [`workflow-files`](#workflow-files) | Workflow files | 1.0.0 | process, forge | Pipelines of a repository, contract tab |
 | [`workflow-runs`](#workflow-runs) | Runs on the forge | 1.1.1 | process, forge | Pipelines of a repository, contract tab; Tools of a repository; Repositories, toolbar menu |
 
 ## Using a plugin
@@ -334,7 +335,7 @@ Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers
 </details>
 
 <a id="vault-drift"></a>
-### Vault and forge (`vault-drift` 2.6.0)
+### Vault and forge (`vault-drift` 2.6.1)
 
 Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, not read by the pipelines (with the place where the code uses it), extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches.
 
@@ -409,6 +410,21 @@ Multi-forge work profiles with verified credentials, explicit API switching, acc
 <details><summary>Commands</summary>
 
 - `open` **Open Work Accounts**: Multi-forge work profiles with verified credentials, explicit API switching, access and quota checks and repository-local Git identities.
+
+</details>
+
+<a id="workflow-files"></a>
+### Workflow files (`workflow-files` 1.0.0)
+
+The workflow files of a repository beside what its forge has registered: the files of the default branch, those the forge does not read, and the workflows whose file is gone but that stay listed because of their runs. Deletes files (pull request, or commit on the default branch) and the runs that go with them, one by one or by selection. GitHub, GitLab, Gitea and Forgejo. Each deletion is confirmed with the exact list; a run in progress is never deleted.
+
+- **Permissions**: `process` (run programs and open terminals), `forge` (use the forge of the fleet: names of the CI secrets and variables, publishing from the vault and deleting (asked each time), CI runs).
+- **Where**: **Workflow files** in Pipelines of a repository, contract tab.
+- **Files**: [plugins/workflow-files](plugins/workflow-files) · [README](plugins/workflow-files/README.md)
+
+<details><summary>Commands</summary>
+
+- `files` **Workflow files**: The files, what the forge has registered, their runs, and what to delete.
 
 </details>
 
@@ -634,11 +650,12 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `release-graph` | Versions graph | 1.0.0 | process | The versions of a repository as a graph: one lane per channel (stable, rc, beta, alpha), a wire to the next version and from a prerelease to the stable version it became; a click shows the date, the author and the commits since the version before. |
 | `runners` | CI runners | 1.16.0 | process, network, files | The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer. |
 | `vault-cloud` | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers and Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku through their APIs, Expo (EAS) through its CLI, installed if missing. Adds a destination next to Publish in the Vault screen. |
-| `vault-drift` | Vault and forge | 2.6.0 | vault, corral, forge, files | Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, not read by the pipelines (with the place where the code uses it), extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches. |
+| `vault-drift` | Vault and forge | 2.6.1 | vault, corral, forge, files | Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, not read by the pipelines (with the place where the code uses it), extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches. |
 | `vault-rotate` | Rolled keys | 1.0.1 | files, vault, network, secrets, process | Brings keys rolled on their provider back into the vault: a table of mappings (corral.vault-rotation.json, no value) says where each key comes from (Supabase, an https JSON address, a command); a check compares them with the vault and offers to update what changed. |
 | `vault-targets` | Vault destinations | 1.0.0 | network, vault, secrets | Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen. |
 | `vault-template` | Vault template | 1.3.1 | files, vault | Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value. |
 | `work-accounts` | Work Accounts | 1.1.0 | accounts | Multi-forge work profiles with verified credentials, explicit API switching, access and quota checks and repository-local Git identities. |
+| `workflow-files` | Workflow files | 1.0.0 | process, forge | The workflow files of a repository beside what its forge has registered: the files of the default branch, those the forge does not read, and the workflows whose file is gone but that stay listed because of their runs. Deletes files (pull request, or commit on the default branch) and the runs that go with them, one by one or by selection. GitHub, GitLab, Gitea and Forgejo. Each deletion is confirmed with the exact list; a run in progress is never deleted. |
 | `workflow-runs` | Runs on the forge | 1.1.1 | process, forge | The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. Through Corral's forge client: GitHub, GitLab, Gitea and Forgejo, with the token of Corral; with an older Corral, gh and glab. A run in progress is never deleted. |
 <!-- /corral:plugins -->
 
