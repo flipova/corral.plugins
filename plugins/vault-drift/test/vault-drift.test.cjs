@@ -257,3 +257,43 @@ test('vault-drift: with a Corral that fits its tables, five columns whose widths
   assert.deepEqual(view.rows.map((r) => `${r.cells.key.text} ${r.cells.level.text}`), ['A_KEY production', 'A_KEY staging', 'B_KEY production']);
   assert.equal(view.rows[0].cells.code.sub, 'read by the code'); assert.doesNotMatch(view.rows[0].cells.state.sub, /named in/, 'the place is said once');
 });
+
+/** A Corral that keeps the place of a key, with the plans given and what each forge has. */
+function placed({ kind = 'github', entries = {}, conflicts = {}, missing = [], pins = {}, keys = [], vault = [] }) {
+  const corral = fakeCorral({ fleet: [{ name: 'api', dir: '/w/api', cloned: true, enabled: true }], forge: { keys: { api: keys } }, files: { '/w/api/.github/workflows/ci.yml': "jobs:\n  a:\n    environment: ${{ x && 'staging' || 'production' }}\n    steps:\n      - run: ${{ secrets.DEPLOY }} ${{ secrets.INSTALL }}\n" } });
+  const info = corral.forge.info; corral.forge.info = async (n) => ({ ...(await info(n)), kind, label: kind });
+  corral.vault.targets = async (_r, env) => ({ entries: entries[env] || [], missing, conflicts: conflicts[env] || [], pins, kind });
+  corral.vault.inventory = async () => [{ scope: 'api', keys: vault.map((key) => ({ key, envs: ['staging', 'prod'] })) }];
+  corral.version = '4.2.0'; corral.placed = []; corral.vault.place = async (...a) => { corral.placed.push(a); return true; };
+  corral.sent = []; corral.forge.publish = async (_r, env, k) => { corral.sent.push([env, ...k]); return { sent: k, empty: [], failed: [] }; };
+  return corral;
+}
+const E = (key, environment, why = '') => ({ key, secret: true, level: environment ? 'environment' : 'repository', environment, why });
+const F = (key, environment = '', kind = 'secret') => ({ level: environment ? 'environment' : 'repository', environment, key, kind, updated: new Date().toISOString() });
+
+test('vault-drift: one line per key, its destination, and what stands at each place', async () => {
+  const corral = placed({ vault: ['DEPLOY', 'INSTALL', 'DB', 'BOTH'],
+    entries: { staging: [E('DEPLOY', 'staging'), E('INSTALL', ''), E('BOTH', 'staging')], prod: [E('DEPLOY', 'production'), E('INSTALL', ''), E('BOTH', 'production'), E('BOTH', '')] },
+    conflicts: { staging: [{ key: 'DB', secret: true, envs: ['staging', 'prod'] }], prod: [{ key: 'DB', secret: true, envs: ['staging', 'prod'] }] },
+    keys: [F('DEPLOY'), F('INSTALL'), F('INSTALL', 'production'), F('DB'), F('BOTH'), F('BOTH', 'staging'), F('BOTH', 'production'), F('OLD')] });
+  const { view } = await plugin.check({ repo: 'api' }, corral);
+  const line = (k) => view.rows.find((r) => r.cells.key.text === k), cells = (k) => ['goes', 'repository', 'staging', 'production'].map((c) => line(k).cells[c]?.text || '');
+  assert.equal(new Set(view.rows.map((r) => r.cells.key.text)).size, view.rows.length, 'a key has one line');
+  assert.deepEqual(cells('DEPLOY'), ['One per environment', 'to move', 'missing', 'missing']); assert.deepEqual(cells('INSTALL'), ['One value', 'in place', '', 'extra copy']);
+  assert.deepEqual(cells('DB'), ['To choose', 'to choose', '', '']); assert.deepEqual(cells('BOTH'), ['Both', 'in place', 'in place', 'in place']); assert.equal(cells('OLD')[0], 'Nowhere');
+  assert.equal(view.rows[0].cells.key.text, 'DB', 'what waits for a choice comes first'); assert.match(line('DEPLOY').facets.group, /Environments staging and production/);
+  const act = (k, c) => line(k).actions.find((a) => a.command === c); assert.equal(line('DB').actions[0].command, 'place'); assert.equal(act('DEPLOY', 'remove-copies'), undefined, 'the only copy in service is never offered for deletion'); assert.equal(act('DEPLOY', 'settle').args.envs, 'staging,prod');
+  await plugin.settle(act('DEPLOY', 'settle').args, corral); assert.deepEqual(corral.sent, [['staging', 'DEPLOY'], ['prod', 'DEPLOY']]);
+  await plugin.place({ repo: 'api', key: 'DB', place: 'auto', from: 'prod' }, corral); assert.deepEqual(corral.placed, [['api', 'DB', '', 'prod']]);
+  let gone = []; corral.forge.remove = async (l) => { gone = l; return { removed: l, failed: [] }; };
+  await plugin['remove-copies'](act('INSTALL', 'remove-copies').args, corral); assert.deepEqual(gone.map((x) => x.environment), ['production']);
+  // a line ticked stands for all its copies
+  const again = (await plugin.check({ repo: 'api' }, corral)).view; await plugin['publish-selected']({ ids: again.rows.find((r) => r.cells.key.text === 'DEPLOY').id }, corral); assert.deepEqual(corral.sent.slice(2).sort(), [['prod', 'DEPLOY'], ['staging', 'DEPLOY']]);
+  const copies = (await plugin.check({ repo: 'api', view: 'copies' }, corral)).view; assert.ok(copies.columns.some((c) => c.id === 'level')); assert.ok(copies.actions.some((a) => a.navigation && a.active && a.label === 'Every copy'));
+});
+
+test('vault-drift: each forge in its own words', async () => {
+  const of = async (kind) => (await plugin.check({ repo: 'api' }, placed({ kind, vault: ['K'], entries: { staging: [E('K', 'staging')], prod: [E('K', 'production')] }, keys: [] }))).view;
+  assert.match((await of('gitlab')).rows[0].facets.group, /scope staging and production/); assert.match((await of('gitlab')).foot, /comes before \*/);
+  for (const kind of ['gitea', 'forgejo']) assert.match((await of(kind)).rows[0].facets.group, /KEY__STAGING/);
+});

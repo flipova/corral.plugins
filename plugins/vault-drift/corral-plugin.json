@@ -1,7 +1,7 @@
 {
   "id": "vault-drift",
   "name": "Vault and forge",
-  "version": "2.6.1",
+  "version": "3.0.0",
   "description": "Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, not read by the pipelines (with the place where the code uses it), extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -69,6 +69,78 @@
         "title": "Copy or declare the selected rows",
         "description": "Copy or declare the selected rows after review.",
         "hidden": true
+      },
+      {
+        "id": "place",
+        "title": "Choose the place of a key",
+        "description": "One value for the repository, one per environment, or where the pipelines read it.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "key",
+            "label": "Key",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "settle",
+        "title": "Put a key in its place",
+        "description": "Publish for each environment that needs it.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "key",
+            "label": "Key",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "envs",
+            "label": "Environments",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "remove-copies",
+        "title": "Delete the copies of a key",
+        "description": "Those that stand at a place that is not its own.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "key",
+            "label": "Key",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "at",
+            "label": "Copies",
+            "type": "text",
+            "required": true
+          }
+        ]
       }
     ],
     "actions": [
@@ -125,6 +197,32 @@
         "fill-selected": {
           "title": "Copier ou déclarer la sélection",
           "description": "Copier ou déclarer la sélection après vérification."
+        },
+        "place": {
+          "title": "Choisir la place d'une clé",
+          "description": "Une valeur pour le dépôt, une par environnement, ou là où les pipelines la lisent.",
+          "args": {
+            "repo": "Dépôt",
+            "key": "Clé"
+          }
+        },
+        "settle": {
+          "title": "Mettre une clé à sa place",
+          "description": "Publier pour chaque environnement qui en a besoin.",
+          "args": {
+            "repo": "Dépôt",
+            "key": "Clé",
+            "envs": "Environnements"
+          }
+        },
+        "remove-copies": {
+          "title": "Supprimer les copies d'une clé",
+          "description": "Celles qui sont à une place qui n'est pas la leur.",
+          "args": {
+            "repo": "Dépôt",
+            "key": "Clé",
+            "at": "Copies"
+          }
         }
       },
       "actions": {

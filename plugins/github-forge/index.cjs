@@ -138,16 +138,16 @@ module.exports = {
       if (!p.entries.length) { corral.out(keep.join(', ') + ': not in the vault for ' + repo + ' · ' + env + ' (empty or absent): fill it first.', 'warn'); return; }
     }
     for (const m of p.missing) corral.out('Read by the pipeline but not in the vault: ' + m.key + (m.dependabot ? ' (Dependabot)' : '') + ' (corral vault set)', 'warn');
+    for (const c of p.conflicts || []) if (c.referenced !== false && (!keep.length || keep.includes(c.key))) corral.out(c.key + ': two values (' + c.envs.join(', ') + ') for the one place of the repository, not sent there. Choose one in Vault and forge.', 'warn');
     if (!p.entries.length) { corral.out('Nothing in the vault for ' + repo + ' · ' + env + '.', 'warn'); return; }
     const picks = exact === true ? p.entries.map(e => ({ id: e.key })) : await corral.pick(p.entries.map(e => ({ id: e.key, label: e.key, description: (e.secret ? 'secret' : 'variable') + ' → ' + where(e) + (e.dependabot ? ' + Dependabot' : '') + ' · ' + e.why })), { title: 'Publish to ' + s.slug + ' · ' + env, many: true });
     if (!picks?.length) return;
     let chosen = p.entries.filter(e => picks.some(x => x.id === e.key));
-    const levels = [{ id: 'plan', label: 'Proposed levels (recommended)' }, { id: 'repository', label: 'All at the repository level' }];
-    if (ENV_OF[env]) levels.push({ id: 'environment', label: 'All in the environment ' + ENV_OF[env] });
+    const levels = [{ id: 'plan', label: 'Each key at its place (recommended)' }];
     if (exact !== true && await orgAllowed(corral, s)) levels.push({ id: 'organization', label: 'Organization (this repository added to the selected ones)' });
-    const lv = exact === true ? { id: 'plan' } : await corral.pick(levels, { title: 'Where on GitHub' });
+    const lv = levels.length === 1 ? levels[0] : await corral.pick(levels, { title: 'Where on GitHub' });
     if (!lv) return;
-    if (lv.id !== 'plan') chosen = chosen.map(e => ({ ...e, level: lv.id, environment: lv.id === 'environment' ? ENV_OF[env] : '' }));
+    if (lv.id !== 'plan') chosen = chosen.map(e => ({ ...e, level: lv.id, environment: '' }));
     if (!await corral.confirm('Send ' + chosen.length + ' entr(ies) to ' + s.slug + ' ?', chosen.map(e => e.key + ' → ' + where(e) + (e.dependabot ? ' + Dependabot' : '')).join('\n'))) return;
     if (lv.id === 'plan' && corral.forge?.publish) {
       const result = await corral.forge.publish(repo, env, chosen.map(e => e.key), 'Publish CI-referenced keys to GitHub');
