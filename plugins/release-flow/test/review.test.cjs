@@ -29,6 +29,7 @@ test('review: the environment of a channel comes from ci/ci.yml', () => {
   assert.deepEqual(environmentOf('latest', CI), { github: 'production', vault: 'prod' });
   assert.deepEqual(environmentOf('rc', CI), { github: 'staging', vault: 'staging' });
   assert.deepEqual(environmentOf('beta', ''), { github: 'staging', vault: 'staging' });
+  assert.deepEqual(environmentOf('rc', 'environments:\n  rc: qa\n', [{ id: 'dev', forge: '' }, { id: 'recette', forge: 'qa' }]), { github: 'qa', vault: 'recette' }, 'an environment of the vault under its own name');
 });
 
 test('review: in the vault or not, on GitHub or not, optional or blocking', () => {

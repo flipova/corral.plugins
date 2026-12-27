@@ -15,7 +15,7 @@
  * chooses, complete or not.
  */
 const merging = require('./merge.cjs');
-const { review: reviewOf, forgetGithub } = require('./review.cjs');
+const { review: reviewOf, forgetGithub, environmentsOf } = require('./review.cjs');
 
 const WORKFLOW = 'release.yml';
 const BUDGET_MS = 8 * 60 * 1000; // a command of a plugin has ten minutes: the flow stops before, and resumes
@@ -519,7 +519,7 @@ module.exports = {
 
   /** Publish of Corral (with its review) for one repository and one environment, then the review again. */
   async publish({ repo, env }, corral) {
-    if (!repo || !['dev', 'staging', 'prod'].includes(env)) throw new Error('A repository and an environment.');
+    if (!repo || !(await environmentsOf(corral)).some((e) => e.id === env)) throw new Error('A repository and an environment.');
     await corral.run(`vault publish --repo ${repo} --env ${env}`);
     await forgetGithub(corral, repo);
     return module.exports.review({}, corral);
@@ -527,7 +527,7 @@ module.exports = {
 
   /** The Stripe catalogue of a repository, in a terminal with the vault of the environment: what Stripe lacks, or written. */
   async stripe({ repo, env, apply = '' }, corral) {
-    if (!repo || !['dev', 'staging', 'prod'].includes(env)) throw new Error('A repository and an environment.');
+    if (!repo || !(await environmentsOf(corral)).some((e) => e.id === env)) throw new Error('A repository and an environment.');
     await corral.run(`vault run --env ${env} --repo ${repo} -- node scripts/stripe-sync.mjs${apply === '1' ? ' --apply' : ''}`);
     await corral.out(`Stripe (${env}): ${apply === '1' ? 'written, see the terminal' : 'what it lacks, see the terminal'}`, 'info');
     return module.exports.review({}, corral);

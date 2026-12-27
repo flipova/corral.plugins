@@ -12,7 +12,9 @@
  * inside Corral (same, changed, absent) and offers to update what changed, after the confirmation of Corral.
  */
 const FILE = 'corral.vault-rotation.json';
-const ENVS = ['dev', 'staging', 'prod'];
+// the environments of the vault: those of Corral (CORRAL_ENVIRONMENTS), read before each command
+const DEFAULT = ['dev', 'staging', 'prod'];
+let ENVS = DEFAULT;
 const KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
@@ -186,7 +188,7 @@ module.exports = {
   /** Adds or replaces a source (its token in the secrets of the plugin). */
   async source({ id, provider, target, env, token }, corral) {
     if (!ID.test(String(id || ''))) throw new Error('Name: lowercase letters, digits and dashes.');
-    if (!ENVS.includes(env)) throw new Error('Environment: dev, staging or prod.');
+    if (!ENVS.includes(env)) throw new Error(`Environment: ${ENVS.join(', ')}.`);
     const t = String(target || '').trim();
     let s;
     if (provider === 'supabase') { if (!/^[a-z0-9]{20}$/.test(t)) throw new Error('The project ref of Supabase: 20 lowercase letters and digits (Project Settings, General).'); s = { provider, project: t, env }; }
@@ -215,7 +217,7 @@ module.exports = {
     const { file, table } = await readTable(corral);
     if (!table.sources[source]) throw new Error('Add the source first.');
     if (!KEY.test(String(key || ''))) throw new Error('Key: letters, digits and _.');
-    if (env && !ENVS.includes(env)) throw new Error('Environment: dev, staging or prod.');
+    if (env && !ENVS.includes(env)) throw new Error(`Environment: ${ENVS.join(', ')}.`);
     table.map.push({ source, field: String(field).trim(), scope: String(scope || 'shared').trim(), key, ...(env ? { env } : {}) });
     await writeTable(corral, file, table);
     return module.exports.check({}, corral);
@@ -230,3 +232,8 @@ module.exports = {
     return module.exports.check({}, corral);
   },
 };
+
+// each command starts from the environments of this vault
+for (const [name, run] of Object.entries(module.exports)) {
+  if (run?.constructor?.name === 'AsyncFunction') module.exports[name] = async (args, corral) => { ENVS = (await corral.vault.environments?.())?.map((e) => e.id) || DEFAULT; return run(args, corral); };
+}

@@ -9,7 +9,6 @@ const TARGETS = {
   woodpecker: { name: 'Woodpecker CI', fields: [['url', 'Address (https://ci.example.com)'], ['owner', 'Owner of the repositories']], token: 'Personal token' },
   coolify: { name: 'Coolify', fields: [['url', 'Address (https://coolify.example.com)'], ['app', 'Application uuid ({repo} and {env} are replaced if used)']], token: 'API token' },
 };
-const ENV_SLUG = { dev: 'dev', staging: 'staging', prod: 'prod' };
 
 async function settings(target, corral, ask) {
   const t = TARGETS[target];
@@ -49,12 +48,12 @@ const SEND = {
   async infisical(s, rows, repo, env, corral) {
     const base = s.url.replace(/\/$/, '') + '/api/v3/secrets/raw/';
     for (const r of rows) {
-      const body = JSON.stringify({ workspaceId: s.project, environment: ENV_SLUG[env], secretPath: s.path || '/', secretValue: r.value, type: 'shared' });
+      const body = JSON.stringify({ workspaceId: s.project, environment: env, secretPath: s.path || '/', secretValue: r.value, type: 'shared' });
       const headers = { authorization: 'Bearer ' + s.token, 'content-type': 'application/json' };
       const created = await corral.fetchRaw(base + encodeURIComponent(r.key), { method: 'POST', headers, body });
       if (!created.ok) await call(corral, base + encodeURIComponent(r.key), { method: 'PATCH', headers, body }, 'Infisical ' + r.key);
     }
-    return rows.length + ' secret(s) in ' + ENV_SLUG[env] + (s.path || '/');
+    return rows.length + ' secret(s) in ' + env + (s.path || '/');
   },
   async woodpecker(s, rows, repo, env, corral) {
     const base = s.url.replace(/\/$/, '') + '/api';

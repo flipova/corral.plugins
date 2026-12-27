@@ -15,12 +15,17 @@ const path = require('path');
 const TEMPLATE = 'corral.vault-template.json';
 const STRIPE_CATALOG = path.join('supabase', 'stripe', 'catalog.csv');
 
+const DEFAULT = [{ id: 'dev', forge: '' }, { id: 'staging', forge: 'staging' }, { id: 'prod', forge: 'production' }];
+/** The environments of the vault: those of Corral (CORRAL_ENVIRONMENTS). */
+const environmentsOf = async (corral) => (await corral.vault.environments?.()) || DEFAULT;
+
 /** The deployment environment of a channel, from the `environments:` map of ci/ci.yml (default latest → production). */
-function environmentOf(channel, ciYaml = '') {
+function environmentOf(channel, ciYaml = '', known = DEFAULT) {
   const block = /^environments:\s*\n((?:[ \t]+[a-z]+:\s*[A-Za-z0-9_-]+\s*\n?)+)/m.exec(ciYaml)?.[1] || '';
   const map = Object.fromEntries([...block.matchAll(/([a-z]+):\s*([A-Za-z0-9_-]+)/g)].map((m) => [m[1], m[2]]));
   const github = map[channel] || (channel === 'latest' ? 'production' : 'staging');
-  return { github, vault: github === 'production' ? 'prod' : github === 'staging' ? 'staging' : 'dev' };
+  // a name the vault does not know (CORRAL_ENVIRONMENTS): the vault of the same name is asked, never the one of dev
+  return { github, vault: known.find((e) => e.forge === github)?.id || github };
 }
 
 const optional = (note = '') => /(^|\W)optional\b|facultati/i.test(note);
@@ -135,9 +140,10 @@ async function review(corral, repos, channel, { fresh = false } = {}) {
   const template = await readTemplate(corral);
   // a closed vault waits for its passphrase: past 20 seconds the review goes on without it, and says so
   const inventory = (await within(corral.vault.inventory().catch((e) => { problems.push(`vault: ${e.message}`); return []; }), 20000)) ?? (problems.push('vault: no answer in 20 seconds (closed? its passphrase is asked at the top of the window)'), []);
+  const known = await environmentsOf(corral);
   const prepared = await Promise.all(repos.map(async (r) => {
     const ci = await corral.readFile(path.join(r.dir, 'ci', 'ci.yml')).catch(() => '');
-    const env = environmentOf(channel, ci);
+    const env = environmentOf(channel, ci, known);
     const targets = inventory.length ? await corral.vault.targets(r.name, env.vault).catch(() => null) : null;
     return { r, env, targets };
   }));
@@ -151,4 +157,4 @@ async function review(corral, repos, channel, { fresh = false } = {}) {
   return out;
 }
 
-module.exports = { environmentOf, reviewRows, review, published, readTemplate, stripeOf, optional, forgetGithub, STRIPE_CATALOG };
+module.exports = { environmentOf, environmentsOf, reviewRows, review, published, readTemplate, stripeOf, optional, forgetGithub, STRIPE_CATALOG };

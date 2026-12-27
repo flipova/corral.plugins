@@ -5,7 +5,9 @@
  * Names only: no value of the vault reaches the plugin.
  */
 const path = require('path');
-const ENVS = ['dev', 'staging', 'prod'];
+// the environments of the vault: those of Corral (CORRAL_ENVIRONMENTS), read before each command
+const DEFAULT = ['dev', 'staging', 'prod'];
+let ENVS = DEFAULT;
 
 /** The key table of an ENVIRONMENT.md: [{ key, envs, secret }]. */
 function parseEnvironmentDoc(text) {
@@ -28,7 +30,7 @@ function matrixOf({ doc, targets, pending }) {
   for (const d of doc) need.set(d.key, { key: d.key, secret: d.secret, envs: new Set(d.envs) });
   for (const env of ENVS) for (const m of targets[env]?.missing || []) {
     const n = need.get(m.key) || { key: m.key, secret: m.kind === 'secret', envs: new Set() };
-    // a key the workflows read is needed where they deliver: staging and prod
+    // a key the workflows read is needed where they deliver: every environment but dev
     if (env !== 'dev') n.envs.add(env);
     need.set(m.key, n);
   }
@@ -67,7 +69,7 @@ module.exports = {
     const lines = await rowsOf(corral, fleet);
     const breaks = (l, env) => l.cells[env] && l.cells[env] !== 'set';
     const rows = lines.map((l) => {
-      const bad = ['staging', 'prod'].filter((e) => breaks(l, e));
+      const bad = ENVS.filter((e) => e !== 'dev').filter((e) => breaks(l, e));
       const holes = ENVS.filter((e) => breaks(l, e));
       return {
         id: `${l.repo}|${l.key}`,
@@ -78,26 +80,26 @@ module.exports = {
           fields: holes.map((env) => ({ id: env, label: env, type: l.secret ? 'password' : 'text', placeholder: 'empty: added as "to fill"' })),
           args: { secret: l.secret ? 'true' : '' },
         }] : [],
-        cells: { key: l.key, repo: l.repo, dev: cell(l.cells.dev, 'dev'), staging: cell(l.cells.staging, 'staging'), prod: cell(l.cells.prod, 'prod') },
+        cells: { key: l.key, repo: l.repo, ...Object.fromEntries(ENVS.map((e) => [e, cell(l.cells[e], e)])) },
       };
     });
     const count = (e) => lines.filter((l) => breaks(l, e)).length;
     return {
       view: {
         kind: 'table', title: 'Environments', icon: 'lock', select: true,
-        notes: [`${fleet.length} repositories, ${lines.length} keys`, `staging: ${count('staging')} would fail, prod: ${count('prod')} would fail`],
+        notes: [`${fleet.length} repositories, ${lines.length} keys`, ENVS.filter((e) => e !== 'dev').map((e) => `${e}: ${count(e)} would fail`).join(', ')],
         filters: [
-          { id: 'state', label: 'State', options: [{ value: 'breaks-prod', label: 'Breaks prod' }, { value: 'breaks-staging', label: 'Breaks staging' }, { value: 'dev', label: 'Missing in dev' }, { value: 'ok', label: 'Complete' }] },
+          { id: 'state', label: 'State', options: [...ENVS.filter((e) => e !== 'dev').reverse().map((e) => ({ value: `breaks-${e}`, label: `Breaks ${e}` })), { value: 'dev', label: 'Missing in dev' }, { value: 'ok', label: 'Complete' }] },
           { id: 'repo', label: 'Repository', options: fleet.map((r) => ({ value: r.name, label: r.name })) },
         ],
-        columns: [{ id: 'key', label: 'Key', mono: true }, { id: 'repo', label: 'Repository' }, { id: 'dev', label: 'dev' }, { id: 'staging', label: 'staging' }, { id: 'prod', label: 'prod' }],
+        columns: [{ id: 'key', label: 'Key', mono: true }, { id: 'repo', label: 'Repository' }, ...ENVS.map((e) => ({ id: e, label: e, env: true }))],
         rows,
         empty: 'No repository describes its keys yet (ENVIRONMENT.md, ci/ci.yml).',
         actions: [
           { label: 'Declare the selection as to fill', icon: 'plus', command: 'declare', selection: true, title: 'The missing environments of the selected lines, added to the vault as keys to fill (no value)' },
           { label: 'Read again', icon: 'refresh', command: 'open', args: repo ? { repo } : {} },
         ],
-        foot: 'What each repository needs comes from its ENVIRONMENT.md and the keys its workflows read; what it has, from the vault (shared, then the repository). A red cell would make a deployment to staging or prod fail.',
+        foot: 'What each repository needs comes from its ENVIRONMENT.md and the keys its workflows read; what it has, from the vault (shared, then the repository). A red cell would make a deployment fail.',
       },
     };
   },
@@ -123,3 +125,8 @@ module.exports = {
     return module.exports.open({}, corral);
   },
 };
+
+// each command starts from the environments of this vault
+for (const [name, run] of Object.entries(module.exports)) {
+  if (run?.constructor?.name === 'AsyncFunction') module.exports[name] = async (args, corral) => { ENVS = (await corral.vault.environments?.())?.map((e) => e.id) || DEFAULT; return run(args, corral); };
+}

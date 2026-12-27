@@ -6,7 +6,8 @@
  * the workflows and .github/dependabot.yml (corral.vault.plan); a secret is given to gh on its standard input.
  */
 
-const ENV_OF = { staging: 'staging', prod: 'production' };
+/** The environments of the vault: those of Corral (CORRAL_ENVIRONMENTS). */
+const environmentsOf = async (corral) => (await corral.vault.environments?.()) || [{ id: 'dev', forge: '' }, { id: 'staging', forge: 'staging' }, { id: 'prod', forge: 'production' }];
 const LEVEL = { repository: 'repository', environment: 'environment', organization: 'organization', dependabot: 'Dependabot' };
 
 async function gh(corral, args, input) {
@@ -98,7 +99,7 @@ const groupId = r => JSON.stringify([r.name, r.kind]);
 const FILTERS = { published: 'In the vault', missing: 'Not on GitHub', novault: 'Not in the vault', duplicate: 'Duplicate outside planned level', multi: 'Multiple copies (review)', extra: 'Neither vault nor pipeline knows it' };
 async function inventory(corral, repo) {
   const keys = await corral.vault.keys(repo);
-  const plans = await Promise.all(['dev', 'staging', 'prod'].map(env => corral.vault.targets(repo, env)));
+  const plans = await Promise.all((await environmentsOf(corral)).map(e => corral.vault.targets(repo, e.id)));
   const expected = new Set(), known = new Set(Object.keys(keys));
   for (const p of plans) {
     for (const m of p.missing || []) known.add(m.key);
@@ -138,7 +139,7 @@ module.exports = {
       if (!p.entries.length) { corral.out(keep.join(', ') + ': not in the vault for ' + repo + ' · ' + env + ' (empty or absent): fill it first.', 'warn'); return; }
     }
     for (const m of p.missing) corral.out('Read by the pipeline but not in the vault: ' + m.key + (m.dependabot ? ' (Dependabot)' : '') + ' (corral vault set)', 'warn');
-    for (const c of p.conflicts || []) if (c.referenced !== false && (!keep.length || keep.includes(c.key))) corral.out(c.key + ': two values (' + c.envs.join(', ') + ') for the one place of the repository, not sent there. Choose one in Vault and forge.', 'warn');
+    for (const c of p.conflicts || []) if (c.referenced !== false && (!keep.length || keep.includes(c.key))) corral.out(c.key + ': several values (' + c.envs.join(', ') + ') for the one place of the repository, not sent there. Choose one in Vault and forge.', 'warn');
     if (!p.entries.length) { corral.out('Nothing in the vault for ' + repo + ' · ' + env + '.', 'warn'); return; }
     const picks = exact === true ? p.entries.map(e => ({ id: e.key })) : await corral.pick(p.entries.map(e => ({ id: e.key, label: e.key, description: (e.secret ? 'secret' : 'variable') + ' → ' + where(e) + (e.dependabot ? ' + Dependabot' : '') + ' · ' + e.why })), { title: 'Publish to ' + s.slug + ' · ' + env, many: true });
     if (!picks?.length) return;
@@ -153,7 +154,7 @@ module.exports = {
       const result = await corral.forge.publish(repo, env, chosen.map(e => e.key), 'Publish CI-referenced keys to GitHub');
       return { rows: [...(result.sent || []).map(name => ({ name, detail: 'sent', state: 'ok', status: 'sent' })), ...(result.failed || []).map(e => ({ name: e.key, detail: e.why, state: 'bad', status: 'failed' }))] };
     }
-    if (chosen.some(e => e.level === 'environment')) await gh(corral, ['api', '-X', 'PUT', 'repos/' + s.slug + '/environments/' + ENV_OF[env]]);
+    if (chosen.some(e => e.level === 'environment')) await gh(corral, ['api', '-X', 'PUT', 'repos/' + s.slug + '/environments/' + encodeURIComponent((await environmentsOf(corral)).find(e => e.id === env)?.forge || '')]);
     const rows = [];
     for (const e of chosen) {
       try {
@@ -210,7 +211,7 @@ module.exports = {
       actions: [
         { label: 'Read again', icon: 'refresh', command: 'remote', args: { repo } },
         { label: 'Delete selection', icon: 'trash', kind: 'danger', command: 'delete-selected', selection: true, args: { repo } },
-        { label: 'Publish selection', icon: 'upload', command: 'publish-selected', selection: true, args: { repo }, fields: [{ id: 'env', label: 'Vault environment', type: 'select', options: ['dev', 'staging', 'prod'], value: 'prod' }], confirm: 'Only selected keys present in the vault, using their planned levels.' },
+        { label: 'Publish selection', icon: 'upload', command: 'publish-selected', selection: true, args: { repo }, fields: [{ id: 'env', label: 'Vault environment', type: 'select', options: (await environmentsOf(corral)).map(e => e.id), value: 'prod' }], confirm: 'Only selected keys present in the vault, using their planned levels.' },
       ],
       foot: 'Filter, then tick individual rows or the header checkbox. Organization entries are never deleted here. Multiple copies are not necessarily duplicates: leave a planned or other copy in place. Publication uses the vault plan, not the selected remote level.',
     } };
@@ -251,7 +252,7 @@ module.exports = {
 
   async 'publish-selected'(args, corral) {
     const chosen = await selection(args, corral);
-    if (!['dev', 'staging', 'prod'].includes(args.env)) throw Error('Choose a vault environment.');
+    if (!(await environmentsOf(corral)).some(e => e.id === args.env)) throw Error('Choose a vault environment.');
     const eligible = chosen.filter(r => r.vault);
     await summary(corral, chosen.length, eligible.length);
     const keys = [...new Set(eligible.map(r => r.name))];
@@ -270,7 +271,7 @@ module.exports = {
     if (!from) return;
     let value = null;
     if (from.id === 'vault') {
-      const env = await corral.pick(['dev', 'staging', 'prod'], { title: 'Environment of the vault' });
+      const env = await corral.pick((await environmentsOf(corral)).map(e => e.id), { title: 'Environment of the vault' });
       if (!env) return;
       value = (await corral.vault.resolve(repo, env.id, 'To set ' + name + ' on GitHub.')).find(r => r.key === name)?.value ?? null;
       if (value === null) throw new Error(name + ' is not in the vault for ' + repo + ' · ' + env.id + '.');

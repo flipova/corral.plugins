@@ -297,3 +297,23 @@ test('vault-drift: each forge in its own words', async () => {
   assert.match((await of('gitlab')).rows[0].facets.group, /scope staging and production/); assert.match((await of('gitlab')).foot, /comes before \*/);
   for (const kind of ['gitea', 'forgejo']) assert.match((await of(kind)).rows[0].facets.group, /KEY__STAGING/);
 });
+
+test('vault-drift: as many environments as the vault has, and the organization with its own column', async () => {
+  const setup = (list, more = {}) => { const c = placed({ vault: ['DEPLOY', 'SHARED'], entries: Object.fromEntries(list.filter((e) => e.forge).map((e) => [e.id, [E('DEPLOY', e.forge), { ...E('SHARED', ''), level: more.level || 'repository', why: more.why || '' }]])), keys: more.keys || [F('DEPLOY', 'qa'), F('DEPLOY', 'production-eu')], pins: { SHARED: { place: 'organization' } } });
+    c.vault.environments = async () => list; c.vault.inventory = async () => [{ scope: 'api', keys: ['DEPLOY', 'SHARED'].map((key) => ({ key, envs: list.map((e) => e.id) })) }];
+    const info = c.forge.info; c.forge.info = async (n) => ({ ...(await info(n)), orgLevel: !!more.org, orgWhy: more.org ? '' : 'private repository on the free plan' }); return c; };
+  const four = [{ id: 'dev', forge: '' }, { id: 'qa', forge: 'qa' }, { id: 'staging', forge: 'staging' }, { id: 'eu', forge: 'production-eu' }, { id: 'prod', forge: 'production' }];
+  let v = (await plugin.check({ repo: 'api' }, setup(four, { why: 'the organization is out of reach: plan of the forge' }))).view; const line = (k) => v.rows.find((r) => r.cells.key.text === k);
+  assert.deepEqual(v.columns.map((c) => c.id), ['key', 'goes', 'repository', 'qa', 'staging', 'production-eu', 'production'], 'no column for an organization out of reach');
+  assert.deepEqual(['qa', 'staging', 'production-eu', 'production'].map((e) => line('DEPLOY').cells[e].text), ['in place', 'missing', 'in place', 'missing']);
+  assert.match(line('SHARED').cells.goes.sub, /out of reach/); const place = line('SHARED').actions.find((a) => a.command === 'place'); assert.match(place.confirm, /free plan/); assert.deepEqual(place.fields[1].options.map((o) => o.value), ['none', 'qa', 'staging', 'eu', 'prod']);
+  // the day the organization can be used: its column, and the copy of the repository to move
+  v = (await plugin.check({ repo: 'api' }, setup(four, { org: true, level: 'organization', keys: [F('SHARED')] }))).view;
+  assert.ok(v.columns.some((c) => c.id === 'organization')); assert.deepEqual([line('SHARED').cells.goes.text, line('SHARED').cells.organization.text, line('SHARED').cells.repository.text], ['Organization', 'missing', 'to move']);
+  v = (await plugin.check({ repo: 'api' }, setup(four, { org: true, level: 'organization', keys: [F('SHARED'), { ...F('SHARED'), level: 'organization' }] }))).view;
+  assert.deepEqual([line('SHARED').cells.organization.text, line('SHARED').cells.repository.text], ['in place', 'extra copy']); assert.ok(line('SHARED').actions.some((a) => a.command === 'remove-copies' && /hides it/.test(a.confirm)));
+  // more than four: one column counts them and names those with something to see
+  v = (await plugin.check({ repo: 'api' }, setup([...four, { id: 'us', forge: 'production-us' }]))).view; assert.deepEqual(v.columns.map((c) => c.id), ['key', 'goes', 'repository', 'environments']);
+  assert.equal(line('DEPLOY').cells.environments.text, '2 of 5 in place'); assert.match(line('DEPLOY').cells.environments.sub, /missing: staging, production, production-us/);
+});
+

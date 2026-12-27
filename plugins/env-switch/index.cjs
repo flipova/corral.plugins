@@ -9,11 +9,11 @@
  */
 const path = require('path');
 
-const ENVS = [
-  { id: 'dev', label: 'Dev', icon: 'play' },
-  { id: 'staging', label: 'Staging', icon: 'play' },
-  { id: 'prod', label: 'Production', icon: 'warn' },
-];
+/** The environments of the vault (CORRAL_ENVIRONMENTS of Corral); `live`: a production one, asked before it runs. */
+async function environmentsOf(corral) {
+  const list = (await corral.vault.environments?.()) || [{ id: 'dev', forge: '' }, { id: 'staging', forge: 'staging' }, { id: 'prod', forge: 'production' }];
+  return list.map((e) => { const live = /^prod|production/i.test(e.id) || /^production/i.test(e.forge || ''); return { id: e.id, live, label: e.id === 'prod' ? 'Production' : e.id[0].toUpperCase() + e.id.slice(1), icon: live ? 'warn' : 'play' }; });
+}
 const CHECKS = /^(test|lint|format|typecheck|check|verify|pre|post|prepare|eas-build)|:(check|watch|coverage)$/;
 
 async function repoOf(corral, repo) {
@@ -37,6 +37,7 @@ module.exports = {
 
   /** The table: one row per script, one button per environment that has values in the vault. */
   async open({ repo }, corral) {
+    const ENVS = await environmentsOf(corral);
     const r = await repoOf(corral, repo);
     const text = await corral.readFile(path.join(r.dir, 'package.json')).catch(() => null);
     const pkg = text ? JSON.parse(text) : {};
@@ -54,7 +55,7 @@ module.exports = {
           cells: { name: s.name, command: s.command },
           actions: ready.map((e) => ({
             label: e.label, text: true, icon: e.icon, command: 'run', args: { env: e.id },
-            ...(e.id === 'prod' ? { confirm: `Run npm run ${s.name} against the PRODUCTION database of ${repo}?`, danger: true } : {}),
+            ...(e.live ? { confirm: `Run npm run ${s.name} against the ${e.label.toUpperCase()} database of ${repo}?`, danger: true } : {}),
           })),
         })),
         empty: 'No script in package.json.',
@@ -66,10 +67,11 @@ module.exports = {
   /** Runs one script with the values of one environment, in a VS Code terminal. */
   async run({ repo, ids, script, env }, corral) {
     const name = script || String(ids || '').split(',')[0];
-    if (!ENVS.some((e) => e.id === env)) throw new Error('Environment: dev, staging or prod.');
+    const ENVS = await environmentsOf(corral), on = ENVS.find((e) => e.id === env);
+    if (!on) throw new Error(`Environment: ${ENVS.map((e) => e.id).join(', ')}.`);
     if (!/^[\w:.-]+$/.test(name || '')) throw new Error('Choose a script.');
     await repoOf(corral, repo);
     await corral.run(`vault run --env ${env} --repo ${repo} -- npm run ${name}`);
-    await corral.out(`${repo}: npm run ${name} on ${env}`, env === 'prod' ? 'warn' : 'ok');
+    await corral.out(`${repo}: npm run ${name} on ${env}`, on.live ? 'warn' : 'ok');
   },
 };

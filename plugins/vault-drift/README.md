@@ -12,9 +12,10 @@ column per place:
 | Goes to | When | On GitHub | On GitLab | On Gitea, Forgejo |
 |---|---|---|---|---|
 | **One value** | a job without an environment reads it (checks, installs) | Repository secrets and variables | scope `*` | the key under its name |
+| **Organization** | you chose it: one value for the repositories that share a key | Organization secrets and variables, for the repositories chosen (a public repository, or a paid plan) | variables of the group | secrets and variables of the organization |
 | **One per environment** | only the deliveries read it | Environments `staging`, `production` | scope `staging`, `production` | `KEY__STAGING`, `KEY__PRODUCTION` |
 | **Both** | the checks and the deliveries read it, and the values differ | both | does not apply | both |
-| **To choose** | one place, and the vault has two values for it | nothing is sent there before the choice | does not apply | same |
+| **To choose** | one place, and the vault has several values for it | nothing is sent there before the choice | does not apply | same |
 | **Not in the vault** | a pipeline reads it, the vault does not have it | | | |
 | **Set on the forge** | `CORRAL_RUNS_ON` and the like, on purpose | | | |
 | **Nowhere** | on the forge, sent by nothing | | | |
@@ -26,6 +27,14 @@ column per place:
 - **Put in its place** publishes the key where it belongs, in each environment. Corral then offers to remove the copies
   left behind, only when every place has its value and no job can miss the copy.
 - **Every copy** is the former table, one line per secret or variable of the forge.
+
+- **The environments** are those of the vault (`CORRAL_ENVIRONMENTS` in `corral.env`: `dev, qa, staging, eu=production-eu,
+  prod`), a column each up to four; past four, one column counts them and names those with something to see.
+- **The organization** has its column as soon as it can hold a key. Chosen while the plan of GitHub does not allow it (a
+  private repository on the free plan), the key stays at the repository, the line says why, and it moves by itself at the
+  first Publish after the plan changes. A copy left at the repository would hide the value of the organization: it is an
+  *extra copy*, to delete.
+- On GitLab a script reads a variable without declaring it: a key that looks unknown there says so, check before deleting it.
 
 The line per key needs a Corral more recent than 4.1.2; an older one shows every copy.
 
@@ -41,7 +50,7 @@ The line per key needs a Corral more recent than 4.1.2; an older one shows every
 | unused environment | in a deployment environment no workflow of the repository runs in (read in `.github/workflows`, `.gitea/workflows`, `.forgejo/workflows`, `.gitlab-ci.yml`) |
 | not read by the pipelines | no workflow names it, but the vault has it, or the project does: the code may use it; the line says where |
 | read by the pipeline | read by the workflows and set on the forge itself, not in the vault (`CORRAL_RUNS_ON`, written by the *runners* plugin): kept, never offered for deletion |
-| to choose: two values | the repository holds one value, the vault has two: choose which |
+| to choose: two values | the repository holds one value, the vault has several: choose which |
 | extra on the forge | known neither to the vault nor to the workflows |
 | older than N days | published more than `DRIFT_STALE_DAYS` days ago (corral.env, default 180) |
 
