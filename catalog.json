@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-27T18:17:50.725Z",
+  "updated": "2026-12-27T18:40:31.064Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -256,7 +256,7 @@
     {
       "id": "github-forge",
       "name": "GitHub forge",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "description": "Publishes only CI-referenced vault keys using Corral's rate-limited GitHub client, with explicit manual overrides via gh. Complete inventories, filtered selection and safe cleanup.",
       "author": "Flipova",
       "engines": {
@@ -271,7 +271,7 @@
         "vault.publish"
       ],
       "path": "plugins/github-forge",
-      "integrity": "sha256-9fBRHP8OnANIb1jDtPDZPWdH8mU7vWvK1xVZcs4fxHo=",
+      "integrity": "sha256-CXmPb4OiYjpi5EVa7xmi44Qcn7LtISgpfZVpu3329ow=",
       "builtin": true,
       "versions": [
         {
@@ -297,6 +297,11 @@
         {
           "version": "1.4.0",
           "integrity": "sha256-9fBRHP8OnANIb1jDtPDZPWdH8mU7vWvK1xVZcs4fxHo=",
+          "date": "2026-12-27"
+        },
+        {
+          "version": "1.5.0",
+          "integrity": "sha256-CXmPb4OiYjpi5EVa7xmi44Qcn7LtISgpfZVpu3329ow=",
           "date": "2026-12-27"
         }
       ]
@@ -562,7 +567,7 @@
     {
       "id": "vault-drift",
       "name": "Vault and forge",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "description": "Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, not read by the pipelines (with the place where the code uses it), extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches.",
       "author": "Flipova",
       "engines": {
@@ -579,7 +584,7 @@
         "home"
       ],
       "path": "plugins/vault-drift",
-      "integrity": "sha256-LfNArpkT8lk438q8B9MNn7rKduslw7EUlr5DsztMcHU=",
+      "integrity": "sha256-YG3DA804VE2rR1kfQPuIv2x9gjLk5YTAtLOlEtsu2lc=",
       "builtin": true,
       "versions": [
         {
@@ -635,6 +640,11 @@
         {
           "version": "3.0.0",
           "integrity": "sha256-LfNArpkT8lk438q8B9MNn7rKduslw7EUlr5DsztMcHU=",
+          "date": "2026-12-27"
+        },
+        {
+          "version": "3.1.0",
+          "integrity": "sha256-YG3DA804VE2rR1kfQPuIv2x9gjLk5YTAtLOlEtsu2lc=",
           "date": "2026-12-27"
         }
       ]
