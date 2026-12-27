@@ -4,6 +4,33 @@ The vault beside what is really published on the forge, for every repository of 
 Vault screen). GitHub, GitLab, Gitea or Forgejo: Corral reads the forge with its own client (the token of
 Corral : Forge), the plugin sees names, dates and the values of variables only.
 
+## One line per key
+
+A key used to have a line per copy, and its place had to be guessed. It now has **one line**, with its destination and a
+column per place:
+
+| Goes to | When | On GitHub | On GitLab | On Gitea, Forgejo |
+|---|---|---|---|---|
+| **One value** | a job without an environment reads it (checks, installs) | Repository secrets and variables | scope `*` | the key under its name |
+| **One per environment** | only the deliveries read it | Environments `staging`, `production` | scope `staging`, `production` | `KEY__STAGING`, `KEY__PRODUCTION` |
+| **Both** | the checks and the deliveries read it, and the values differ | both | does not apply | both |
+| **To choose** | one place, and the vault has two values for it | nothing is sent there before the choice | does not apply | same |
+| **Not in the vault** | a pipeline reads it, the vault does not have it | | | |
+| **Set on the forge** | `CORRAL_RUNS_ON` and the like, on purpose | | | |
+| **Nowhere** | on the forge, sent by nothing | | | |
+
+- The place comes from **who reads the key**, not from its values: it does not move when a value changes. GitLab cannot
+  tell who reads a variable: there, the same value everywhere goes to `*`, two values to two scopes.
+- **Choose the value**, **Change its place**: your choice comes first. It is kept in `corral.vault-places.json` (names, no
+  value), for the whole team, and Publish follows it.
+- **Put in its place** publishes the key where it belongs, in each environment. Corral then offers to remove the copies
+  left behind, only when every place has its value and no job can miss the copy.
+- **Every copy** is the former table, one line per secret or variable of the forge.
+
+The line per key needs a Corral more recent than 4.1.2; an older one shows every copy.
+
+## Every copy
+
 | State | Meaning |
 |---|---|
 | missing on the forge | the vault has the key and Publish would send it there; the forge does not have it |
@@ -14,6 +41,7 @@ Corral : Forge), the plugin sees names, dates and the values of variables only.
 | unused environment | in a deployment environment no workflow of the repository runs in (read in `.github/workflows`, `.gitea/workflows`, `.forgejo/workflows`, `.gitlab-ci.yml`) |
 | not read by the pipelines | no workflow names it, but the vault has it, or the project does: the code may use it; the line says where |
 | read by the pipeline | read by the workflows and set on the forge itself, not in the vault (`CORRAL_RUNS_ON`, written by the *runners* plugin): kept, never offered for deletion |
+| to choose: two values | the repository holds one value, the vault has two: choose which |
 | extra on the forge | known neither to the vault nor to the workflows |
 | older than N days | published more than `DRIFT_STALE_DAYS` days ago (corral.env, default 180) |
 

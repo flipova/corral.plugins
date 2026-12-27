@@ -18,6 +18,7 @@
  *               it was found nowhere, in no clone, and the vault keeps its value
  *   extra       on the forge, unknown to the vault and to the workflows
  *   Every key of the repository on the forge has a line: none is left out without a word.
+ *   conflict    read where only one value fits (the repository), while the vault has two: to choose, nothing is sent there
  *   stale       published more than DRIFT_STALE_DAYS days ago (default 180)
  *
  * Beside each key, its state in the vault for that environment: filled, empty (declared, no value yet) or absent.
@@ -39,6 +40,8 @@ async function selected(args, corral) {
   const ids = new Set(String(args.ids || '').split(',').filter(Boolean));
   if (!ids.size) throw Error('Select at least one row first.');
   const snapshot = await corral.storage.get('selection');
+  // a line per key stands for the lines of its copies
+  for (const id of [...ids]) if (snapshot?.groups?.[id]) { ids.delete(id); for (const x of snapshot.groups[id]) ids.add(x); }
   const rows = (snapshot?.rows || []).filter(r => ids.has(r.id));
   if (rows.length !== ids.size) throw Error('The selection is out of date. Read again and select the rows.');
   return { rows, last: snapshot.last };
@@ -145,6 +148,7 @@ function drift({ repo, slug, plans, found, inVault, used = null, reads = null, n
   const seen = new Set();
   const covered = new Set();
   const age = (d) => (d ? Math.floor((now - Date.parse(d)) / DAY) : null);
+  const intended = new Set(ENVS.flatMap((env) => (plans[env]?.entries || []).map((e) => refId(e.level === 'environment' ? 'environment' : 'repository', e.level === 'environment' ? e.environment : '', e.key, e.secret ? 'secret' : 'variable'))));
   const byRef = new Map(Object.values(found).map(f => [refId(f.level, f.environment, f.key, f.kind), f]));
   const at = (level, env, key, kind) => byRef.get(refId(level, env, key, kind));
   const where = (level, env) => (level === 'environment' ? `environment ${env}` : level);
@@ -161,7 +165,8 @@ function drift({ repo, slug, plans, found, inVault, used = null, reads = null, n
       seen.add(id);
       const here = at(level, target, e.key, kind);
       const org = level === 'repository' && at('organization', '', e.key, kind);
-      const other = level === 'environment' ? at('repository', '', e.key, kind) : ENVS.map((x) => at('environment', ENV_OF[x], e.key, kind)).find(Boolean);
+      // a copy at another place that is not one of its places
+      const other = (level === 'environment' ? [at('repository', '', e.key, kind)] : ENVS.map((x) => at('environment', ENV_OF[x], e.key, kind))).find((x) => x && !intended.has(refId(x.level, x.environment, x.key, x.kind)));
       const base = { key: e.key, env, kind: e.secret ? 'secret' : 'variable', level: where(level, target) };
       if (here) push({ ...base, state: 'published', updated: here.updated, compare: here.kind === 'variable' ? { repo, key: e.key, env, value: here.value ?? '' } : null });
       else if (org) push({ ...base, state: 'published', detail: 'by the organization', updated: org.updated });
@@ -172,6 +177,13 @@ function drift({ repo, slug, plans, found, inVault, used = null, reads = null, n
         seen.add(refId('dependabot', '', e.key, 'secret'));
         push({ ...base, kind: 'secret', level: 'dependabot', state: d ? 'published' : 'missing', updated: d?.updated });
       }
+    }
+    for (const c of plan.conflicts || []) {
+      const kind = c.secret ? 'secret' : 'variable', id = refId('repository', '', c.key, kind);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const here = at('repository', '', c.key, kind);
+      push({ key: c.key, env: '', kind, level: 'repository', state: 'conflict', envs: c.envs, detail: `the jobs outside an environment share one value; the vault has two (${c.envs.join(', ')})${here ? ', and the forge has one of them' : ''}`, updated: here?.updated });
     }
     // an environment no pipeline runs in needs nothing, as long as the other one has pipelines
     const idle = used && !used.includes(ENV_OF[env]) && ENVS.some((x) => used.includes(ENV_OF[x]));
@@ -230,8 +242,8 @@ function drift({ repo, slug, plans, found, inVault, used = null, reads = null, n
   return rows;
 }
 
-const LABEL = { published: 'published', missing: 'missing on the forge', elsewhere: 'not at its level', different: 'different value', novault: 'not in the vault', duplicate: 'duplicate', unused: 'unused environment', pipeline: 'read by the pipeline', unread: 'not read by the pipelines', extra: 'extra on the forge' };
-const TONE = { published: 'ok', missing: 'bad', elsewhere: 'warn', different: 'warn', novault: 'bad', duplicate: 'warn', unused: 'warn', pipeline: 'ok', unread: 'info', extra: 'info' };
+const LABEL = { published: 'published', missing: 'missing on the forge', elsewhere: 'not at its level', different: 'different value', novault: 'not in the vault', duplicate: 'duplicate', unused: 'unused environment', pipeline: 'read by the pipeline', unread: 'not read by the pipelines', conflict: 'to choose: two values', extra: 'extra on the forge' };
+const TONE = { published: 'ok', missing: 'bad', elsewhere: 'warn', different: 'warn', novault: 'bad', duplicate: 'warn', unused: 'warn', pipeline: 'ok', unread: 'info', conflict: 'bad', extra: 'info' };
 
 async function pool(items, n, fn) {
   const out = new Array(items.length);
@@ -266,17 +278,101 @@ function compactCells(x, code) {
 }
 const rowTone = (x) => (x.state === 'duplicate' && x.relevant ? 'info' : x.state === 'published' && (x.stale || x.vault === 'empty') ? 'warn' : TONE[x.state]);
 
+/** The places of each forge, in its own words. GitHub: environments; GitLab: scopes; Gitea and Forgejo: the end of the name. */
+const PLACES = {
+  github: { one: 'Repository secrets and variables', each: 'Environments staging and production', at: (env) => `environment ${env}`, rule: 'GitHub: a job sees the keys of the repository; one that declares an environment sees those of this environment as well, and they come first.' },
+  gitlab: { one: 'variables of scope * (every environment)', each: 'variables of scope staging and production', at: (env) => `scope ${env}`, rule: 'GitLab: a variable has a scope; the scope of the environment comes before *. Who reads a variable cannot be told there, so the same value everywhere goes to *, two values to two scopes.' },
+  gitea: { one: 'the key under its own name', each: 'KEY__STAGING and KEY__PRODUCTION', at: (env, key) => `${key}__${env.toUpperCase()}`, rule: 'Gitea and Forgejo have no environments: the value of one is kept as KEY__STAGING or KEY__PRODUCTION, which the pipeline of Corral reads first.' },
+};
+PLACES.forgejo = PLACES.gitea;
+const GOES = {
+  choose: { rank: 0, text: 'To choose', tone: 'bad', title: 'To choose: one place, two values' },
+  novault: { rank: 1, text: 'Not in the vault', tone: 'bad', title: 'Read by the pipelines, not in the vault' },
+  repository: { rank: 2, text: 'One value', title: 'One value for the whole repository' },
+  environment: { rank: 3, text: 'One per environment', title: 'One value per environment' },
+  both: { rank: 4, text: 'Both', title: 'Both: one value for the checks, one per environment for the deliveries' },
+  forge: { rank: 5, text: 'Set on the forge', title: 'Set on the forge itself, on purpose' },
+  none: { rank: 6, text: 'Nowhere', tone: 'info', title: 'On the forge, sent by nothing' },
+};
+/** Where a key goes, from its places in the plans: { goes, why }. */
+function goesOf(plans, rows, key, kind) {
+  const mine = ENVS.flatMap((e) => (plans[e]?.entries || []).filter((x) => x.key === key && (x.secret ? 'secret' : 'variable') === kind));
+  if (rows.some((x) => x.state === 'conflict')) return { goes: 'choose', why: 'read outside the environment jobs' };
+  const one = mine.some((x) => x.level !== 'environment'), each = mine.some((x) => x.level === 'environment');
+  if (one || each) return { goes: one && each ? 'both' : one ? 'repository' : 'environment', why: mine[0].why || '' };
+  return { goes: rows.some((x) => x.state === 'novault') ? 'novault' : rows.every((x) => x.state === 'pipeline' || (x.state === 'duplicate' && x.relevant)) ? 'forge' : 'none', why: '' };
+}
+const SHORT = { published: 'in place', missing: 'missing', elsewhere: 'missing', different: 'other value', novault: 'not in the vault', duplicate: 'extra copy', unused: 'unused environment', pipeline: 'set there', unread: 'not read', conflict: 'to choose', extra: 'unknown' };
+/** One line per key: where it goes, and what stands at each place. */
+function keyRows(all, facts, fleet, code, canPlace) {
+  const byKey = new Map();
+  for (const x of all) { const id = JSON.stringify([x.repo, x.key, x.kind]); (byKey.get(id) || byKey.set(id, []).get(id)).push(x); }
+  const several = new Set(all.map((x) => x.repo)).size > 1, groups = {};
+  const lines = [...byKey.values()].map((rows) => {
+    const { repo, key, kind } = rows[0], f = facts[repo] || {}, words = PLACES[f.kind] || PLACES.github, { goes, why } = goesOf(f.plans || {}, rows, key, kind), g = GOES[goes];
+    const cells = {}, worst = (t) => ['bad', 'warn', 'info', 'ok'].find((x) => t.includes(x)) || '';
+    const put = (place, cell) => { if (!cells[place] || (cells[place].weak && !cell.weak)) cells[place] = cell; };
+    const slot = (x) => /^environment (.+)$/.exec(x.level || '')?.[1] || (x.level || (x.env ? ENV_OF[x.env] : 'repository'));
+    for (const x of rows) {
+      const extra = [x.vault === 'empty' ? 'empty in the vault' : x.state === 'missing' && x.vault === 'absent' ? 'not in the vault' : '', x.updated && x.state !== 'elsewhere' ? x.updated.slice(0, 10) : '', x.stale ? 'old' : ''].filter(Boolean).join(' · ');
+      // read by a pipeline and held nowhere: said for each environment
+      if (x.state === 'novault' && !x.level) { for (const e of ENVS) put(ENV_OF[e], { text: SHORT[x.state], tone: rowTone(x), sub: '' }); continue; }
+      put(slot(x), { text: SHORT[x.state], tone: rowTone(x), sub: extra });
+      if (x.state === 'elsewhere' && x.at) put(x.at.level === 'environment' ? x.at.environment : x.at.level, { text: 'to move', tone: 'warn', sub: '', weak: true });
+    }
+    // where a value is expected and nothing was said: the vault has none for this environment
+    if (['environment', 'both'].includes(goes)) for (const e of ENVS) if (!cells[ENV_OF[e]]) put(ENV_OF[e], { text: 'no value', tone: '', sub: `vault: nothing for ${e}` });
+    const cell = (place) => cells[place] || '';
+    const others = Object.keys(cells).filter((k) => !['repository', 'staging', 'production'].includes(k)).map((k) => `${k}: ${cells[k].text}`).join(' · ');
+    const id = encodeURIComponent(JSON.stringify(['key', repo, key, kind])); groups[id] = rows.map(rowId);
+    const send = ENVS.filter((e) => rows.some((x) => x.complete && publishable(x) && x.env === e)), away = rows.filter((x) => x.complete && x.at && x.at.level !== 'organization' && ['extra', 'duplicate', 'unused', 'unread'].includes(x.state)); // one to move is still in service: Publish removes it once its place has the value
+    const copy = rows.find((x) => x.complete && x.state === 'novault' && x.onGithub && x.env && x.at), fill = rows.filter((x) => x.complete && x.env && x.vault !== 'filled' && x !== copy).flatMap((x) => (x.state === 'novault' && !x.level ? ENVS.map((env) => ({ ...x, env })) : [x]));
+    const pin = f.plans?.prod?.pins?.[key] || f.plans?.staging?.pins?.[key] || {}, inVault = ['choose', 'repository', 'environment', 'both'].includes(goes);
+    const actions = [];
+    const choose = canPlace && inVault && { label: goes === 'choose' ? 'Choose the value' : 'Change its place', icon: 'config', ...(goes === 'choose' ? { text: true } : {}), command: 'place', args: { repo, key }, confirm: `${key} · ${repo}. Follow the pipelines: Corral puts it where it is read. One value: every job reads the same. One per environment: only the deliveries read it, a check without environment does not see it.`,
+      fields: [{ id: 'place', label: 'Place', type: 'select', value: pin.place || 'auto', options: [{ value: 'auto', label: 'Follow the pipelines (recommended)' }, { value: 'repository', label: `One value: ${words.one}` }, { value: 'environment', label: `One per environment: ${words.each}` }] },
+        { id: 'from', label: 'Value of the repository, when staging and prod differ', type: 'select', value: pin.from || 'none', options: [{ value: 'none', label: 'not chosen' }, { value: 'staging', label: 'the one of staging' }, { value: 'prod', label: 'the one of prod' }] }] };
+    if (goes === 'choose' && choose) actions.push(choose);
+    if (send.length) actions.push({ label: 'Put in its place', icon: 'upload', command: 'settle', args: { repo, key, envs: send.join(',') } });
+    if (copy) actions.push(importAction(copy));
+    for (const x of fill.slice(0, 2)) actions.push(fillAction(x));
+    if (goes !== 'choose' && choose) actions.push(choose);
+    if (away.length) actions.push({ label: away.length > 1 ? `Delete ${away.length} copies` : `Delete the copy (${away[0].at.environment || away[0].at.level})`, icon: 'trash', command: 'remove-copies', args: { repo, key, at: JSON.stringify(away.map((x) => ({ ...x.at, level: x.at.level, environment: x.at.environment || '' }))) },
+      confirm: `${key} · ${repo}: ${away.map((x) => `${x.at.environment || x.at.level}: ${LABEL[x.state]}${x.detail ? ` (${x.detail})` : ''}`).join('; ')}` });
+    const place = rows.find((x) => x.code)?.code;
+    return { rank: g.rank, repo, key, row: {
+      id, tone: worst(rows.map(rowTone)), url: rows[0].url, urlTitle: 'Secrets and variables on the forge', actions,
+      facets: { group: several ? `${repo} · ${f.label || 'forge'}` : `${g.title}${goes === 'repository' ? ` · ${words.one}` : goes === 'environment' ? ` · ${words.each}` : ''}`, goes, state: [...new Set(rows.flatMap((x) => [x.state, ...(x.stale ? ['stale'] : []), ...(x.vault && x.vault !== 'filled' ? [`vault-${x.vault}`] : [])]))], repo, kind, ...(place ? { code: place.facet } : {}) },
+      cells: { key: { text: key, mono: true, sub: kind }, goes: { text: g.text, tone: g.tone || 'ok', sub: [pin.place || pin.from ? `your choice${pin.from ? ` (value of ${pin.from})` : ''}` : why, others].filter(Boolean).join(' · ') }, repository: cell('repository'), staging: cell('staging'), production: cell('production'), ...(code ? { code: place?.where ? { text: place.where, tone: place.tone, sub: place.how } : { text: place?.text || '', tone: place?.tone || '' } } : {}) },
+    } };
+  });
+  lines.sort((a, b) => (several ? fleet.findIndex((r) => r.name === a.repo) - fleet.findIndex((r) => r.name === b.repo) : 0) || a.rank - b.rank || a.key.localeCompare(b.key));
+  return { rows: lines.map((x) => x.row), groups };
+}
+const importAction = (x) => (x.at.kind === 'variable'
+  ? { label: 'Copy to the vault', icon: 'download', command: 'import', args: { repo: x.repo, scope: x.scope, key: x.key, env: x.env, level: x.at.level, environment: x.at.environment || '' },
+    confirm: `${x.key}: the value of the forge (${x.level}) written into the vault for ${x.env} (${x.scope}) by Corral` }
+  : { label: 'Copy to the vault', icon: 'download', command: 'import', args: { repo: x.repo, scope: x.scope, key: x.key, env: x.env, level: x.at.level, environment: x.at.environment || '', secret: '1' },
+    confirm: `${x.key}: a forge never gives back the value of a secret. Paste it to keep it in the vault (${x.scope} · ${x.env}); empty, the key is declared there, to fill.`,
+    fields: [{ id: 'value', label: `${x.key} (${x.env})`, type: 'password', placeholder: 'empty: declared in the vault, to fill' }] });
+const fillAction = (x) => ({ label: `Fill (${x.env})`, icon: 'edit', command: 'fill', args: { repo: x.repo, scope: x.scope, key: x.key, env: x.env, secret: x.kind === 'secret' ? '1' : '' },
+  confirm: `${x.key} · ${x.scope} · ${x.env}: written into the vault by Corral`, fields: [{ id: 'value', label: `${x.key} (${x.env})`, type: x.kind === 'secret' ? 'password' : 'text' }] });
+
 const RANK = { filled: 0, empty: 1, absent: 2 };
 const VAULT = { filled: 'filled', empty: 'empty (no value)', absent: 'absent' };
 
 module.exports = {
-  drift, published, vaultState, placeOf, workflowsOf, environmentsOf, readsOf,
+  drift, published, vaultState, keyRows, goesOf, PLACES, placeOf, workflowsOf, environmentsOf, readsOf,
 
-  /** The table: every repository of the fleet on its forge (or the one given). */
-  async check({ repo } = {}, corral) {
+  /** The table: every repository of the fleet on its forge (or the one given). view: `keys`, a line per key (default), or `copies`, a line per copy. */
+  async check({ repo, view = '' } = {}, corral) {
     needForge(corral);
     const staleDays = Number(await corral.env('DRIFT_STALE_DAYS')) || 180;
-    await corral.storage.set('last', { repo: repo || '' });
+    // a Corral that keeps the place of a key: the line per key
+    const canPlace = typeof corral.vault.place === 'function';
+    const keysView = canPlace && view !== 'copies';
+    const last = { repo: repo || '', ...(view ? { view } : {}) };
+    await corral.storage.set('last', last);
     const fleet = (await corral.fleet()).filter((r) => r.cloned && r.enabled !== false && (!repo || r.name === repo));
     const inventory = await corral.vault.inventory();
     const shared = new Set((inventory.find((s) => s.scope === 'shared')?.keys || []).map((k) => k.key));
@@ -288,7 +384,7 @@ module.exports = {
       const plans = {};
       for (const env of ENVS) {
         plans[env] = await corral.vault.targets(r.name, env).catch(() => null);
-        if (info.kind === 'github' && plans[env]) plans[env].entries = (plans[env].entries || []).filter(e => e.referenced !== false);
+        if (info.kind === 'github' && plans[env]) { plans[env].entries = (plans[env].entries || []).filter(e => e.referenced !== false); plans[env].conflicts = (plans[env].conflicts || []).filter(c => c.referenced !== false); }
       }
       const [{ found, problems }, texts] = await Promise.all([published(corral, r.name), workflowsOf(corral, r.dir).catch(() => [])]);
       const inVault = new Set([...shared, ...(inventory.find((s) => s.scope === r.name)?.keys || []).map((k) => k.key)]);
@@ -336,16 +432,9 @@ module.exports = {
     const rows = all.map((x) => {
       const actions = [];
       const onForge = x.complete && x.state === 'novault' && x.onGithub && x.env && x.at;
-      if (onForge)
-        actions.push(x.at.kind === 'variable'
-          ? { label: 'Copy to the vault', icon: 'download', command: 'import', args: { repo: x.repo, scope: x.scope, key: x.key, env: x.env, level: x.at.level, environment: x.at.environment || '' },
-            confirm: `${x.key}: the value of the forge (${x.level}) written into the vault for ${x.env} (${x.scope}) by Corral` }
-          : { label: 'Copy to the vault', icon: 'download', command: 'import', args: { repo: x.repo, scope: x.scope, key: x.key, env: x.env, level: x.at.level, environment: x.at.environment || '', secret: '1' },
-            confirm: `${x.key}: a forge never gives back the value of a secret. Paste it to keep it in the vault (${x.scope} · ${x.env}); empty, the key is declared there, to fill.`,
-            fields: [{ id: 'value', label: `${x.key} (${x.env})`, type: 'password', placeholder: 'empty: declared in the vault, to fill' }] });
+      if (onForge) actions.push(importAction(x));
       if (x.complete && x.env && x.vault !== 'filled' && !onForge)
-        actions.push({ label: 'Fill', icon: 'edit', command: 'fill', args: { repo: x.repo, scope: x.scope, key: x.key, env: x.env, secret: x.kind === 'secret' ? '1' : '' },
-          confirm: `${x.key} · ${x.scope} · ${x.env}: written into the vault by Corral`, fields: [{ id: 'value', label: `${x.key} (${x.env})`, type: x.kind === 'secret' ? 'password' : 'text' }] });
+        actions.push({ ...fillAction(x), label: 'Fill' });
       if (x.complete && ['missing', 'elsewhere', 'different'].includes(x.state) && x.env && x.vault === 'filled')
         actions.push({ label: 'Publish', icon: 'upload', command: 'publish', args: { repo: x.repo, env: x.env, key: x.key } });
       if (x.complete && x.at && ['extra', 'elsewhere', 'novault', 'duplicate', 'unused', 'unread'].includes(x.state) && x.at.level !== 'organization')
@@ -367,14 +456,17 @@ module.exports = {
     });
     // what nothing reads: extras, duplicates no job reads, keys of an environment no pipeline runs in
     const records = unique(all.map(x => ({ id: rowId(x), repo: x.repo, key: x.key, env: x.env, scope: x.scope, kind: x.kind, at: x.at, state: x.state, vault: x.vault, removable: !!(x.complete && safeRemove(x)), publishable: !!(x.complete && publishable(x)), fillable: !!(x.complete && fillable(x)) })), x => x.id);
-    await corral.storage.set('selection', { last: { repo: repo || '' }, rows: records });
+    const facts = Object.fromEntries(read.filter((x) => x.r).map((x) => [x.r.name, { kind: x.info.kind, label: x.info.label, plans: x.plans }]));
+    const lines = keysView ? keyRows(all, facts, fleet, code, canPlace) : null;
+    await corral.storage.set('selection', { last, rows: records, ...(lines ? { groups: lines.groups } : {}) });
     const count = (s) => all.filter((x) => x.state === s).length;
     const skipped = results.filter((x) => x.skipped || x.error).map((x) => `${x.repo}: ${x.skipped || x.error}`);
     const problems = results.flatMap((x) => [...(x.problems || []).map((p) => `${x.repo}: ${p}`), ...(x.rows && !x.complete ? [`${x.repo}: incomplete scan, changes disabled`] : [])]);
-    return {
+    const tabs = canPlace ? [{ label: 'One line per key', icon: 'key', navigation: true, active: keysView, command: 'check', args: { repo: repo || '', view: 'keys' } }, { label: 'Every copy', icon: 'layers', navigation: true, active: !keysView, command: 'check', args: { repo: repo || '', view: 'copies' } }] : [];
+    const result = {
       view: {
-        kind: 'table', title: 'Vault and forge', icon: 'lock', select: true, selectionScope: 'visible',
-        notes: [`${fleet.length} ${fleet.length === 1 ? 'repository' : 'repositories'}`, [[count('missing'), 'missing'], [count('novault'), 'not in the vault'], [count('different'), 'different'], [count('elsewhere'), 'elsewhere'], [all.filter((x) => x.state === 'duplicate' && !x.relevant).length, 'duplicate'], [count('unused'), 'in an unused environment'], [count('unread'), 'not read by the pipelines'], [count('extra'), 'extra'], [all.filter((x) => x.vault === 'empty').length, 'empty in the vault'], [all.filter((x) => x.stale).length, `older than ${staleDays} days`]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(', ') || 'everything is in place'],
+        kind: 'table', title: 'Vault and forge', icon: 'lock', select: true, selectionScope: 'visible', ...(canPlace ? { viewKey: keysView ? 'keys' : 'copies' } : {}),
+        notes: [`${fleet.length} ${fleet.length === 1 ? 'repository' : 'repositories'}`, [[count('conflict'), 'to choose'], [count('missing'), 'missing'], [count('novault'), 'not in the vault'], [count('different'), 'different'], [count('elsewhere'), 'elsewhere'], [all.filter((x) => x.state === 'duplicate' && !x.relevant).length, 'duplicate'], [count('unused'), 'in an unused environment'], [count('unread'), 'not read by the pipelines'], [count('extra'), 'extra'], [all.filter((x) => x.vault === 'empty').length, 'empty in the vault'], [all.filter((x) => x.stale).length, `older than ${staleDays} days`]].filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(', ') || 'everything is in place'],
         filters: [
           { id: 'state', label: 'State', options: Object.keys(LABEL).map((k) => ({ value: k, label: LABEL[k] })).concat([{ value: 'stale', label: `older than ${staleDays} days` }, { value: 'vault-empty', label: 'empty in the vault' }, { value: 'vault-absent', label: 'absent from the vault' }]) },
           { id: 'repo', label: 'Repository', options: [...new Set(all.map((x) => x.repo))].sort().map((x) => ({ value: x, label: x })) },
@@ -389,7 +481,8 @@ module.exports = {
         problems: [...skipped, ...problems].slice(0, 8),
         empty: 'Nothing to compare: no cloned repository of the fleet.',
         actions: [
-          { label: 'Read again', icon: 'refresh', command: 'check', args: repo ? { repo } : {} },
+          ...tabs,
+          { label: 'Read again', icon: 'refresh', command: 'check', args: { ...(repo ? { repo } : {}), ...(view ? { view } : {}) } },
           { label: 'Delete selected candidates', icon: 'trash', kind: 'danger', command: 'cleanup', selection: true, title: 'Only selected removable extras, duplicates, unused environments and keys found nowhere in the code; keys the code uses, organization or incomplete scans are kept.' },
           { label: 'Publish selection', icon: 'upload', command: 'publish-selected', selection: true, title: 'Publish selected filled keys needing publication, grouped by repository and environment.' },
           { label: 'Copy / declare selection', icon: 'download', command: 'fill-selected', selection: true, title: 'Copy selected variable values when available; declare secrets to fill without replacing a value.' },
@@ -397,6 +490,45 @@ module.exports = {
         foot: 'Filter the table, then tick individual rows or the header checkbox. Bulk operations affect selected eligible rows only. GitHub, GitLab, Gitea or Forgejo, through Corral. Secrets cannot be read back from a forge: they are compared by name and date; variables are compared with the vault by Corral, without any value reaching the plugin. Duplicate: a second copy of a key the vault puts elsewhere (an environment copy overrides the repository one, the repository one overrides the organization); one that no job reads can go. Unused environment: no workflow of the repository runs in it. Not read by the pipelines: no workflow names it, but the code may use it. In the code: where it is used, searched in every clone (git grep, any language); the cleaning takes such a key only when it was found nowhere and the vault keeps its value. Read by the pipeline: set on the forge itself (the runners of Corral, for example), kept. Delete asks Corral first and never touches the organization level.',
       },
     };
+    if (!lines) return result;
+    const used = [...new Set(Object.values(facts).map((f) => (PLACES[f.kind] || PLACES.github).rule))], v = result.view;
+    Object.assign(v, {
+      group: 'group', rows: lines.rows,
+      columns: [{ id: 'key', label: 'Key', width: 23 }, { id: 'goes', label: 'Goes to', width: 18 }, { id: 'repository', label: 'Repository', width: 13 }, { id: 'staging', label: 'staging', width: 13 }, { id: 'production', label: 'production', width: 13 }, ...(code ? [{ id: 'code', label: 'In the code', width: 20 }] : [])],
+      filters: [{ id: 'goes', label: 'Goes to', options: Object.entries(GOES).map(([value, g]) => ({ value, label: g.text })) }, ...v.filters.filter((f) => !['level', 'env'].includes(f.id))],
+      foot: `One line per key. Goes to: its place, decided by who reads it. Read by a job without an environment (checks, installs): one value for the whole repository. Read by the deliveries only: one value per environment. Your own choice comes first and is kept in corral.vault-places.json. ${used.join(' ')} The place does not change when a value does. Put in its place: Publish of Corral, which then offers to remove the copies left behind. Extra copy, to move: at a place that is not its own. Every copy: the detail, one line per secret or variable of the forge.`,
+    });
+    return result;
+  },
+
+  /** The choice of the person for a key: its place, and the environment whose value the repository gets. Corral asks, then keeps it. */
+  async place({ repo, key, place = 'auto', from = 'none' }, corral) {
+    if (!corral.vault.place) throw new Error('This choice needs a newer Corral.');
+    if (await corral.vault.place(repo, key, place === 'auto' ? '' : place, from === 'none' ? '' : from)) await corral.out(`${key} · ${repo}: choice kept. Put in its place sends it there.`, 'ok');
+    return module.exports.check(await corral.storage.get('last') || {}, corral);
+  },
+
+  /** Publish for one key, in each environment that needs it. */
+  async settle({ repo, key, envs = '' }, corral) {
+    const list = String(envs).split(',').filter((e) => ENVS.includes(e));
+    if (!repo || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key || '') || !list.length) throw new Error('A repository, a key and its environments.');
+    for (const env of list) {
+      const r = await corral.forge.publish(repo, env, [key], 'Vault and forge: the key at its place');
+      for (const f of r.failed || []) await corral.out(`${key} · ${env}: ${f.why}`, 'bad');
+      if (r.sent?.length) await corral.out(`${key} · ${env}: sent`, 'ok');
+    }
+    return module.exports.check(await corral.storage.get('last') || {}, corral);
+  },
+
+  /** The copies of one key that stand at a place that is not its own. */
+  async 'remove-copies'({ repo, key, at = '[]' }, corral) {
+    needForge(corral);
+    const list = JSON.parse(at).filter((x) => ['repository', 'environment', 'dependabot'].includes(x.level)).map((x) => ({ repo, key, level: x.level, environment: x.environment || '', kind: x.kind }));
+    if (!repo || !key || !list.length) throw new Error('A repository, a key and its copies.');
+    const r = await corral.forge.remove(list);
+    for (const f of r.failed || []) await corral.out(`${repo} ${key}: not deleted (${f.why})`, 'bad');
+    if (r.removed?.length) await corral.out(`${repo} ${key}: ${r.removed.length} deleted from the forge`, 'ok');
+    return module.exports.check(await corral.storage.get('last') || {}, corral);
   },
 
   /** Publish of Corral (its review first) for one repository and one environment, for one key when given. */
