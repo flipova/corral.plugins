@@ -1,7 +1,7 @@
 {
   "id": "runners",
   "name": "CI runners",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "description": "The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -23,7 +23,21 @@
       {
         "id": "activity",
         "title": "Activity and queue",
-        "description": "Which repository and pipeline each runner has now, and the jobs that wait for a runner, in order."
+        "description": "Which repository and pipeline each runner has now, and the jobs that wait for a runner, in order: drag them to change it."
+      },
+      {
+        "id": "order",
+        "title": "Change the order of the queue",
+        "description": "The waiting pipelines that must go after the others are put back in the queue.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "order",
+            "label": "Pipelines, repository/run, comma-separated, the first one first",
+            "type": "text",
+            "required": true
+          }
+        ]
       },
       {
         "id": "use",
@@ -251,7 +265,14 @@
         },
         "activity": {
           "title": "Activité et file d'attente",
-          "description": "Quel dépôt et quel pipeline occupent chaque runner, et les jobs qui attendent un runner, dans l'ordre."
+          "description": "Quel dépôt et quel pipeline occupent chaque runner, et les jobs qui attendent un runner, dans l'ordre : glissez-les pour le changer."
+        },
+        "order": {
+          "title": "Changer l'ordre de la file",
+          "description": "Les pipelines en attente qui doivent passer après les autres sont remis dans la file.",
+          "args": {
+            "order": "Pipelines, dépôt/run, séparés par des virgules, le premier d'abord"
+          }
         },
         "use": {
           "title": "Changer de runners",

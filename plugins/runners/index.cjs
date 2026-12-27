@@ -14,6 +14,7 @@
  *   use       local, hosted or default, for the private repositories, all, a selection or one repository
  *   install   the official GitHub runner on this computer, registered for the organization, label "corral"
  *   activity  what runs now (each runner, its repository, its pipeline), and the jobs that wait for a runner, in order
+ *   order     the jobs that wait, in the order chosen: the pipelines that must go after are put back in the queue
  *   service   the runners of this computer start with it, whether Corral is open or not (service.cjs)
  *   parallel  how many runners this computer has (recommended from the processors and the memory Docker has), each in its
  *             own container with its own Docker daemon: GitHub gives each waiting job to the first one free
@@ -104,14 +105,68 @@ async function jobsNow(corral, o) {
     return (list || []).map((run) => ({ name, run }));
   })).flat();
   const once = [...new Map(runs.map((x) => [x.run.id, x])).values()];
-  const jobs = (await pool(once, 8, async ({ name, run }) => (json(await api(corral, o, `repos/${o.org}/${name}/actions/runs/${run.id}/jobs?per_page=100`))?.jobs || [])
-    .filter((j) => j.status === 'in_progress' || j.status === 'queued')
-    .map((j) => ({
-      id: j.id, repo: name, pipeline: j.workflow_name || run.name || '', job: j.name, title: String(run.display_title || '').slice(0, 90), branch: j.head_branch || run.head_branch || '',
+  const jobs = (await pool(once, 8, async ({ name, run }) => {
+    const all = json(await api(corral, o, `repos/${o.org}/${name}/actions/runs/${run.id}/jobs?per_page=100`))?.jobs || [];
+    const held = heldWhy(run, all);
+    return all.filter((j) => j.status === 'in_progress' || j.status === 'queued').map((j) => ({
+      run: `${name}/${run.id}`, held, id: j.id, repo: name, pipeline: j.workflow_name || run.name || '', job: j.name, title: String(run.display_title || '').slice(0, 90), branch: j.head_branch || run.head_branch || '',
       status: j.status, runner: j.runner_name || '', labels: j.labels || [], at: (j.status === 'queued' ? j.created_at : j.started_at) || j.created_at || run.created_at, url: j.html_url || run.html_url,
-    })))).flat();
+    }));
+  })).flat();
   const byAge = (a, b) => Date.parse(a.at) - Date.parse(b.at);
   return { running: jobs.filter((j) => j.status === 'in_progress').sort(byAge), waiting: jobs.filter((j) => j.status === 'queued').sort(byAge), unread: [...new Set(unread)] };
+}
+
+/** Why a pipeline cannot go back to the end of the queue; '' when it can. */
+function heldWhy(run, jobs) {
+  if (jobs.some((j) => j.status === 'in_progress')) return 'Already started: it keeps its place.';
+  if (Number(run.run_attempt) >= 50) return 'Started again 50 times already, the limit of GitHub: it keeps its place.';
+  if (Date.now() - Date.parse(run.created_at) > 29 * 86400000) return 'More than 29 days old: GitHub would not start it again. It keeps its place.';
+  return '';
+}
+
+/**
+ * GitHub gives the oldest job first and has no priority: the only way to go before is that the others go after. From the
+ * order wanted (keys), those to put back in the queue, in order: everything from the first one that is out of place. What
+ * is `held` stays where it is.
+ */
+function requeuePlan(wanted, queue) {
+  const place = new Map(queue.map((x, i) => [x.run, i]));
+  const out = []; let last = -1, late = false;
+  for (const key of [...new Set(wanted)]) {
+    const at = place.get(key);
+    if (at === undefined || queue[at].held) continue;
+    if (!late && at > last) last = at; else { late = true; out.push(queue[at]); }
+  }
+  return out;
+}
+const queueOf = (waiting) => [...new Map(waiting.filter((j) => selfHosted(j.labels)).map((j) => [j.run, j])).values()];
+const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+
+/** Starts again what `order` cancelled; what is done leaves the list at once, so that nothing is forgotten if Corral closes. */
+async function startAgain(corral, o, list, pause = 1200) {
+  const failed = [];
+  let left = [...list];
+  for (const x of list) {
+    const [repo, id] = x.run.split('/'); const at = `repos/${o.org}/${repo}/actions/runs/${id}`;
+    let r;
+    for (let i = 0; i < 4; i++) {
+      // only what was cancelled: one that ended by itself meanwhile must not run twice
+      const now = json(await api(corral, o, at));
+      if (now && (now.status !== 'completed' || now.conclusion !== 'cancelled')) { r = { code: 0, kept: true }; break; }
+      // the jobs already passed are kept; a pipeline with none starts again whole
+      r = await api(corral, o, `${at}/rerun-failed-jobs`, { method: 'POST' });
+      if (r.code) r = await api(corral, o, `${at}/rerun`, { method: 'POST' });
+      if (!r.code) break;
+      await sleep(pause * (i + 1));
+    }
+    if (r.code) failed.push({ ...x, why: why(r) });
+    else if (!r.kept) await corral.out(`${x.name}: back in the queue`, 'ok');
+    left = left.filter((y) => y !== x);
+    await corral.storage.set('requeue', left.length ? { at: Date.now(), list: left } : null);
+    if (left.length) await sleep(pause); // the order of the queue is the one of these calls
+  }
+  return failed;
 }
 
 /** The workflows of the clones that name a machine of GitHub themselves: the switch does not reach them. { repo: [files] } */
@@ -407,7 +462,7 @@ function bootDetail(b) {
 }
 
 module.exports = {
-  LOCAL, describe, scopesOf, recommend,
+  LOCAL, describe, scopesOf, recommend, requeuePlan, PAUSE: 1500,
 
   /** One click: gh asks the browser for the admin:org scope (needed to read and register the runners of the organization). */
   async authorize(_args, corral) {
@@ -560,6 +615,9 @@ module.exports = {
    */
   async activity(_args, corral) {
     const o = await orgOf(corral);
+    // an order cut short (Corral closed): the pipelines cancelled for it start again
+    const cut = await corral.storage.get('requeue').catch(() => null);
+    const again = cut?.list?.length && Date.now() - cut.at > 120000 ? await startAgain(corral, o, cut.list) : [];
     const [{ running, waiting, unread }, listed, here] = await Promise.all([jobsNow(corral, o), runnersOfOrg(corral, o), containersHere(corral)]);
     const runners = listed || [];
     const mine = new Set(here.map((c) => c.name.toLowerCase()));
@@ -587,7 +645,7 @@ module.exports = {
     const rows = [
       ...lines,
       ...running.filter((j) => !shown.has(j.id) && selfHosted(j.labels)).map((j) => row(j, `job:${j.id}`, 'info', 'Your runners', { text: j.runner || 'a runner', sub: 'not in the list of the organization' }, minutes(j.at))),
-      ...own.map((j, i) => row(j, `job:${j.id}`, 'warn', 'Waiting for your runners', { text: `n° ${i + 1}`, sub: why(j) }, `waits ${minutes(j.at)}`)),
+      ...own.map((j, i) => ({ ...row(j, `job:${j.id}`, 'warn', 'Waiting for your runners', { text: `n° ${i + 1}`, sub: why(j) }, `waits ${minutes(j.at)}`), move: j.run, held: j.held })),
       ...running.filter((j) => !shown.has(j.id) && !selfHosted(j.labels)).map((j) => row(j, `job:${j.id}`, 'info', 'GitHub machines', { text: j.labels.join(', ') || 'GitHub' }, minutes(j.at))),
       ...waiting.filter((j) => !selfHosted(j.labels)).map((j) => row(j, `job:${j.id}`, 'warn', 'Waiting for GitHub machines', { text: j.labels.join(', ') || 'GitHub' }, `waits ${minutes(j.at)}`)),
     ];
@@ -597,20 +655,52 @@ module.exports = {
     await corral.out(`${busy} of ${online.length} runner(s) busy, ${running.length} job(s) running, ${own.length} waiting for your runners`, own.length ? 'warn' : 'ok');
     return {
       view: {
-        kind: 'table', icon: 'server', title: 'Activity of the runners', viewKey: 'activity', group: 'group', every: 120, again: { command: 'activity' },
+        kind: 'table', icon: 'server', title: 'Activity of the runners', viewKey: 'activity', group: 'group', labels: false, reorder: { command: 'order', place: 'where' }, every: 120, again: { command: 'activity' },
         notes: [`${busy} of ${online.length} runner(s) busy`, `${running.length} job(s) running`, `${own.length} in the queue`],
         columns: [{ id: 'where', label: 'Runner or place in the queue', width: 26 }, { id: 'repo', label: 'Repository', width: 18 }, { id: 'pipeline', label: 'Pipeline · job', width: 42 }, { id: 'since', label: 'Since', width: 14 }],
         filters: [{ id: 'repo', label: 'Repository', options: repos.map((r) => ({ value: r, label: r })) }],
         rows,
         problems: [
           ...(listed ? [] : [`The runners of ${o.org} cannot be read: Authorize (admin:org). The jobs are shown without them.`]),
+          ...(again.length ? [`cancelled to change the order and not started again: ${again.map((x) => `${x.name} (${x.why})`).join(', ')}: start them from the runs of their repository`] : []),
           ...(own.length && listed && !online.length ? [`${own.length} job(s) wait and no runner is online: start one from Settings.`] : []),
           ...(unread.length ? [`not read: ${unread.slice(0, 5).join(', ')}${unread.length > 5 ? ` and ${unread.length - 5} more` : ''}`] : []),
         ],
         actions: [...sections('activity'), { label: 'Refresh', icon: 'refresh', command: 'activity' }],
-        foot: 'GitHub gives a waiting job to the first free runner that has its labels, the oldest job first as a rule: the order is the one to expect, not a promise. A job whose earlier steps are not done is not in the queue yet. Read again every two minutes while this tab is in view; reading costs two calls to the forge per repository, and one per pipeline that is not finished.',
+        foot: 'Drag a waiting job to change the order. GitHub gives a waiting job to the first free runner that has its labels, the oldest job first as a rule, and has no priority: to let a job pass, Corral cancels the waiting pipelines that must go after it and starts them again at once, in the order chosen. A pipeline that has started is never touched. The order is the one to expect, not a promise. A job whose earlier steps are not done is not in the queue yet. Read again every two minutes while this tab is in view; reading costs two calls to the forge per repository, and one per pipeline that is not finished.',
       },
     };
+  },
+
+  /** The order of the queue: `order`, keys repository/run from the first to the last. */
+  async order({ order = '' }, corral) {
+    const o = await orgOf(corral);
+    const wanted = String(order).split(',').map((x) => x.trim()).filter((x) => /^[\w.-]+\/\d+$/.test(x));
+    if (!wanted.length) throw new Error('order: the waiting pipelines, repository/run, separated by commas.');
+    const plan = requeuePlan(wanted, queueOf((await jobsNow(corral, o)).waiting));
+    if (!plan.length) { await corral.out('The queue is already in this order.', 'dim'); return module.exports.activity({}, corral); }
+    const named = plan.map((x) => ({ run: x.run, name: `${x.repo} · ${x.pipeline}${x.branch ? ` (${x.branch})` : ''}` }));
+    if (!await corral.confirm(`Put ${plan.length} waiting pipeline(s) back in the queue?`, `GitHub has no priority: these go after the others by being cancelled, then started again at once, in this order:\n\n${named.slice(0, 15).map((x, i) => `${i + 1}. ${x.name}`).join('\n')}${named.length > 15 ? `\n… and ${named.length - 15} more` : ''}\n\nThey have not started; the jobs they already passed are kept. Their checks show as cancelled for a moment, and an approval already given for a deployment is asked again.`)) return module.exports.activity({}, corral);
+    const cancelled = [], left = [];
+    // written first: what is cancelled is always started again, even if Corral closes here
+    for (const x of named) {
+      const [repo, id] = x.run.split('/'); const at = `repos/${o.org}/${repo}/actions/runs/${id}`;
+      const jobs = json(await api(corral, o, `${at}/jobs?per_page=100`))?.jobs;
+      if (!jobs || jobs.some((j) => j.status === 'in_progress') || !jobs.some((j) => j.status === 'queued')) { left.push(`${x.name}: started meanwhile`); continue; }
+      await corral.storage.set('requeue', { at: Date.now(), list: [...cancelled, x] });
+      const r = await api(corral, o, `${at}/cancel`, { method: 'POST' });
+      if (r.code) { left.push(`${x.name}: ${why(r)}`); await corral.storage.set('requeue', cancelled.length ? { at: Date.now(), list: cancelled } : null); continue; }
+      cancelled.push(x);
+    }
+    await corral.out(`${cancelled.length} pipeline(s) leave the queue`, 'info');
+    // GitHub takes a moment to end a pipeline, and starts only an ended one again
+    await pool(cancelled, 6, async (x) => { const [repo, id] = x.run.split('/'); for (let i = 0; i < 45; i++) { if (json(await api(corral, o, `repos/${o.org}/${repo}/actions/runs/${id}`))?.status === 'completed') return; await sleep(module.exports.PAUSE); } });
+    const failed = await startAgain(corral, o, cancelled, module.exports.PAUSE);
+    if (left.length) await corral.out(`left in place: ${left.join(', ')}`, 'warn');
+    if (failed.length) await corral.out(`not started again: ${failed.map((x) => `${x.name} (${x.why})`).join(', ')}. Start them from the runs of their repository.`, 'bad');
+    const next = await module.exports.activity({}, corral);
+    if (failed.length) next.view.problems.unshift(`cancelled and not started again: ${failed.map((x) => x.name).join(', ')}: start them from the runs of their repository`);
+    return next;
   },
 
   /**
