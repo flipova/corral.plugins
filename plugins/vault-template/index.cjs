@@ -16,7 +16,9 @@ const path = require('path');
 const SOURCES = require('./sources.json').keys;
 
 const FILE = 'corral.vault-template.json';
-const ENVS = ['dev', 'staging', 'prod'];
+// the environments of the vault: those of Corral (CORRAL_ENVIRONMENTS), read before each command
+const DEFAULT = ['dev', 'staging', 'prod'];
+let ENVS = DEFAULT;
 const KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 /** shared by nature: one value for the whole organization */
 const SHARED = new Set(['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'ORG_READ_TOKEN', 'CORRAL_PACKAGES_TOKEN', 'DEEPL_API_KEY', 'LLM_API_KEY']);
@@ -61,7 +63,7 @@ function merge(template, found) {
     const src = sourceOf(f.key);
     const cur = bucket[f.key];
     if (!cur) {
-      bucket[f.key] = { envs: f.envs?.length ? [...f.envs] : shared ? ['staging', 'prod'] : [...ENVS], secret: !!f.secret, ...(src?.note ? { note: src.note } : {}), ...(src?.url ? { url: src.url } : {}) };
+      bucket[f.key] = { envs: f.envs?.length ? [...f.envs] : shared ? ENVS.filter((e) => e !== 'dev') : [...ENVS], secret: !!f.secret, ...(src?.note ? { note: src.note } : {}), ...(src?.url ? { url: src.url } : {}) };
       added++;
     } else {
       const envs = new Set([...(cur.envs || []), ...(f.envs || [])]);
@@ -155,7 +157,7 @@ module.exports = {
       const doc = await corral.readFile(path.join(r.dir, 'ENVIRONMENT.md')).catch(() => '');
       for (const row of parseEnvironmentDoc(doc)) found.push({ ...row, repo: r.name });
       const ci = await corral.readFile(path.join(r.dir, 'ci', 'ci.yml')).catch(() => '');
-      for (const row of parseCi(ci)) found.push({ ...row, repo: r.name, envs: SHARED.has(row.key) ? ['staging', 'prod'] : undefined });
+      for (const row of parseCi(ci)) found.push({ ...row, repo: r.name, envs: SHARED.has(row.key) ? ENVS.filter((e) => e !== 'dev') : undefined });
     }
     const added = merge(template, found);
     if (!added && exists) {
@@ -197,7 +199,7 @@ module.exports = {
           key: { text: e.key, kind: 'code', sub: e.note || '' },
           scope: e.scope,
           kind: { text: e.secret ? 'Secret' : 'Plain', kind: 'tag' },
-          dev: cellOf('dev'), staging: cellOf('staging'), prod: cellOf('prod'),
+          ...Object.fromEntries(ENVS.map((env) => [env, cellOf(env)])),
         },
       };
     });
@@ -211,7 +213,7 @@ module.exports = {
         filters: [
           { id: 'state', label: 'State', options: [{ value: 'filled', label: 'Filled' }, { value: 'pending', label: 'To fill' }, { value: 'missing', label: 'Not in the vault' }, { value: 'partly', label: 'Partly filled' }] },
         ],
-        columns: [{ id: 'key', label: 'Key' }, { id: 'scope', label: 'Scope' }, { id: 'kind', label: 'Kind' }, { id: 'dev', label: 'dev' }, { id: 'staging', label: 'staging' }, { id: 'prod', label: 'prod' }],
+        columns: [{ id: 'key', label: 'Key' }, { id: 'scope', label: 'Scope' }, { id: 'kind', label: 'Kind' }, ...ENVS.map((e) => ({ id: e, label: e, env: true }))],
         rows,
         empty: 'The template is empty: Scan the fleet to fill it from the repositories.',
         actions: [
@@ -276,3 +278,8 @@ module.exports = {
     return module.exports.open({}, corral);
   },
 };
+
+// each command starts from the environments of this vault
+for (const [name, run] of Object.entries(module.exports)) {
+  if (run?.constructor?.name === 'AsyncFunction') module.exports[name] = async (args, corral) => { ENVS = (await corral.vault.environments?.())?.map((e) => e.id) || DEFAULT; return run(args, corral); };
+}

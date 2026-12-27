@@ -1,7 +1,7 @@
 {
   "id": "vault-targets",
   "name": "Vault destinations",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen.",
   "author": "Flipova",
   "main": "index.cjs",

@@ -1,7 +1,7 @@
 {
   "id": "vault-rotate",
   "name": "Rolled keys",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Brings keys rolled on their provider back into the vault: a table of mappings (corral.vault-rotation.json, no value) says where each key comes from (Supabase, an https JSON address, a command); a check compares them with the vault and offers to update what changed.",
   "author": "Flipova",
   "main": "index.cjs",

@@ -1,6 +1,6 @@
 # env-switch
 
-Staging or production, in one click: the scripts of a repository, each runnable against the development, staging or production values of the vault.
+Staging or production, in one click: the scripts of a repository, each runnable against the development, staging or production values of the vault, or those of any other environment it has (`CORRAL_ENVIRONMENTS`). A production one, `eu=production-eu` included, asks first.
 
 | Command | What it does |
 |---|---|

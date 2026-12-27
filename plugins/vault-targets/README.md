@@ -5,7 +5,7 @@ A built-in Corral plugin that sends the values of the vault elsewhere than the f
 | Destination | What is written |
 |---|---|
 | OpenBao / HashiCorp Vault | one KV v2 secret per repository and environment (`corral/{repo}/{env}` by default) |
-| Infisical | one secret per key, in the environment (dev, staging, prod) of the project |
+| Infisical | one secret per key, in the environment of the same name (dev, staging, prod…) of the project |
 | Woodpecker CI | one repository secret per key (prefixed with the environment, except dev) |
 | Coolify | the environment variables of an application |
 

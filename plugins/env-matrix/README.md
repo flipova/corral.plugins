@@ -9,7 +9,7 @@ A grid repository × environment × key, for the fleet or one repository: what e
 | missing (red, amber in dev) | the key is not in the vault for this environment |
 | empty | the repository does not need it there |
 
-- **What is needed**: the key table of `ENVIRONMENT.md`, and the keys the workflows read (`vars.X`, `secrets.X`) that the vault lacks, needed in staging and prod.
+- **What is needed**: the key table of `ENVIRONMENT.md`, and the keys the workflows read (`vars.X`, `secrets.X`) that the vault lacks, needed in every environment but dev (`CORRAL_ENVIRONMENTS`).
 - **Red**: a deployment to staging or prod would miss the key. Filters: breaks prod, breaks staging, missing in dev, complete; and by repository.
 - **Fill** (on a line): one field per environment that lacks the key, written where the vault has none; an empty field adds it as to fill. **Declare the selection as to fill**: the missing environments of the selected lines, without values.
 - **Where**: Vault screen, next to Publish (the repository shown); Home (the whole fleet).

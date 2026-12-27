@@ -1,7 +1,7 @@
 {
   "id": "github-forge",
   "name": "GitHub forge",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Publishes only CI-referenced vault keys using Corral's rate-limited GitHub client, with explicit manual overrides via gh. Complete inventories, filtered selection and safe cleanup.",
   "author": "Flipova",
   "main": "index.cjs",
