@@ -392,3 +392,54 @@ test('service: the status says it, and offers it when it is off', async () => {
   assert.deepEqual([row.cells.state, row.actions[0].label], ['no', 'Turn on']);
   assert.ok(view.actions.some((x) => x.command === 'service'));
 });
+
+/** A GitHub that keeps its queue: the oldest first, a run cancelled leaves it, a run started again goes to the end. */
+function forgeQueue(runs, answers = {}) {
+  const log = []; let clock = Date.now() - 3600000; const all = new Map();
+  for (const [key, x = {}] of runs) all.set(key, { key, id: Number(key.split('/')[1]), repo: key.split('/')[0], status: 'queued', conclusion: null, at: (clock += 60000), attempt: 1, ...x });
+  const api = (line) => {
+    const m = /-X (GET|POST) repos\/example\/([\w-]+)\/actions\/runs(?:\/(\d+)(\/[\w-]+)?)?(?:\?(\S+))?$/.exec(line); if (!m) return { code: 0, stdout: '{"runners":[]}' };
+    const [, method, repo, id, act, query] = m; const x = all.get(`${repo}/${id}`), as = (v) => ({ code: 0, stdout: JSON.stringify(v) });
+    if (!id) return as({ workflow_runs: [...all.values()].filter((r) => r.repo === repo && r.status === /status=(\w+)/.exec(query)[1]).map((r) => ({ id: r.id, name: 'ci', created_at: new Date(r.born || Date.now()).toISOString(), run_attempt: r.attempt })) });
+    if (method === 'GET' && !act) return as({ status: x.status, conclusion: x.conclusion });
+    if (act === '/jobs') return as({ jobs: x.jobs || [{ id: x.id * 10, name: 'verify', workflow_name: 'ci', status: x.status, created_at: new Date(x.at).toISOString(), labels: ['self-hosted', 'corral'] }] });
+    log.push(act.slice(1) + ' ' + x.key); if (answers[act + x.key]) return { code: 1, stderr: answers[act + x.key] };
+    if (act === '/cancel') Object.assign(x, { status: 'completed', conclusion: 'cancelled' }); else Object.assign(x, { status: 'queued', conclusion: null, at: (clock += 60000), attempt: x.attempt + 1 });
+    return as({});
+  };
+  const corral = fakeCorral({ env: { CORRAL_ORG: 'example' }, exec: { 'gh api': api }, answers: { confirm: answers.confirm } });
+  corral.fleet = async () => [...new Set([...all.values()].map((r) => r.repo))].map((name) => ({ name, dir: '/w/' + name, cloned: true, enabled: true }));
+  return { corral, log, all, queue: () => [...all.values()].filter((r) => r.status === 'queued').sort((a, b) => a.at - b.at).map((r) => r.key) };
+}
+
+test('runners: the queue in the order chosen, by putting back only what must go after', async () => {
+  plugin.PAUSE = 0;
+  const f = forgeQueue([['app/1'], ['app/2'], ['site/3'], ['site/4']]);
+  const before = (await plugin.activity({}, f.corral)).view; assert.deepEqual(before.reorder, { command: 'order', place: 'where' }); assert.deepEqual(before.rows.filter((r) => r.move).map((r) => r.move), ['app/1', 'app/2', 'site/3', 'site/4']);
+  const { view } = await plugin.order({ order: 'app/1,site/4,app/2,site/3' }, f.corral);
+  assert.deepEqual(f.queue(), ['app/1', 'site/4', 'app/2', 'site/3']); assert.deepEqual(view.rows.filter((r) => r.move).map((r) => r.move), f.queue());
+  assert.ok(!f.log.some((x) => / (app\/1|site\/4)$/.test(x)), 'what is in its place is not touched'); assert.equal(await f.corral.storage.get('requeue'), null);
+  f.log.length = 0; await plugin.order({ order: f.queue().join(',') }, f.corral); assert.deepEqual(f.log, [], 'the same order: nothing');
+  await assert.rejects(plugin.order({ order: '../../x' }, f.corral), /repository\/run/);
+});
+
+test('runners: a pipeline that has started keeps its place, whatever is asked; nothing without a yes', async () => {
+  plugin.PAUSE = 0; const job = (id, status) => ({ id, name: 'j' + id, workflow_name: 'ci', status, created_at: new Date(Date.now() - 3500000).toISOString(), labels: ['self-hosted', 'corral'] });
+  const f = forgeQueue([['app/1', { status: 'in_progress', jobs: [job(1, 'in_progress'), job(2, 'queued')] }], ['app/2'], ['site/3', { attempt: 50 }], ['site/4']]);
+  const rows = (await plugin.activity({}, f.corral)).view.rows.filter((r) => r.move); assert.deepEqual(rows.map((r) => !!r.held), [true, false, true, false]);
+  await plugin.order({ order: 'site/4,app/2,site/3,app/1' }, f.corral); assert.deepEqual(f.log, ['cancel app/2', 'rerun-failed-jobs app/2']);
+  const no = forgeQueue([['app/1'], ['app/2']], { confirm: false }); await plugin.order({ order: 'app/2,app/1' }, no.corral); assert.deepEqual(no.log, []);
+});
+
+test('runners: an order cut short is finished later, without running twice what ended by itself', async () => {
+  const f = forgeQueue([['app/1', { status: 'completed', conclusion: 'cancelled' }], ['app/2', { status: 'completed', conclusion: 'success' }], ['app/3']]);
+  const list = [{ run: 'app/1', name: 'one' }, { run: 'app/2', name: 'two' }];
+  await f.corral.storage.set('requeue', { at: Date.now(), list }); await plugin.activity({}, f.corral); assert.deepEqual(f.log, [], 'another window is at it');
+  await f.corral.storage.set('requeue', { at: Date.now() - 200000, list }); await plugin.activity({}, f.corral);
+  assert.deepEqual(f.log, ['rerun-failed-jobs app/1']); assert.deepEqual(f.queue(), ['app/3', 'app/1']); assert.equal(await f.corral.storage.get('requeue'), null);
+});
+
+test('runners: a pipeline GitHub refuses to cancel stays; one it refuses to start again is said', async () => {
+  plugin.PAUSE = 0; const f = forgeQueue([['app/1'], ['app/2'], ['app/3']], { '/cancelapp/1': 'HTTP 409', '/rerun-failed-jobsapp/2': 'HTTP 403', '/rerunapp/2': 'HTTP 403' });
+  const { view } = await plugin.order({ order: 'app/3,app/1,app/2' }, f.corral); assert.deepEqual(f.queue(), ['app/1', 'app/3']); assert.match(view.problems[0], /not started again: app · ci/);
+});
