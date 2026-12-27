@@ -322,3 +322,73 @@ test('runners: a workflow that names a machine of GitHub itself is said, when th
   assert.match(view.problems[0], /app \(preview\.yml\)/);
   assert.ok(!view.problems[0].includes('release.yml'));
 });
+
+/* The runners as services: what is read and written on each system. */
+const service = require('../service.cjs');
+const on = (platform, exec, extra = {}) => { const c = base({ 'docker ps -a --filter label=corral.runner=1': { stdout: `${A}\texited\n` }, ...exec }); c.os = { platform, arch: 'x64', release: '6.1', ...extra }; return c; };
+const linesOf = (c) => c.calls.map((x) => x.line || (x.lines || []).join('\n'));
+
+test('service: Linux, Docker starts with the system, in a terminal that asks for the password', async () => {
+  const c = on('linux', { 'docker info --format {{.OperatingSystem}}': { stdout: 'Ubuntu 24.04' }, 'systemctl is-enabled docker': { code: 1, stdout: 'disabled' }, 'systemctl --user is-enabled docker': { code: 1, stderr: 'not found' } });
+  assert.deepEqual([(await service.stateOf(c)).on, (await service.stateOf(c)).when], [false, 'boot']);
+  await plugin.service({ on: 'yes' }, c);
+  assert.ok(linesOf(c).includes('sudo systemctl enable docker containerd'));
+  // the one stopped by hand comes back, and Docker starts it again from now on
+  assert.ok(linesOf(c).includes(`docker update --restart unless-stopped ${A}`) && linesOf(c).includes(`docker start ${A}`));
+  const less = on('linux', { 'docker info --format {{.SecurityOptions}}': { stdout: '[name=seccomp name=rootless]' } });
+  assert.match((await service.set(less, true)).terminal.join('\n'), /--user enable docker\nsudo loginctl enable-linger/);
+});
+
+test('service: Windows, with the session, and never over the setting of Docker Desktop', async () => {
+  let run = '';
+  const c = on('win32', {
+    'docker info --format {{.OperatingSystem}}': { stdout: 'Docker Desktop' },
+    'reg query': () => ({ stdout: run }), 'reg add': () => { run = '    Corral runners    REG_SZ    "x"'; return {}; }, 'reg delete': () => { run = ''; return {}; },
+    'powershell': { stdout: 'C:\\Program Files\\Docker\\Docker\\Docker Desktop.exe\r\n' },
+  });
+  await plugin.service({ on: 'yes' }, c);
+  assert.ok(linesOf(c).some((l) => l.startsWith('reg add HKCU') && l.includes('"C:\\Program Files\\Docker\\Docker\\Docker Desktop.exe"')));
+  assert.deepEqual((({ on: o, when, by }) => ({ o, when, by }))(await service.stateOf(c)), { o: true, when: 'session', by: 'corral' });
+  await plugin.service({ on: 'no' }, c);
+  assert.equal((await service.stateOf(c)).on, false);
+  run = '    Docker Desktop    REG_SZ    "x"';
+  assert.match((await service.set(c, false)).failed, /its own settings/);
+  // Corral inside WSL reaches the same registry
+  assert.equal((await service.engineOf(on('linux', { 'docker info --format {{.OperatingSystem}}': { stdout: 'Docker Desktop' } }, { release: '5.15-microsoft-standard-WSL2' }))).kind, 'windows');
+});
+
+test('service: macOS, a launch agent for the Docker in use', async () => {
+  const c = on('darwin', { 'docker context show': { stdout: 'colima\n' }, 'docker info': { stdout: 'Ubuntu 24.04' }, 'which colima': { stdout: '/opt/homebrew/bin/colima\n' } });
+  assert.deepEqual([(await service.set(c, true)).done], [true]);
+  const text = c.calls.find((x) => x.options?.input)?.options.input;
+  assert.match(text, /<string>\/opt\/homebrew\/bin\/colima<\/string><string>start<\/string>/);
+  assert.match(text, /<key>PATH<\/key><string>\/opt\/homebrew\/bin:/);
+  await plugin.service({ on: 'no' }, c);
+  assert.ok(linesOf(c).some((l) => /launchctl bootout .* rm -f/.test(l)));
+});
+
+test('service: a runner without a container becomes a unit; its Logs never start it twice', async () => {
+  const c = on('linux', { 'systemctl is-enabled actions.runner.example.pc.service': { stdout: 'enabled' }, 'systemctl is-active actions.runner.example.pc.service': { stdout: 'active' } });
+  await c.storage.set('installed', [{ name: 'pc', dir: "/w/it's/pc" }]);
+  await plugin.service({ name: 'pc' }, c);
+  const lines = linesOf(c).join('\n');
+  assert.match(lines, /cd '\/w\/it'\\''s\/pc'/);
+  assert.match(lines, /sudo \.\/svc\.sh install "\$USER" && sudo \.\/svc\.sh start/);
+  const read = c.readFile;
+  c.readFile = async (f) => (f.endsWith('.service') ? 'actions.runner.example.pc.service\n' : read(f));
+  await plugin.start({ name: 'pc' }, c);
+  const last = c.calls.at(-1).lines.join('\n');
+  assert.match(last, /journalctl -u actions\.runner\.example\.pc\.service/);
+  assert.doesNotMatch(last, /run\.sh/);
+  // a file that says anything else is not run
+  c.readFile = async () => 'x; rm -rf /';
+  assert.equal((await service.unitOf(c, '/w')).unit, '');
+});
+
+test('service: the status says it, and offers it when it is off', async () => {
+  const c = on('linux', { 'docker version': { stdout: '27' }, 'systemctl is-enabled docker': { code: 1, stdout: 'disabled' } });
+  const { view } = await plugin.status({}, c);
+  const row = view.rows.find((r) => r.id === 'system:boot');
+  assert.deepEqual([row.cells.state, row.actions[0].label], ['no', 'Turn on']);
+  assert.ok(view.actions.some((x) => x.command === 'service'));
+});

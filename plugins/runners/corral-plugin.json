@@ -1,7 +1,7 @@
 {
   "id": "runners",
   "name": "CI runners",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "description": "The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -178,6 +178,27 @@
         ]
       },
       {
+        "id": "service",
+        "title": "Start with the computer",
+        "description": "The runners of this computer are ready after a restart, Corral closed: with the system on Linux, when the session opens on Windows and macOS.",
+        "args": [
+          {
+            "id": "on",
+            "label": "Start with the computer",
+            "type": "select",
+            "options": [
+              "yes",
+              "no"
+            ]
+          },
+          {
+            "id": "name",
+            "label": "One runner without a container (Linux; empty: those in containers)",
+            "type": "text"
+          }
+        ]
+      },
+      {
         "id": "group",
         "title": "Allow public repositories",
         "description": "In the default runner group.",
@@ -308,6 +329,14 @@
           "description": "Combien de runners a cet ordinateur, chacun dans son conteneur : autant de jobs en même temps. Vide : le nombre recommandé selon ses processeurs et sa mémoire.",
           "args": {
             "count": "Runners (1 à 16 ; vide : recommandé)"
+          }
+        },
+        "service": {
+          "title": "Démarrer avec l'ordinateur",
+          "description": "Les runners de cet ordinateur sont prêts après un redémarrage, Corral fermé : avec le système sous Linux, à l'ouverture de la session sous Windows et macOS.",
+          "args": {
+            "on": "Démarrer avec l'ordinateur",
+            "name": "Un runner sans conteneur (Linux ; vide : ceux en conteneurs)"
           }
         },
         "group": {
