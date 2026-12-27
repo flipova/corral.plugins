@@ -60,15 +60,17 @@ no pipeline runs in asks for nothing (2.6.1).
 Every key of the repository, its environments and Dependabot has a line. Before 2.4, a key the vault knows but no
 workflow reads was left out without a word, and `CORRAL_RUNS_ON` was called extra.
 
-A key no pipeline reads is not useless: the code may use it. The column **In the code** says where, from a search in
-every clone of the fleet (`corral.code.usage`, `git grep`): the ways of reading an environment in each language
+A key no pipeline reads is not useless: the code may use it. The column **In the code** says where, once you ask: the
+magnifier of a line, **Search the selection in the code**, or **Search everything in the code**. Nothing is searched when
+the screen opens, and the forge is not read again after a search. A key is searched in the repository that holds it, never
+in the others (`corral.code.usage(keys, { repos })`, `git grep`): the ways of reading an environment in each language
 (`process.env.X`, `Deno.env.get("X")`, `os.getenv`, `${X}` in a compose file, `env(X)` in `config.toml`…), names built
-from a written start (`VITE_${name}`), then the name anywhere, settings and example files, tests, documents. A key used by
-another repository of the fleet names it.
+from a written start (`VITE_${name}`), then the name anywhere, settings and example files, templates of pipelines, tests,
+documents. The answer is kept with its date.
 
-The cleaning takes such a key only when it was found nowhere, every enabled repository being cloned and searched, the
-vault keeping its value, and the code of the repository reading no name it builds (`env[name]`). Any key can be deleted
-on its own line, after a confirmation that gives the place. A workflow can take keys without naming them too
+The cleaning searches again just before it deletes. It takes such a key only when its repository does not use it, the
+vault keeps its value, and the code reads no name it builds (`env[name]`). Any key can be deleted
+on its own line, after a confirmation. A workflow can take keys without naming them too
 (`secrets: inherit`, `toJSON(secrets)`): the line says it. With a Corral older than the search, the files that say what a
 project needs (`ENVIRONMENT.md`, `.env.example`, `supabase/config.toml`…) are read instead, and nothing is a candidate.
 
@@ -96,7 +98,7 @@ The vault plan says where each key belongs; a copy anywhere else is a duplicate,
 - **Publish**: a key missing on the forge, at another level or with another value is published alone
   (`corral vault publish --repo <r> --env <e> --only <KEY>`, the review of Corral first).
 - **Delete from the forge**: one line (an extra, a copy at the wrong level, a duplicate, an unused environment, a key
-  the vault does not have). **Delete selected candidates** removes only selected extras, duplicates considered redundant and keys of unused environments and keys found nowhere in the code; keys the code uses are left. Corral asks first, naming each key. The organization level is never deleted
+  the vault does not have). **Delete selected candidates** removes only selected extras, duplicates considered redundant and keys of unused environments and keys their repository does not use; keys the code uses are left. Corral asks first, naming each key. The organization level is never deleted
   from here.
 
 - **Where**: Vault screen, next to Publish (the repository shown); Home (the whole fleet).

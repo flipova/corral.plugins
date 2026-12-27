@@ -223,26 +223,41 @@ test('vault-drift: every key of the forge has a line (known to the vault but rea
   assert.ok(!b.records.some((r) => r.state === 'unread' && r.removable), 'keys passed without a name: nothing is said to be unread for sure');
 });
 
-test('vault-drift: the code of the clones says where a key is used; only a key found nowhere is a candidate', async () => {
+test('vault-drift: the code is searched on request only, in the repository of the key only; the cleaning searches again before it deletes', async () => {
   const k = (key) => ({ level: 'repository', environment: '', key, kind: 'secret', updated: '2026-12-01T00:00:00Z' });
-  const run = async ({ computed = {}, cloned = true } = {}) => {
-    const corral = fakeCorral({ fleet: [{ name: 'api', dir: '/w/api', cloned: true, enabled: true }, { name: 'ai', dir: '/w/ai', cloned, enabled: true }], files: { '/w/api/.github/workflows/r.yml': 'jobs:\n  a:\n    steps: []\n' }, forge: { keys: { api: ['USED', 'SIBLING', 'NOWHERE', 'NO_VALUE', 'CODE_ONLY'].map(k), ai: [] } } });
+  const make = ({ computed = {}, failed = [] } = {}) => {
+    const corral = fakeCorral({ fleet: ['api', 'ai'].map((name) => ({ name, dir: `/w/${name}`, cloned: true, enabled: true })), files: { '/w/api/.github/workflows/r.yml': 'jobs:\n  a:\n    steps: []\n' }, forge: { keys: { api: ['USED', 'SIBLING', 'NOWHERE', 'NO_VALUE', 'CODE_ONLY', 'EXTRA'].map(k), ai: [k('OTHER')] } } });
     corral.vault.inventory = async () => [{ scope: 'api', keys: ['USED', 'SIBLING', 'NOWHERE'].map((key) => ({ key, envs: ['prod'] })).concat({ key: 'NO_VALUE', envs: [], pending: ['prod'] }) }];
-    const asked = [];
-    corral.code = { usage: async (keys) => { asked.push(keys); return { usage: { USED: [{ repo: 'api', file: 'f/index.ts', line: 13, how: 'read' }], SIBLING: [{ repo: 'ai', file: 'src/w.ts', line: 2, how: 'read' }], CODE_ONLY: [{ repo: 'api', file: 'x.py', line: 1, how: 'read' }] }, computed, searched: cloned ? ['api', 'ai'] : ['api'], failed: [] }; } };
-    const { view } = await plugin.check({ repo: 'api' }, corral);
-    return { asked, view, row: (key) => view.rows.find((r) => r.cells.key === key), removable: (await corral.storage.get('selection')).rows.filter((r) => r.removable).map((r) => r.key) };
+    const asked = [], usage = { USED: [{ repo: 'api', file: 'f/index.ts', line: 13, how: 'read' }], SIBLING: [{ repo: 'ai', file: 'src/w.ts', line: 2, how: 'read' }], CODE_ONLY: [{ repo: 'api', file: 'x.py', line: 1, how: 'read' }] };
+    corral.code = { usage: async (keys, { repos }) => { asked.push(repos); return { usage, computed, searched: Object.keys(repos).filter((r) => !failed.includes(r)), failed: failed.map((repo) => ({ repo, why: 'no' })) }; } };
+    return { corral, asked, usage };
   };
-  const a = await run();
-  assert.equal(a.asked.length, 1, 'one search for every key');
-  assert.equal(a.row('USED').cells.code.text, 'f/index.ts:13 (read by the code)'); assert.match(a.row('SIBLING').cells.code.text, /^ai · src\/w\.ts:2/);
-  assert.match(a.row('USED').actions.find((x) => x.command === 'remove').confirm, /used in f\/index\.ts:13/);
-  assert.equal(a.row('CODE_ONLY').facets.state[0], 'unread', 'not in the vault, but read by the code: not an extra');
-  assert.deepEqual(a.removable, ['NOWHERE']);
-  assert.ok(a.view.columns.some((c) => c.id === 'code') && a.view.filters.some((f) => f.id === 'code'));
-  assert.deepEqual((await run({ cloned: false })).removable, [], 'a repository that is not cloned may use it');
-  const c = await run({ computed: { api: [{ file: 'src/env.ts', line: 4 }] } });
-  assert.deepEqual(c.removable, []); assert.match(c.row('NOWHERE').cells.state, /src\/env\.ts:4/);
+  const row = (r, key) => r.view.rows.find((x) => x.cells.key === key), ids = async (corral, ...keys) => (await corral.storage.get('selection')).rows.filter((x) => keys.includes(x.key)).map((x) => x.id).join(',');
+  const { corral, asked, usage } = make();
+  let forge = 0; const read = corral.forge.keys; corral.forge.keys = async (r) => { forge++; return read(r); };
+
+  let r = await plugin.check({}, corral);
+  assert.equal(asked.length, 0, 'nothing is searched when the screen opens'); assert.ok(!r.view.columns.some((c) => c.id === 'code'));
+  assert.ok(!(await corral.storage.get('selection')).rows.find((x) => x.key === 'NOWHERE').removable, 'never said to be useless without a search');
+  const before = forge;
+  r = await plugin.scan({ repo: 'api', key: 'USED' }, corral);
+  assert.deepEqual(asked.pop(), { api: ['USED'] }); assert.match(row(r, 'USED').cells.code.text, /^f\/index\.ts:13 \(read by the code\)/); assert.equal(row(r, 'SIBLING').cells.code.text, 'not searched');
+  r = await plugin.scan({ ids: await ids(corral, 'SIBLING', 'OTHER') }, corral);
+  assert.deepEqual(asked.pop(), { api: ['SIBLING'], ai: ['OTHER'] }, 'each key in its own repository'); assert.equal(row(r, 'SIBLING').cells.code.text, 'not found', 'the code of another repository does not count');
+  r = await plugin.scan({}, corral); assert.equal(asked.pop().api.length, 6); assert.equal(forge, before, 'the forge is not read again');
+  assert.equal(row(r, 'CODE_ONLY').facets.state[0], 'unread', 'not in the vault, but read by the code: not an extra');
+  assert.deepEqual((await corral.storage.get('selection')).rows.filter((x) => x.removable && x.repo === 'api').map((x) => x.key).sort(), ['EXTRA', 'NOWHERE', 'SIBLING']);
+  assert.match(row(await plugin.check({}, corral), 'USED').cells.code.text, /index\.ts/, 'what was searched is kept'); assert.equal(asked.length, 0);
+
+  // used since: the search made just before keeps it
+  usage.NOWHERE = [{ repo: 'api', file: 'new.ts', line: 1, how: 'read' }];
+  await plugin.cleanup({ ids: await ids(corral, 'NOWHERE', 'EXTRA', 'USED') }, corral);
+  assert.deepEqual(corral.calls.filter((x) => x.remove).flatMap((x) => x.remove.map((e) => e.key)), ['EXTRA']);
+
+  const c = make({ computed: { api: [{ file: 'src/env.ts', line: 4 }] } }); await plugin.check({}, c.corral); r = await plugin.scan({}, c.corral);
+  assert.match(row(r, 'NOWHERE').cells.state, /src\/env\.ts:4/); assert.ok(!(await c.corral.storage.get('selection')).rows.find((x) => x.key === 'NOWHERE').removable);
+  const f = make({ failed: ['api'] }); await plugin.check({ repo: 'api' }, f.corral); await plugin.cleanup({ ids: await ids(f.corral, 'EXTRA', 'NOWHERE') }, f.corral);
+  assert.equal(f.corral.calls.filter((x) => x.remove).length, 0, 'a search that failed deletes nothing');
 });
 
 test('vault-drift: with a Corral that fits its tables, five columns whose widths fill the row, the keys together, the repository as a heading', async () => {
@@ -251,11 +266,11 @@ test('vault-drift: with a Corral that fits its tables, five columns whose widths
   corral.version = '9.0.0';
   corral.vault.inventory = async () => [{ scope: 'api', keys: [{ key: 'A_KEY', envs: ['prod', 'staging'] }] }];
   corral.code = { usage: async () => ({ usage: { A_KEY: [{ repo: 'api', file: 'src/a.ts', line: 3, how: 'read' }] }, computed: {}, searched: ['api'], failed: [] }) };
-  const { view } = await plugin.check({}, corral);
+  await plugin.check({}, corral); const { view } = await plugin.scan({}, corral);
   assert.deepEqual(view.columns.map((c) => c.id), ['key', 'level', 'state', 'vault', 'code']);
   assert.ok(view.columns.every((c) => c.width > 0)); assert.equal(view.group, 'repo');
   assert.deepEqual(view.rows.map((r) => `${r.cells.key.text} ${r.cells.level.text}`), ['A_KEY production', 'A_KEY staging', 'B_KEY production']);
-  assert.equal(view.rows[0].cells.code.sub, 'read by the code'); assert.doesNotMatch(view.rows[0].cells.state.sub, /named in/, 'the place is said once');
+  assert.match(view.rows[0].cells.code.sub, /^read by the code · 20/); assert.doesNotMatch(view.rows[0].cells.state.sub, /named in/, 'the place is said once');
 });
 
 /** A Corral that keeps the place of a key, with the plans given and what each forge has. */

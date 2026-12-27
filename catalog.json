@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-27T19:16:25.900Z",
+  "updated": "2026-12-27T19:38:23.246Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -314,11 +314,11 @@
     {
       "id": "models",
       "name": "Models",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "The models a repository trains: one line per model, its last training, and a button to train it where you want: the runner of the pipelines, a server of yours over SSH, Google Colab or Kaggle. Each place is connected once, in a click: the sign-in of Google, a key made for the server, the token of Kaggle. The connections go into the vault, then to the forge. The training runs in the pipeline (ci/lib/model-train), after the checks, and the runner publishes the model.",
       "author": "Flipova",
       "engines": {
-        "corral": ">=4.1.3"
+        "corral": ">=4.1.2"
       },
       "permissions": [
         "files",
@@ -332,12 +332,17 @@
         "repo.tools"
       ],
       "path": "plugins/models",
-      "integrity": "sha256-NTZCaayUgBZ/9HG3YpQYHE1cRrDzDuvpXTgc6qnUPBA=",
+      "integrity": "sha256-fbtcsKU2d5pzlyVDcWYvDgYOr/r2K9QOol2D9n1N+jc=",
       "builtin": true,
       "versions": [
         {
           "version": "1.0.0",
           "integrity": "sha256-NTZCaayUgBZ/9HG3YpQYHE1cRrDzDuvpXTgc6qnUPBA=",
+          "date": "2026-12-27"
+        },
+        {
+          "version": "1.0.1",
+          "integrity": "sha256-fbtcsKU2d5pzlyVDcWYvDgYOr/r2K9QOol2D9n1N+jc=",
           "date": "2026-12-27"
         }
       ]
@@ -608,8 +613,8 @@
     {
       "id": "vault-drift",
       "name": "Vault and forge",
-      "version": "3.1.0",
-      "description": "Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, not read by the pipelines (with the place where the code uses it), extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches.",
+      "version": "3.2.0",
+      "description": "Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, not read by the pipelines, extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. The code of a repository is searched on request, for one key, the ticked rows or everything. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches.",
       "author": "Flipova",
       "engines": {
         "corral": ">=3.0.0"
@@ -625,7 +630,7 @@
         "home"
       ],
       "path": "plugins/vault-drift",
-      "integrity": "sha256-YG3DA804VE2rR1kfQPuIv2x9gjLk5YTAtLOlEtsu2lc=",
+      "integrity": "sha256-tBluYgbsJimvpsKmBVpQrRLXP6qwXFK6IQjm/xaIvyE=",
       "builtin": true,
       "versions": [
         {
@@ -686,6 +691,11 @@
         {
           "version": "3.1.0",
           "integrity": "sha256-YG3DA804VE2rR1kfQPuIv2x9gjLk5YTAtLOlEtsu2lc=",
+          "date": "2026-12-27"
+        },
+        {
+          "version": "3.2.0",
+          "integrity": "sha256-tBluYgbsJimvpsKmBVpQrRLXP6qwXFK6IQjm/xaIvyE=",
           "date": "2026-12-27"
         }
       ]
