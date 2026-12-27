@@ -15,6 +15,7 @@
  *   install   the official GitHub runner on this computer, registered for the organization, label "corral"
  *   activity  what runs now (each runner, its repository, its pipeline), and the jobs that wait for a runner, in order
  *   order     the jobs that wait, in the order chosen: the pipelines that must go after are put back in the queue
+ *   skip      the waiting pipelines whose branch is already merged: cancelled, from the screen or by themselves
  *   service   the runners of this computer start with it, whether Corral is open or not (service.cjs)
  *   parallel  how many runners this computer has (recommended from the processors and the memory Docker has), each in its
  *             own container with its own Docker daemon: GitHub gives each waiting job to the first one free
@@ -109,7 +110,7 @@ async function jobsNow(corral, o) {
     const all = json(await api(corral, o, `repos/${o.org}/${name}/actions/runs/${run.id}/jobs?per_page=100`))?.jobs || [];
     const held = heldWhy(run, all);
     return all.filter((j) => j.status === 'in_progress' || j.status === 'queued').map((j) => ({
-      run: `${name}/${run.id}`, held, id: j.id, repo: name, pipeline: j.workflow_name || run.name || '', job: j.name, title: String(run.display_title || '').slice(0, 90), branch: j.head_branch || run.head_branch || '',
+      run: `${name}/${run.id}`, held, started: all.some((x) => x.status === 'in_progress'), born: run.created_at, head: `${run.head_repository?.owner?.login || o.org}:${run.head_branch || ''}`, id: j.id, repo: name, pipeline: j.workflow_name || run.name || '', job: j.name, title: String(run.display_title || '').slice(0, 90), branch: j.head_branch || run.head_branch || '',
       status: j.status, runner: j.runner_name || '', labels: j.labels || [], at: (j.status === 'queued' ? j.created_at : j.started_at) || j.created_at || run.created_at, url: j.html_url || run.html_url,
     }));
   })).flat();
@@ -139,6 +140,26 @@ function requeuePlan(wanted, queue) {
     if (!late && at > last) last = at; else { late = true; out.push(queue[at]); }
   }
   return out;
+}
+// branches that live on after a merge: what waits on them (a delivery, often) still counts
+const LASTING = /^(main|master|trunk|develop|dev|staging|preprod|prod|production)$|^(release|support|hotfix)s?\//i;
+/**
+ * The waiting pipelines that no longer serve: their branch was merged after they were created. Keys of the runs. One
+ * call per branch. A branch used again since, or that lives on (main, develop, release/…), is left alone.
+ */
+async function mergedRuns(corral, o, waiting) {
+  const runs = [...new Map(waiting.filter((j) => j.branch && !LASTING.test(j.branch)).map((j) => [j.run, j])).values()];
+  const heads = [...new Map(runs.map((j) => [`${j.repo} ${j.head}`, j])).entries()];
+  const pulls = new Map(await pool(heads, 8, async ([key, j]) => [key, json(await api(corral, o, `repos/${o.org}/${j.repo}/pulls?state=all&per_page=20&head=${encodeURIComponent(j.head)}`)) || []]));
+  return new Set(runs.filter((j) => {
+    const list = pulls.get(`${j.repo} ${j.head}`);
+    return !list.some((p) => p.state === 'open' || p.head?.repo?.default_branch === j.branch) && list.some((p) => p.merged_at && Date.parse(j.born) <= Date.parse(p.merged_at));
+  }).map((j) => j.run));
+}
+async function cancelRuns(corral, o, list) {
+  const failed = [];
+  await pool(list, 4, async (j) => { const [repo, id] = j.run.split('/'); const r = await api(corral, o, `repos/${o.org}/${repo}/actions/runs/${id}/cancel`, { method: 'POST' }); if (r.code) failed.push(`${j.repo} · ${j.pipeline} (${j.branch}): ${why(r)}`); });
+  return failed;
 }
 const queueOf = (waiting) => [...new Map(waiting.filter((j) => selfHosted(j.labels)).map((j) => [j.run, j])).values()];
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -619,12 +640,22 @@ module.exports = {
     const cut = await corral.storage.get('requeue').catch(() => null);
     const again = cut?.list?.length && Date.now() - cut.at > 120000 ? await startAgain(corral, o, cut.list) : [];
     const [{ running, waiting, unread }, listed, here] = await Promise.all([jobsNow(corral, o), runnersOfOrg(corral, o), containersHere(corral)]);
+    const auto = (await corral.storage.get('skipMerged').catch(() => null)) === true;
+    let merged = await mergedRuns(corral, o, waiting), skipped = [];
+    if (auto && merged.size) {
+      // by itself, only what has not started
+      const list = [...new Map(waiting.filter((j) => merged.has(j.run) && !j.started).map((j) => [j.run, j])).values()];
+      const failed = await cancelRuns(corral, o, list);
+      if (failed.length) await corral.out(`not skipped: ${failed.join(', ')}`, 'warn');
+      else { skipped = list; const gone = new Set(list.map((j) => j.run)); waiting.splice(0, waiting.length, ...waiting.filter((j) => !gone.has(j.run))); merged = new Set([...merged].filter((k) => !gone.has(k))); }
+    }
     const runners = listed || [];
     const mine = new Set(here.map((c) => c.name.toLowerCase()));
     const of = (r) => running.find((j) => j.runner.toLowerCase() === r.name.toLowerCase());
     const row = (j, id, tone, group, where, since) => ({
-      id, tone, url: j.url, facets: { group, repo: j.repo },
-      cells: { where, repo: j.repo, pipeline: { text: `${j.pipeline} · ${j.job}`, sub: [j.branch, j.title].filter(Boolean).join(' · ') }, since },
+      id, tone, url: j.url,
+      ...(j.status === 'queued' && merged.has(j.run) ? { actions: [{ label: 'Skip', icon: 'x', command: 'skip', args: { run: j.run }, confirm: `The branch ${j.branch} is already merged. Cancel this pipeline (all its jobs)?${j.started ? ' One of its jobs is running: it is stopped.' : ''}` }] } : {}), facets: { group, repo: j.repo },
+      cells: { where, repo: j.repo, pipeline: { text: `${j.pipeline} · ${j.job}`, sub: [j.status === 'queued' && merged.has(j.run) ? 'branch already merged' : '', j.branch, j.title].filter(Boolean).join(' · ') }, since },
     });
     const shown = new Set();
     const lines = runners.slice().sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
@@ -656,7 +687,7 @@ module.exports = {
     return {
       view: {
         kind: 'table', icon: 'server', title: 'Activity of the runners', viewKey: 'activity', group: 'group', labels: false, reorder: { command: 'order', place: 'where' }, every: 120, again: { command: 'activity' },
-        notes: [`${busy} of ${online.length} runner(s) busy`, `${running.length} job(s) running`, `${own.length} in the queue`],
+        notes: [`${busy} of ${online.length} runner(s) busy`, `${running.length} job(s) running`, `${own.length} in the queue${skipped.length ? `, ${skipped.length} skipped: branch merged` : ''}`],
         columns: [{ id: 'where', label: 'Runner or place in the queue', width: 26 }, { id: 'repo', label: 'Repository', width: 18 }, { id: 'pipeline', label: 'Pipeline · job', width: 42 }, { id: 'since', label: 'Since', width: 14 }],
         filters: [{ id: 'repo', label: 'Repository', options: repos.map((r) => ({ value: r, label: r })) }],
         rows,
@@ -666,10 +697,27 @@ module.exports = {
           ...(own.length && listed && !online.length ? [`${own.length} job(s) wait and no runner is online: start one from Settings.`] : []),
           ...(unread.length ? [`not read: ${unread.slice(0, 5).join(', ')}${unread.length > 5 ? ` and ${unread.length - 5} more` : ''}`] : []),
         ],
-        actions: [...sections('activity'), { label: 'Refresh', icon: 'refresh', command: 'activity' }],
+        actions: [...sections('activity'),
+          ...(merged.size ? [{ label: `Skip the merged ones (${merged.size})`, icon: 'x', command: 'skip', args: { run: 'all' }, confirm: `${merged.size} waiting pipeline(s) belong to branches that are already merged: cancel them, so that the runners go on with the others?${waiting.some((j) => merged.has(j.run) && j.started) ? ' Some have begun: the job that runs is stopped.' : ''}` }] : []),
+          { label: auto ? 'Merged ones: skipped by themselves' : 'Skip the merged ones by themselves', icon: auto ? 'check' : 'history', command: 'skip', args: { auto: auto ? 'no' : 'yes' }, title: 'Each time this screen is read, the pipelines that wait and have not started are cancelled when their branch is merged' },
+          { label: 'Refresh', icon: 'refresh', command: 'activity' }],
         foot: 'Drag a waiting job to change the order. GitHub gives a waiting job to the first free runner that has its labels, the oldest job first as a rule, and has no priority: to let a job pass, Corral cancels the waiting pipelines that must go after it and starts them again at once, in the order chosen. A pipeline that has started is never touched. The order is the one to expect, not a promise. A job whose earlier steps are not done is not in the queue yet. Read again every two minutes while this tab is in view; reading costs two calls to the forge per repository, and one per pipeline that is not finished.',
       },
     };
+  },
+
+  /** The waiting pipelines of merged branches: one (`run`), all of them (`run: all`), or by themselves from now on (`auto`). */
+  async skip({ run = '', auto = '' }, corral) {
+    const o = await orgOf(corral);
+    if (auto) { await corral.storage.set('skipMerged', auto === 'yes'); await corral.out(auto === 'yes' ? 'The pipelines of merged branches are skipped while they wait, each time this screen is read.' : 'The pipelines of merged branches are left in the queue.', 'ok'); return module.exports.activity({}, corral); }
+    // read again: a branch may have been used again since the screen was drawn
+    const { waiting } = await jobsNow(corral, o); const merged = await mergedRuns(corral, o, waiting);
+    const list = [...new Map(waiting.filter((j) => merged.has(j.run) && (run === 'all' || j.run === run)).map((j) => [j.run, j])).values()];
+    if (!list.length) { await corral.out('Nothing to skip: no waiting pipeline of a merged branch.', 'dim'); return module.exports.activity({}, corral); }
+    const failed = await cancelRuns(corral, o, list);
+    await corral.out(`${list.length - failed.length} pipeline(s) skipped`, 'ok');
+    if (failed.length) await corral.out(`not skipped: ${failed.join(', ')}`, 'warn');
+    return module.exports.activity({}, corral);
   },
 
   /** The order of the queue: `order`, keys repository/run from the first to the last. */

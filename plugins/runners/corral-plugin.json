@@ -1,7 +1,7 @@
 {
   "id": "runners",
   "name": "CI runners",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "description": "The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -36,6 +36,19 @@
             "label": "Pipelines, repository/run, comma-separated, the first one first",
             "type": "text",
             "required": true
+          }
+        ]
+      },
+      {
+        "id": "skip",
+        "title": "Skip the pipelines of merged branches",
+        "description": "Those that still wait for a runner are cancelled.",
+        "args": [
+          {
+            "id": "run",
+            "label": "Pipeline, repository/run (all: every one)",
+            "type": "text",
+            "default": "all"
           }
         ]
       },
@@ -272,6 +285,13 @@
           "description": "Les pipelines en attente qui doivent passer après les autres sont remis dans la file.",
           "args": {
             "order": "Pipelines, dépôt/run, séparés par des virgules, le premier d'abord"
+          }
+        },
+        "skip": {
+          "title": "Passer les pipelines des branches fusionnées",
+          "description": "Ceux qui attendent encore un runner sont annulés.",
+          "args": {
+            "run": "Pipeline, dépôt/run (all : tous)"
           }
         },
         "use": {

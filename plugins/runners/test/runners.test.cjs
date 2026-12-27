@@ -398,9 +398,10 @@ function forgeQueue(runs, answers = {}) {
   const log = []; let clock = Date.now() - 3600000; const all = new Map();
   for (const [key, x = {}] of runs) all.set(key, { key, id: Number(key.split('/')[1]), repo: key.split('/')[0], status: 'queued', conclusion: null, at: (clock += 60000), attempt: 1, ...x });
   const api = (line) => {
+    const pr = /repos\/example\/([\w-]+)\/pulls\?.*head=example%3A([^&]+)/.exec(line); if (pr) return { code: 0, stdout: JSON.stringify((answers.pulls || {})[decodeURIComponent(pr[2])] || []) };
     const m = /-X (GET|POST) repos\/example\/([\w-]+)\/actions\/runs(?:\/(\d+)(\/[\w-]+)?)?(?:\?(\S+))?$/.exec(line); if (!m) return { code: 0, stdout: '{"runners":[]}' };
     const [, method, repo, id, act, query] = m; const x = all.get(`${repo}/${id}`), as = (v) => ({ code: 0, stdout: JSON.stringify(v) });
-    if (!id) return as({ workflow_runs: [...all.values()].filter((r) => r.repo === repo && r.status === /status=(\w+)/.exec(query)[1]).map((r) => ({ id: r.id, name: 'ci', created_at: new Date(r.born || Date.now()).toISOString(), run_attempt: r.attempt })) });
+    if (!id) return as({ workflow_runs: [...all.values()].filter((r) => r.repo === repo && r.status === /status=(\w+)/.exec(query)[1]).map((r) => ({ id: r.id, name: 'ci', created_at: new Date(r.born || Date.now()).toISOString(), run_attempt: r.attempt, head_branch: r.branch || '' })) });
     if (method === 'GET' && !act) return as({ status: x.status, conclusion: x.conclusion });
     if (act === '/jobs') return as({ jobs: x.jobs || [{ id: x.id * 10, name: 'verify', workflow_name: 'ci', status: x.status, created_at: new Date(x.at).toISOString(), labels: ['self-hosted', 'corral'] }] });
     log.push(act.slice(1) + ' ' + x.key); if (answers[act + x.key]) return { code: 1, stderr: answers[act + x.key] };
@@ -442,4 +443,15 @@ test('runners: an order cut short is finished later, without running twice what 
 test('runners: a pipeline GitHub refuses to cancel stays; one it refuses to start again is said', async () => {
   plugin.PAUSE = 0; const f = forgeQueue([['app/1'], ['app/2'], ['app/3']], { '/cancelapp/1': 'HTTP 409', '/rerun-failed-jobsapp/2': 'HTTP 403', '/rerunapp/2': 'HTTP 403' });
   const { view } = await plugin.order({ order: 'app/3,app/1,app/2' }, f.corral); assert.deepEqual(f.queue(), ['app/1', 'app/3']); assert.match(view.problems[0], /not started again: app · ci/);
+});
+
+test('runners: the waiting pipelines of merged branches are marked and skipped, the others never', async () => {
+  const day = 86400000, at = (d) => new Date(Date.now() - d * day).toISOString(), born = Date.now() - 2 * day, merged = { state: 'closed', merged_at: at(1) }; const job = (id, status) => ({ id, name: 'j' + id, workflow_name: 'ci', status, created_at: at(2), labels: ['self-hosted', 'corral'] });
+  const make = () => forgeQueue([['app/1', { branch: 'feat/done', born }], ['app/2', { branch: 'feat/open', born }], ['app/3', { branch: 'develop', born }], ['app/4', { branch: 'feat/again', born: Date.now() - day / 2 }], ['app/5', { branch: 'feat/reopened', born }], ['app/6', { branch: 'next', born }], ['app/7', { branch: 'feat/begun', born, status: 'in_progress', jobs: [job(70, 'in_progress'), job(71, 'queued')] }], ['app/8', { branch: 'feat/dropped', born }]],
+    { pulls: { 'feat/done': [merged], 'feat/open': [{ state: 'open' }], develop: [merged], 'feat/again': [merged], 'feat/reopened': [merged, { state: 'open' }], next: [{ ...merged, head: { repo: { default_branch: 'next' } } }], 'feat/begun': [merged], 'feat/dropped': [{ state: 'closed', merged_at: null }] } });
+  const f = make(); const { view } = await plugin.activity({}, f.corral); const marked = view.rows.filter((r) => r.actions?.some((a) => a.command === 'skip')).map((r) => r.move).sort(); assert.deepEqual(marked, ['app/1', 'app/7']); assert.ok(view.actions.some((a) => /merged ones \(2\)/.test(a.label)));
+  await plugin.skip({ run: 'app/2' }, f.corral); assert.deepEqual(f.log, [], 'not merged: refused, whatever is asked');
+  await plugin.skip({ run: 'app/1' }, f.corral); assert.deepEqual(f.log, ['cancel app/1']); await plugin.skip({ run: 'all' }, f.corral); assert.deepEqual(f.log, ['cancel app/1', 'cancel app/7']);
+  const g = make(); const on = (await plugin.skip({ auto: 'yes' }, g.corral)).view; assert.deepEqual(g.log, ['cancel app/1'], 'by itself, only what has not started'); assert.ok(!on.rows.some((r) => r.move === 'app/1')); assert.ok(on.notes.some((n) => /1 skipped/.test(n)));
+  g.log.length = 0; await plugin.skip({ auto: 'no' }, g.corral); assert.deepEqual(g.log, []);
 });
