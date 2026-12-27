@@ -13,7 +13,7 @@
  */
 const how = s => (!s ? '' : s.skip !== undefined ? 'skip: ' + s.skip : s.run !== undefined ? s.run : s.script !== undefined ? s.script + (s.args ? ' ' + s.args : '') : s.use !== undefined ? s.use : '');
 const mode = s => (!s ? '' : ['skip', 'run', 'script', 'use'].find(m => s[m] !== undefined) || '');
-const TOP = ['kind', 'environments', 'runtimes', 'dependencies', 'image', 'env', 'services'];
+const TOP = ['kind', 'environments', 'runtimes', 'gather', 'dependencies', 'image', 'env', 'services'];
 
 /** The editable model of a contract: { top, stages: [{ name, steps, lanes?: { name: { steps } } }] }. */
 function modelOf(contract) {

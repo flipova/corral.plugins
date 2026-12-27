@@ -1,7 +1,7 @@
 {
   "id": "release-flow",
   "name": "Release flow of the ecosystem",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -77,6 +77,17 @@
         "title": "Fill and release",
         "description": "The keys a release lacks: written into the vault, sent to the forge, then the release.",
         "hidden": true
+      },
+      {
+        "id": "prs",
+        "title": "Pull requests in order",
+        "description": "The open pull requests of the ecosystem, in the order of the dependencies, and what each one waits for."
+      },
+      {
+        "id": "merge",
+        "title": "Merge in order",
+        "description": "The pull requests chosen, each after those of the repositories it needs; one that failed because of them is run again.",
+        "hidden": true
       }
     ],
     "actions": [
@@ -91,6 +102,12 @@
         "slot": "fleet",
         "command": "flow",
         "title": "Release flow"
+      },
+      {
+        "id": "home-prs",
+        "slot": "home",
+        "command": "prs",
+        "title": "Pull requests in order"
       }
     ]
   },
@@ -142,11 +159,20 @@
         "prepare": {
           "title": "Remplir et publier",
           "description": "Les clés qui manquent à une release : écrites dans le coffre, envoyées sur la forge, puis la release."
+        },
+        "prs": {
+          "title": "Pull requests dans l'ordre",
+          "description": "Les pull requests ouvertes de l'écosystème, dans l'ordre des dépendances, et ce que chacune attend."
+        },
+        "merge": {
+          "title": "Fusionner dans l'ordre",
+          "description": "Les pull requests choisies, chacune après celles des dépôts dont elle a besoin ; celle qui échouait à cause d'elles est relancée."
         }
       },
       "actions": {
         "rf-releases": "Flow de l’écosystème",
-        "rf-fleet": "Flow de release"
+        "rf-fleet": "Flow de release",
+        "home-prs": "Pull requests dans l'ordre"
       }
     }
   }

@@ -14,6 +14,7 @@
  * filled (straight into the vault, through Corral) or published from there; the release goes on when the reader
  * chooses, complete or not.
  */
+const merging = require('./merge.cjs');
 const { review: reviewOf, forgetGithub } = require('./review.cjs');
 
 const WORKFLOW = 'release.yml';
@@ -273,6 +274,7 @@ function view(p, state, { repo, channel, kind }) {
         { label: state ? 'Resume the run' : 'Release the ecosystem', command: 'run', kind: 'primary', icon: 'rocket', fields: state ? null : fields(channel, kind), args: state ? { channel: state.channel, kind: state.kind } : {}, confirm: state ? `Resume the run on the channel ${state.channel}?` : 'The variables and secrets of every repository are checked first (what is missing is asked once, written into the vault and sent to the forge), then each repository is released as soon as what it needs is delivered, several at once.' },
         state ? { label: 'Forget the run', command: 'reset', args: { channel, kind }, icon: 'x' } : null,
         { label: 'Channel and version', command: 'flow', fields: fields(channel, kind), icon: 'tag' },
+        { label: 'Pull requests in order', command: 'prs', args: {}, icon: 'pr' },
         { label: 'Refresh', command: 'flow', args: { channel, kind, fresh: '1' }, icon: 'refresh' },
         ...(runnerWarning(p.runners) ? [{ label: 'Runners', command: 'runners', args: {}, icon: 'server' }] : []),
       ].filter(Boolean),
@@ -647,4 +649,7 @@ module.exports = {
     return module.exports[ctx.command]({ ...ctx.args, reviewed: '1' }, corral);
   },
 
+  /** The open pull requests of the ecosystem, and their merge in the order of the dependencies (merge.cjs). */
+  prs: (args, corral) => merging.prs(args, corral),
+  merge: (args, corral) => merging.merge(args, corral),
 };

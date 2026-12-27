@@ -33,6 +33,12 @@ The releases of the ecosystem as a flow, in the order of `repos.deps.txt` (see `
   tag has delivered, then starts the next wave. A failed pipeline stops the flow. Progress is kept: a run cut short
   resumes where it stopped (Resume the run), or starts again after Forget the run.
 
+- **Pull requests in order**: the open pull requests of the ecosystem by wave, their checks, and what each one waits
+  for. **Merge the selection in order** merges each one after those of the repositories it needs; one that is red only
+  because of them is run again once they are merged, and one that stays red is left open with what needs it. A draft or
+  a pull request from a fork is never merged. Merged with a merge commit, never squashed: the commits of the branch stay
+  in the default branch, so a lock file of another repository that names one still finds it once the branch is deleted.
+
 - **Review before a release**: releasing a repository, or the ecosystem, first shows the review of its variables and
   secrets for the environment of the channel (from the `environments:` map of `ci/ci.yml`: latest → production, the
   pre-releases → staging). Each key needed by the vault template or read by the pipeline says whether the vault holds a
