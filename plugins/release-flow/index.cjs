@@ -379,7 +379,7 @@ function reviewView(results, ctx) {
       actions: [
         { label: blocking ? `${ctx.label} anyway` : ctx.label, command: ctx.command, kind: blocking ? undefined : 'primary', icon: 'rocket', args: { ...ctx.args, reviewed: '1' }, confirm: blocking ? `${blocking} key(s) are still missing: the pipeline may fail or deliver without them. Release anyway?` : undefined },
         { label: 'Read again', command: 'review', icon: 'refresh', args: { fresh: '1' } },
-        { label: 'Back to the flow', command: 'flow', icon: 'arrow-left', args: { channel: ctx.channel } },
+        { label: 'Back to the flow', back: true, command: 'flow', icon: 'arrow-left', args: { channel: ctx.channel } },
       ],
       foot: 'Names and states only: no value reaches this plugin. Fill writes into the vault through Corral (it asks first); Publish sends the vault to the forge with the review of Corral. A key whose note says "optional" does not block.',
     },
@@ -418,7 +418,7 @@ async function prepare(corral, repos, channel, ctx) {
         { label: `Fill, send to the forge and ${ctx.label.charAt(0).toLowerCase()}${ctx.label.slice(1)}`, command: 'prepare', kind: 'primary', icon: 'rocket',
           fields: ask.map((x, i) => ({ id: `k${i}`, label: `${x.key} · ${x.repo} · ${x.env}${x.note ? ` (${x.note.slice(0, 80)})` : ''}`, type: x.secret ? 'password' : 'text', placeholder: 'empty: released without it' })) },
         { label: 'Release without them', command: ctx.command, icon: 'skip', args: { ...ctx.args, reviewed: '1' }, confirm: `${ask.length} key(s) stay missing: the pipelines that read them may fail or deliver without them.` },
-        { label: 'Back to the flow', command: 'flow', icon: 'arrow-left', args: { channel } },
+        { label: 'Back to the flow', back: true, command: 'flow', icon: 'arrow-left', args: { channel } },
       ],
       foot: 'The values go into the vault through Corral (it asks first), then to the forge by Corral, without being shown; the plugin keeps none of them.',
     },

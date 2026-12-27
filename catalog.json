@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-27T18:40:31.064Z",
+  "updated": "2026-12-27T19:16:25.900Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -34,7 +34,7 @@
     {
       "id": "ci-graph",
       "name": "Pipeline graph",
-      "version": "1.3.2",
+      "version": "1.4.0",
       "description": "Shows ci/ci.yml of a repository as a graph of nodes and wires, and edits it: change how a step runs, choose a sub-workflow of the registry and fill its inputs, add or remove steps, move a step to another track or lane, add a track. Corral checks the result and shows the change before it writes ci/ci.yml; positions of the nodes are kept.",
       "author": "Flipova",
       "engines": {
@@ -48,7 +48,7 @@
         "repo.tools"
       ],
       "path": "plugins/ci-graph",
-      "integrity": "sha256-5VMRV/N4y8w0CsypHImByZhLOG0NZ+aTqx7rfqM0KQ8=",
+      "integrity": "sha256-us1ic63yi7prtOwcfQKMH354L1oYwtSlTON/jMO0m7o=",
       "builtin": true,
       "versions": [
         {
@@ -80,6 +80,11 @@
           "version": "1.3.2",
           "integrity": "sha256-5VMRV/N4y8w0CsypHImByZhLOG0NZ+aTqx7rfqM0KQ8=",
           "date": "2026-12-26"
+        },
+        {
+          "version": "1.4.0",
+          "integrity": "sha256-us1ic63yi7prtOwcfQKMH354L1oYwtSlTON/jMO0m7o=",
+          "date": "2026-12-27"
         }
       ]
     },
@@ -307,6 +312,37 @@
       ]
     },
     {
+      "id": "models",
+      "name": "Models",
+      "version": "1.0.0",
+      "description": "The models a repository trains: one line per model, its last training, and a button to train it where you want: the runner of the pipelines, a server of yours over SSH, Google Colab or Kaggle. Each place is connected once, in a click: the sign-in of Google, a key made for the server, the token of Kaggle. The connections go into the vault, then to the forge. The training runs in the pipeline (ci/lib/model-train), after the checks, and the runner publishes the model.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=4.1.3"
+      },
+      "permissions": [
+        "files",
+        "process",
+        "vault",
+        "forge"
+      ],
+      "slots": [
+        "home",
+        "repo.ci",
+        "repo.tools"
+      ],
+      "path": "plugins/models",
+      "integrity": "sha256-NTZCaayUgBZ/9HG3YpQYHE1cRrDzDuvpXTgc6qnUPBA=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-NTZCaayUgBZ/9HG3YpQYHE1cRrDzDuvpXTgc6qnUPBA=",
+          "date": "2026-12-27"
+        }
+      ]
+    },
+    {
       "id": "organization-studio",
       "name": "Organization Studio",
       "version": "1.0.0",
@@ -366,7 +402,7 @@
     {
       "id": "release-flow",
       "name": "Release flow of the ecosystem",
-      "version": "2.2.1",
+      "version": "2.2.2",
       "description": "The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.",
       "author": "Flipova",
       "engines": {
@@ -385,7 +421,7 @@
         "home"
       ],
       "path": "plugins/release-flow",
-      "integrity": "sha256-vOVDqzVw23nLqkNIUyno34yNpsiU/mVnY6zOxHNA5rs=",
+      "integrity": "sha256-Nt9dIOx4cOeG8RLzy7Af1kDCe50UXbJzgskfs1XF0Yc=",
       "builtin": true,
       "versions": [
         {
@@ -406,6 +442,11 @@
         {
           "version": "2.2.1",
           "integrity": "sha256-vOVDqzVw23nLqkNIUyno34yNpsiU/mVnY6zOxHNA5rs=",
+          "date": "2026-12-27"
+        },
+        {
+          "version": "2.2.2",
+          "integrity": "sha256-Nt9dIOx4cOeG8RLzy7Af1kDCe50UXbJzgskfs1XF0Yc=",
           "date": "2026-12-27"
         }
       ]
