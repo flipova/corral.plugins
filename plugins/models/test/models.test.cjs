@@ -114,6 +114,10 @@ test('a new model: its sheet, its base fixed to a revision, its name in the fami
   const c = lab(); const { view } = await plugin.new({ repo: 'ml', name: 'cabriole', about: 'Tous les jours.', from: 'volte-1.0', base: 'Qwen/Qwen3-1.7B' }, c);
   const text = c.files['/w/ml/configs/cabriole-1.0.yml']; assert.match(text, /^# Cabriole 1\.0 : la fiche complète\.\n# Tous les jours\.\n/); assert.equal(sheet.valueOf(text, 'base_revision'), 'abc'); assert.equal(sheet.valueOf(text, 'grow.layers'), '0'); assert.doesNotMatch(text, /volte/);
   assert.equal(JSON.parse(c.files['/w/ml/flipova_ml/family.json']).models.cabriole.rank, 2); assert.match(view.notes[0], /6 GB/); assert.equal(view.rows.length, 2);
+  // a base that sees: a part of its exercises are pictures, and the family says so
+  const d = lab(); d.files['/w/ml/configs/volte-1.0.yml'] = FULL + 'data:\n  pictures: 0\n'; d.fetchJson = async () => ({ id: 'Qwen/Qwen3-VL-2B-Instruct', sha: 'abc', pipeline_tag: 'image-text-to-text', cardData: { license: 'apache-2.0' } });
+  await plugin.new({ repo: 'ml', name: 'cabriole', from: 'volte-1.0', base: 'Qwen/Qwen3-VL-2B-Instruct' }, d);
+  assert.equal(sheet.valueOf(d.files['/w/ml/configs/cabriole-1.0.yml'], 'data.pictures'), '0.3'); assert.equal(JSON.parse(d.files['/w/ml/flipova_ml/family.json']).models.cabriole.sees, true);
   await assert.rejects(plugin.new({ repo: 'ml', name: 'Volte 2', from: 'volte-1.0', base: 'a/b' }, lab()), /lowercase/);
 });
 

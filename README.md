@@ -42,7 +42,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`forge-settings`](#forge-settings) | Forge settings | 1.1.1 | process | Security of a repository, Protection card; Repositories, toolbar menu |
 | [`git-studio`](#git-studio) | Git Studio | 1.0.0 | process, corral | Repositories, toolbar menu; Tools of a repository |
 | [`github-forge`](#github-forge) | GitHub forge | 1.5.0 | process, vault, forge | Vault, next to Publish |
-| [`models`](#models) | Models | 2.0.0 | files, process, network, vault, forge | Home, quick actions; Pipelines of a repository, contract tab; Tools of a repository |
+| [`models`](#models) | Models | 2.1.0 | files, process, network, vault, forge | Home, quick actions; Pipelines of a repository, contract tab; Tools of a repository |
 | [`organization-studio`](#organization-studio) | Organization Studio | 1.0.0 | organization | Repositories, toolbar menu; Tools of a repository; Home, quick actions |
 | [`oss-tools`](#oss-tools) | Open source tools | 1.0.0 | network, secrets | Tools of a repository; Repositories, toolbar menu; Versions, header |
 | [`release-flow`](#release-flow) | Release flow of the ecosystem | 2.2.2 | process, files, vault, corral, forge | Versions, header; Repositories, toolbar menu; Home, quick actions |
@@ -227,7 +227,7 @@ Publishes only CI-referenced vault keys using Corral's rate-limited GitHub clien
 </details>
 
 <a id="models"></a>
-### Models (`models` 2.0.0)
+### Models (`models` 2.1.0)
 
 A laboratory for the models a repository trains: create a model from an open base, set everything in its sheet, number its versions apart from the releases of the project, train it where you want (the runner of the pipelines, a server of yours over SSH, Google Colab, Kaggle), compare what was published. The repositories that train models are found by themselves. Each place is connected once; the connections go into the vault, then to the forge.
 
@@ -666,7 +666,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `forge-settings` | Forge settings | 1.1.1 | process | Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab. |
 | `git-studio` | Git Studio | 1.0.0 | process, corral | A repository-scoped Git workspace with filtered fleet operations, staging, colored patch previews, branches, history, stashes, tags, reflog recovery, bisect and guarded synchronization. |
 | `github-forge` | GitHub forge | 1.5.0 | process, vault, forge | Publishes only CI-referenced vault keys using Corral's rate-limited GitHub client, with explicit manual overrides via gh. Complete inventories, filtered selection and safe cleanup. |
-| `models` | Models | 2.0.0 | files, process, network, vault, forge | A laboratory for the models a repository trains: create a model from an open base, set everything in its sheet, number its versions apart from the releases of the project, train it where you want (the runner of the pipelines, a server of yours over SSH, Google Colab, Kaggle), compare what was published. The repositories that train models are found by themselves. Each place is connected once; the connections go into the vault, then to the forge. |
+| `models` | Models | 2.1.0 | files, process, network, vault, forge | A laboratory for the models a repository trains: create a model from an open base, set everything in its sheet, number its versions apart from the releases of the project, train it where you want (the runner of the pipelines, a server of yours over SSH, Google Colab, Kaggle), compare what was published. The repositories that train models are found by themselves. Each place is connected once; the connections go into the vault, then to the forge. |
 | `organization-studio` | Organization Studio | 1.0.0 | organization | Multi-forge organization and group members, teams, visible assigned work and pull or merge requests, with confirmed membership management. |
 | `oss-tools` | Open source tools | 1.0.0 | network, secrets | Reads the open source tools of the team for the repositories of the fleet: open errors (GlitchTip or Sentry), availability (Uptime Kuma status page), quality gate (SonarQube), last pipeline (Woodpecker CI). Declares a release in GlitchTip or Sentry. |
 | `release-flow` | Release flow of the ecosystem | 2.2.2 | process, files, vault, corral, forge | The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them. |

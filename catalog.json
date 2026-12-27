@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-27T21:16:21.193Z",
+  "updated": "2026-12-27T21:49:49.601Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -314,7 +314,7 @@
     {
       "id": "models",
       "name": "Models",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "description": "A laboratory for the models a repository trains: create a model from an open base, set everything in its sheet, number its versions apart from the releases of the project, train it where you want (the runner of the pipelines, a server of yours over SSH, Google Colab, Kaggle), compare what was published. The repositories that train models are found by themselves. Each place is connected once; the connections go into the vault, then to the forge.",
       "author": "Flipova",
       "engines": {
@@ -333,7 +333,7 @@
         "repo.tools"
       ],
       "path": "plugins/models",
-      "integrity": "sha256-zkK75RjkOn5rJOJsPcsLblWb8M5wMxhQNIK1C1qKDhs=",
+      "integrity": "sha256-4epcrU0bvu3IpKoMJUN7SS5sxaH+k4C4+Top4FVoYD4=",
       "builtin": true,
       "versions": [
         {
@@ -349,6 +349,11 @@
         {
           "version": "2.0.0",
           "integrity": "sha256-zkK75RjkOn5rJOJsPcsLblWb8M5wMxhQNIK1C1qKDhs=",
+          "date": "2026-12-27"
+        },
+        {
+          "version": "2.1.0",
+          "integrity": "sha256-4epcrU0bvu3IpKoMJUN7SS5sxaH+k4C4+Top4FVoYD4=",
           "date": "2026-12-27"
         }
       ]
