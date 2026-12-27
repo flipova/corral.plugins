@@ -4,7 +4,7 @@
 
 <!-- README.md is written by `npm run sync` from tools/readme.template.md and plugins/: edit the template or the manifests, never README.md (the CI checks it is up to date). -->
 
-The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 20 plugins are available here.
+The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 21 plugins are available here.
 
 - Extension: [flipova/corral](https://github.com/flipova/corral) · documentation: [flipova.github.io/corral](https://flipova.github.io/corral/)
 - This library: each `plugins/<id>` folder is a plugin, `catalog.json` gives their versions and their SHA-256 fingerprint.
@@ -53,6 +53,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`vault-targets`](#vault-targets) | Vault destinations | 1.0.0 | network, vault, secrets | Vault, next to Publish |
 | [`vault-template`](#vault-template) | Vault template | 1.3.1 | files, vault | Vault, next to Publish; Home, quick actions |
 | [`work-accounts`](#work-accounts) | Work Accounts | 1.1.0 | accounts | Repositories, toolbar menu; Tools of a repository; Home, quick actions |
+| [`workflow-files`](#workflow-files) | Workflow files | 1.0.0 | process, forge | Pipelines of a repository, contract tab |
 | [`workflow-runs`](#workflow-runs) | Runs on the forge | 1.1.1 | process, forge | Pipelines of a repository, contract tab; Tools of a repository; Repositories, toolbar menu |
 
 ## Using a plugin
@@ -412,6 +413,21 @@ Multi-forge work profiles with verified credentials, explicit API switching, acc
 
 </details>
 
+<a id="workflow-files"></a>
+### Workflow files (`workflow-files` 1.0.0)
+
+The workflow files of a repository beside what its forge has registered: the files of the default branch, those the forge does not read, and the workflows whose file is gone but that stay listed because of their runs. Deletes files (pull request, or commit on the default branch) and the runs that go with them, one by one or by selection. GitHub, GitLab, Gitea and Forgejo. Each deletion is confirmed with the exact list; a run in progress is never deleted.
+
+- **Permissions**: `process` (run programs and open terminals), `forge` (use the forge of the fleet: names of the CI secrets and variables, publishing from the vault and deleting (asked each time), CI runs).
+- **Where**: **Workflow files** in Pipelines of a repository, contract tab.
+- **Files**: [plugins/workflow-files](plugins/workflow-files) · [README](plugins/workflow-files/README.md)
+
+<details><summary>Commands</summary>
+
+- `files` **Workflow files**: The files, what the forge has registered, their runs, and what to delete.
+
+</details>
+
 <a id="workflow-runs"></a>
 ### Runs on the forge (`workflow-runs` 1.1.1)
 
@@ -639,6 +655,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `vault-targets` | Vault destinations | 1.0.0 | network, vault, secrets | Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen. |
 | `vault-template` | Vault template | 1.3.1 | files, vault | Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value. |
 | `work-accounts` | Work Accounts | 1.1.0 | accounts | Multi-forge work profiles with verified credentials, explicit API switching, access and quota checks and repository-local Git identities. |
+| `workflow-files` | Workflow files | 1.0.0 | process, forge | The workflow files of a repository beside what its forge has registered: the files of the default branch, those the forge does not read, and the workflows whose file is gone but that stay listed because of their runs. Deletes files (pull request, or commit on the default branch) and the runs that go with them, one by one or by selection. GitHub, GitLab, Gitea and Forgejo. Each deletion is confirmed with the exact list; a run in progress is never deleted. |
 | `workflow-runs` | Runs on the forge | 1.1.1 | process, forge | The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. Through Corral's forge client: GitHub, GitLab, Gitea and Forgejo, with the token of Corral; with an older Corral, gh and glab. A run in progress is never deleted. |
 <!-- /corral:plugins -->
 
