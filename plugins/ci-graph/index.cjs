@@ -63,6 +63,7 @@ function build(model, catalog, problems = []) {
     });
     previous = [...new Set(previous)];
   });
+  const checked = previous;
   // the security job: after every check, before the first delivery
   const security = sorted(model.stages[0].steps).filter(([id]) => stageOf(id) === 'security');
   if (security.length) {
@@ -84,6 +85,9 @@ function build(model, catalog, problems = []) {
   });
   const docs = model.stages[0].steps?.docs;
   if (docs) { groups.push({ id: 'docs', label: 'documentation', at: { stage: 0, lane: null, area: 'docs' } }); const n = stepNode('docs/', 'docs', docs, 'docs', { stage: 0, lane: null, own: 'stage' }); wire(previous, n); previous = [n]; }
+  // the training of a model: after the checks, by hand, beside the release
+  const train = model.stages[0].steps?.train;
+  if (train) { groups.push({ id: 'train', label: 'model, by hand', at: { stage: 0, lane: null, area: 'train' } }); wire(checked, stepNode('train/', 'train', train, 'train', { stage: 0, lane: null, own: 'stage' })); }
   const end = node('end', 'released', { kind: 'end', group: 'end', detail: { what: 'The version is published.' } });
   groups.push({ id: 'end', label: '' });
   wire(previous, end);

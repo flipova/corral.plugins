@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const plugin = require('../index.cjs');
 const { fakeCorral } = require('../../../tools/fake-corral.cjs');
 
-const steps = [['access', 'verify'], ['install', 'verify'], ['test', 'verify'], ['build', 'verify'], ['sast', 'security'], ['pentest', 'security'], ['deliver', 'deliver'], ['docs', 'docs']].map(([id, stage]) => ({ id, stage, label: id, blocking: true }));
+const steps = [['access', 'verify'], ['install', 'verify'], ['test', 'verify'], ['build', 'verify'], ['sast', 'security'], ['pentest', 'security'], ['deliver', 'deliver'], ['docs', 'docs'], ['train', 'train']].map(([id, stage]) => ({ id, stage, label: id, blocking: true }));
 const contract = () => ({ version: 3, stages: [
   { name: 'web', steps: { deliver: { use: 'ci/lib/x' }, test: { run: 't' }, install: { run: 'i' }, sast: { use: 'ci/lib/s' }, pentest: { use: 'ci/lib/own' }, docs: { run: 'd' } } },
   { name: 'mobile', steps: { install: { run: 'i' }, deliver: { skip: 'lanes' } }, lanes: { ios: { steps: { build: { run: 'b' }, deliver: { run: 'x' } } }, android: { steps: {} } } },
@@ -45,4 +45,10 @@ test('what cannot be drawn is said; the problems of an edited model come from th
   assert.match(r.view.nodes.find(n => n.id === 'g/web/-/test').sub, /to fix/); assert.equal(r.view.dirty, true);
   r = await plugin.graph({ repo: 'app' }, corralOf({ contract: { version: 3, stages: [{ name: 'main', steps: { deliver: { skip: 'x' } } }] } }));
   assert.deepEqual(r.view.edges, [['trigger', 'g/main/-/deliver'], ['g/main/-/deliver', 'end']]);
+});
+
+test('the training of a model: after the checks, by hand, the release does not wait for it', async () => {
+  const { view: g } = await plugin.graph({ repo: 'ml' }, corralOf({ contract: { version: 3, stages: [{ name: 'main', steps: { test: { run: 't' }, train: { use: 'ci/lib/model-train' }, deliver: { skip: 'x' } } }] } }));
+  assert.deepEqual(g.edges, [['trigger', 'g/main/-/test'], ['g/main/-/test', 'g/main/-/deliver'], ['g/main/-/test', 'train/train'], ['g/main/-/deliver', 'end']]);
+  assert.equal(g.nodes.find((n) => n.id === 'train/train').sub, 'model-train');
 });
