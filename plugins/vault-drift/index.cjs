@@ -42,6 +42,8 @@ const suffix = (name) => name.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
 const ends = () => names().map(suffix).sort((a, b) => b.length - a.length).join('|');
 const listed = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);
 const DAY = 86400000;
+/** How long, in seconds, what the forge said is enough: an action re-reads the repository it changed, not the others (Corral forgets a repository as soon as it changes one of its keys). */
+const KEPT = 600;
 const refId = (level, environment, key, kind) => JSON.stringify([level, environment || '', key, kind]);
 const rowId = x => encodeURIComponent(JSON.stringify([x.repo, x.env, x.level, x.key, x.kind, x.state, x.at?.level, x.at?.environment, x.at?.kind, x.updated || '']));
 const safeRemove = x => ['extra', 'duplicate', 'unused', 'unread'].includes(x.state) && !x.relevant && x.at && ['repository', 'environment', 'dependabot'].includes(x.at.level);
@@ -111,8 +113,8 @@ async function namedIn(corral, dir) {
 }
 
 /** What the forge holds for one repository: { 'repository::KEY': { level, environment, key, kind, updated, value? }, 'environment:production:KEY', 'dependabot::KEY', 'organization::KEY' }. */
-async function published(corral, repo) {
-  const r = await corral.forge.keys(repo);
+async function published(corral, repo, { fresh = true } = {}) {
+  const r = await corral.forge.keys(repo, { maxAge: fresh ? 0 : KEPT });
   const found = {};
   for (const x of r.keys || []) found[refId(x.level, x.environment, x.key, x.kind)] = { level: x.level, environment: x.environment || '', key: x.key, kind: x.kind, updated: x.updated || '', value: x.kind === 'variable' ? x.value : undefined };
   return { found, problems: r.problems || [], label: r.label || 'the forge', kind: r.kind };
@@ -413,7 +415,7 @@ const RANK = { filled: 0, empty: 1, absent: 2 };
 const VAULT = { filled: 'filled', empty: 'empty (no value)', absent: 'absent' };
 
 /** The screen, from what was read on the forge (`table`) and what was searched in the code (`searched`). Nothing is read here. */
-async function show(table, searched, corral) {
+async function show(table, searched, corral, { keep = true } = {}) {
     const { last, staleDays, fleet, facts, skipped, problems } = table, { repo, view = '' } = last;
     // a Corral that keeps the place of a key: the line per key
     const canPlace = typeof corral.vault.place === 'function';
@@ -469,7 +471,7 @@ async function show(table, searched, corral) {
     // what nothing reads: extras, duplicates no job reads, keys of an environment no pipeline runs in
     const records = unique(all.map(x => ({ id: rowId(x), repo: x.repo, key: x.key, env: x.env, scope: x.scope, kind: x.kind, at: x.at, state: x.state, vault: x.vault, removable: !!(x.complete && safeRemove(x)), toSearch: !!(x.complete && x.at && ['extra', 'unread'].includes(x.state)), publishable: !!(x.complete && publishable(x)), fillable: !!(x.complete && fillable(x)) })), x => x.id);
     const lines = keysView ? keyRows(all, facts, fleet, code, canPlace, canScan) : null;
-    await corral.storage.set('selection', { last, rows: records, ...(lines ? { groups: lines.groups } : {}) });
+    if (keep) await corral.storage.set('selection', { last, rows: records, ...(lines ? { groups: lines.groups } : {}) });
     const count = (s) => all.filter((x) => x.state === s).length;
     const tabs = canPlace ? [{ label: 'One line per key', icon: 'key', navigation: true, active: keysView, command: 'check', args: { repo: repo || '', view: 'keys' } }, { label: 'Every copy', icon: 'layers', navigation: true, active: !keysView, command: 'check', args: { repo: repo || '', view: 'copies' } }] : [];
     const result = {
@@ -491,7 +493,7 @@ async function show(table, searched, corral) {
         empty: 'Nothing to compare: no cloned repository of the fleet.',
         actions: [
           ...tabs,
-          { label: 'Read again', icon: 'refresh', command: 'check', args: { ...(repo ? { repo } : {}), ...(view ? { view } : {}) } },
+          { label: 'Read again', icon: 'refresh', command: 'check', args: { ...(repo ? { repo } : {}), ...(view ? { view } : {}), fresh: 'yes' }, title: 'What the forge said is kept ten minutes, and read again for a repository as soon as one of its keys is changed from here. This reads everything now.' },
           ...(canScan ? [{ label: 'Search the selection in the code', icon: 'search', command: 'scan', selection: true, title: 'Each ticked key, searched in the code of its own repository.' }, { label: 'Search everything in the code', icon: 'search', command: 'scan', args: {}, title: 'Every key of the table, each in the code of its own repository. The forge is not read again.' }] : []),
           { label: 'Delete selected candidates', icon: 'trash', kind: 'danger', command: 'cleanup', selection: true, title: 'Only selected removable extras, duplicates, unused environments and keys their repository does not use (its code is searched just before); keys the code uses, organization or incomplete scans are kept.' },
           { label: 'Publish selection', icon: 'upload', command: 'publish-selected', selection: true, title: 'Publish selected filled keys needing publication, grouped by repository and environment.' },
@@ -517,53 +519,67 @@ module.exports = {
   drift, published, vaultState, keyRows, goesOf, PLACES, placeOf, workflowsOf, environmentsOf, readsOf,
 
   /** The table: every repository of the fleet on its forge (or the one given). view: `keys`, a line per key (default), or `copies`, a line per copy. */
-  async check({ repo, view = '' } = {}, corral) {
+  async check({ repo, view = '', fresh = '' } = {}, corral) {
     needForge(corral);
     const staleDays = Number(await corral.env('DRIFT_STALE_DAYS')) || 180;
     const last = { repo: repo || '', ...(view ? { view } : {}) };
+    const [before, code, fleet, inventory] = await Promise.all([corral.storage.get('table'), corral.storage.get('code').then((x) => x || {}), corral.fleet().then((l) => l.filter((r) => r.cloned && r.enabled !== false && (!repo || r.name === repo))), corral.vault.inventory()]);
     await corral.storage.set('last', last);
-    const fleet = (await corral.fleet()).filter((r) => r.cloned && r.enabled !== false && (!repo || r.name === repo));
-    const inventory = await corral.vault.inventory();
     const shared = new Set((inventory.find((s) => s.scope === 'shared')?.keys || []).map((k) => k.key));
+    // what is known is shown at once; each repository takes its place in the table as soon as it is read
+    const parts = new Map(), known = before?.fleet?.length ? new Map(fleet.filter((r) => before.facts?.[r.name]).map((r) => [r.name, { repo: r.name, rows: before.rows.filter((x) => x.repo === r.name), facts: before.facts[r.name], problems: [], complete: false, old: true }])) : new Map();
+    const table = () => {
+      const results = fleet.map((r) => parts.get(r.name) || known.get(r.name)).filter(Boolean);
+      return {
+        last, staleDays, rows: results.flatMap((x) => (x.rows || []).map((r) => (x.old ? { ...r, complete: false } : r))), fleet: fleet.map((r) => ({ name: r.name })),
+        facts: Object.fromEntries(results.filter((x) => x.facts).map((x) => [x.repo, x.facts])),
+        skipped: results.filter((x) => x.skipped || x.error).map((x) => `${x.repo}: ${x.skipped || x.error}`),
+        problems: results.flatMap((x) => [...(x.problems || []).map((p) => `${x.repo}: ${p}`), ...(x.rows && !x.complete && !x.old ? [`${x.repo}: incomplete scan, changes disabled`] : [])]),
+      };
+    };
+    let drawing = Promise.resolve(), wanted = false;
+    const draw = () => { if (!corral.show || wanted) return; wanted = true; drawing = drawing.then(async () => { wanted = false; const v = (await show(table(), code, corral, { keep: false })).view; await corral.show({ ...v, line: parts.size < fleet.length ? `${parts.size} of ${fleet.length} repositories read` : '' }); }).catch(() => {}); };
+    if (known.size) draw();
     await corral.out(`Reading the forge for ${fleet.length} repositories…`, 'dim');
-    const results = await pool(fleet, 4, async (r) => {
+    await pool(fleet, 4, async (r) => {
+      const part = await readOne(r).catch((e) => ({ repo: r.name, error: e.message }));
+      parts.set(r.name, part);
+      if (parts.size < fleet.length) draw();
+    });
+    async function readOne(r) {
       const info = await corral.forge.info(r.name).catch((e) => ({ error: e.message }));
       if (info.error) return { repo: r.name, skipped: info.error };
-      const slug = `${info.org}/${info.repo}`;
-      const plans = {};
-      for (const env of ENVS) {
-        plans[env] = await corral.vault.targets(r.name, env).catch(() => null);
-        if (info.kind === 'github' && plans[env]) { plans[env].entries = (plans[env].entries || []).filter(e => e.referenced !== false); plans[env].conflicts = (plans[env].conflicts || []).filter(c => c.referenced !== false); }
-      }
-      const [{ found, problems }, texts, named] = await Promise.all([published(corral, r.name), workflowsOf(corral, r.dir).catch(() => []), namedIn(corral, r.dir)]);
+      const slug = `${info.org}/${info.repo}`, plans = {};
+      await Promise.all(ENVS.map(async (env) => {
+        const plan = plans[env] = await corral.vault.targets(r.name, env).catch(() => null);
+        if (info.kind === 'github' && plan) { plan.entries = (plan.entries || []).filter((e) => e.referenced !== false); plan.conflicts = (plan.conflicts || []).filter((c) => c.referenced !== false); }
+      }));
+      const [{ found, problems }, texts, named] = await Promise.all([published(corral, r.name, { fresh: !!fresh }), workflowsOf(corral, r.dir).catch(() => []), namedIn(corral, r.dir)]);
       const inVault = new Set([...shared, ...(inventory.find((s) => s.scope === r.name)?.keys || []).map((k) => k.key)]);
+      const complete = ENVS.every((e) => plans[e]) && !problems.length;
       const rows = drift({ repo: r.name, slug, plans, found, inVault, used: await environmentsOf(corral, r.dir, texts).catch(() => null), reads: readsOf(texts, info.kind), named, settings: info.settings, staleDays });
-      return { repo: r.name, complete: ENVS.every(e => plans[e]) && !problems.length, rows, problems, facts: { kind: info.kind, label: info.label, plans, org: { allowed: !!info.orgLevel, why: info.orgWhy || '' } } };
-    });
-    const all = results.flatMap((x) => (x.rows || []).map(r => ({ ...r, complete: x.complete })));
-    // variables: their value on the forge against the vault, compared by Corral (no value comes back)
-    const compares = all.filter((x) => x.compare);
-    if (compares.length) {
-      const states = await corral.vault.compare(compares.map((x) => x.compare)).catch(() => []);
-      compares.forEach((x, i) => { if (states[i]?.state === 'different') x.state = 'different'; });
+      // variables: their value on the forge against the vault, compared by Corral (no value comes back)
+      const compares = rows.filter((x) => x.compare);
+      if (compares.length) {
+        const states = await corral.vault.compare(compares.map((x) => x.compare)).catch(() => []);
+        compares.forEach((x, i) => { if (states[i]?.state === 'different') x.state = 'different'; });
+      }
+      for (const x of rows) {
+        delete x.compare;
+        x.complete = complete;
+        // a copy outside the plan: the environment it stands in, or the best state over the environments at the repository level
+        const envs = x.env ? [x.env] : x.state === 'unread' ? (x.at?.environment ? ENVS.filter((e) => ENV_OF[e] === x.at.environment) : ENVS) : [];
+        const v = envs.map((e) => vaultState(inventory, x.repo, x.key, e)).sort((a, b) => RANK[a.state] - RANK[b.state])[0] || null;
+        x.vault = v?.state || '';
+        x.scope = v?.scope || x.repo;
+      }
+      return { repo: r.name, complete, rows, problems, facts: { kind: info.kind, label: info.label, plans, org: { allowed: !!info.orgLevel, why: info.orgWhy || '' } } };
     }
-    for (const x of all) {
-      delete x.compare;
-      // a copy outside the plan: the environment it stands in, or the best state over the environments at the repository level
-      const envs = x.env ? [x.env] : x.state === 'unread' ? (x.at?.environment ? ENVS.filter(e => ENV_OF[e] === x.at.environment) : ENVS) : [];
-      const v = envs.map(e => vaultState(inventory, x.repo, x.key, e)).sort((a, b) => RANK[a.state] - RANK[b.state])[0] || null;
-      x.vault = v?.state || '';
-      x.scope = v?.scope || x.repo;
-    }
-    const table = {
-      last, staleDays, rows: all, fleet: fleet.map((r) => ({ name: r.name })),
-      facts: Object.fromEntries(results.filter((x) => x.facts).map((x) => [x.repo, x.facts])),
-      skipped: results.map((x, i) => (x.skipped || x.error ? `${fleet[i].name}: ${x.skipped || x.error}` : '')).filter(Boolean),
-      problems: results.flatMap((x) => [...(x.problems || []).map((p) => `${x.repo}: ${p}`), ...(x.rows && !x.complete ? [`${x.repo}: incomplete scan, changes disabled`] : [])]),
-    };
+    await drawing;
+    const done = table();
     // kept (without a value), so that a search in the code does not read the forge again
-    await corral.storage.set('table', table);
-    return show(table, (await corral.storage.get('code')) || {}, corral);
+    await corral.storage.set('table', done);
+    return show(done, code, corral);
   },
 
   /** On request: where the code of a repository uses its keys. One key ({ repo, key }), the ticked rows ({ ids }) or everything. */
@@ -670,7 +686,7 @@ module.exports = {
     needForge(corral);
     const { rows, last } = await selected(args, corral);
     const wanted = new Set(rows.filter(x => x.removable || x.toSearch).map(x => x.id));
-    await module.exports.check(last, corral);
+    await module.exports.check({ ...last, fresh: 'yes' }, corral);
     // what no pipeline reads is searched now in the code of its repository: an older search does not decide
     const targets = {};
     for (const x of rows) if (x.toSearch) (targets[x.repo] ||= []).push(x.key);

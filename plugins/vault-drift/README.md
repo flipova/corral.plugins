@@ -124,3 +124,7 @@ by repository and vault environment; Corral reviews each batch. Copying reads av
 are declared to fill, because a forge never returns them. Existing vault values remain intact. Filter-scoped
 selection (hidden picks automatically discarded) needs the updated Corral table renderer; with older Corral,
 clear previous selections before changing filters. Limits: 200 deletions or 500 vault entries per batch.
+
+## Read once
+
+The table opens with what was known and fills in, repository by repository. What the forge said is kept ten minutes; an action (publish, delete, place) reads again only the repository it changed. A key changed on the forge itself is seen with **Read again**. The cleaning always reads the forge first.

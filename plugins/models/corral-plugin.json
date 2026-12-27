@@ -1,16 +1,17 @@
 {
   "id": "models",
   "name": "Models",
-  "version": "1.0.1",
-  "description": "The models a repository trains: one line per model, its last training, and a button to train it where you want: the runner of the pipelines, a server of yours over SSH, Google Colab or Kaggle. Each place is connected once, in a click: the sign-in of Google, a key made for the server, the token of Kaggle. The connections go into the vault, then to the forge. The training runs in the pipeline (ci/lib/model-train), after the checks, and the runner publishes the model.",
+  "version": "2.0.0",
+  "description": "A laboratory for the models a repository trains: create a model from an open base, set everything in its sheet, number its versions apart from the releases of the project, train it where you want (the runner of the pipelines, a server of yours over SSH, Google Colab, Kaggle), compare what was published. The repositories that train models are found by themselves. Each place is connected once; the connections go into the vault, then to the forge.",
   "author": "Flipova",
   "main": "index.cjs",
   "engines": {
-    "corral": ">=4.1.2"
+    "corral": ">=4.1.3"
   },
   "permissions": [
     "files",
     "process",
+    "network",
     "vault",
     "forge"
   ],
@@ -19,7 +20,31 @@
       {
         "id": "models",
         "title": "Models",
-        "description": "The models of a repository, or of the fleet: train, follow, connect a machine.",
+        "description": "The models of a repository, or of the fleet: create, set, train, follow.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "versions",
+        "title": "Versions of the models",
+        "description": "Every published version, its measures and its state.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "machines",
+        "title": "Machines of the trainings",
+        "description": "Where to train, and what is connected.",
         "args": [
           {
             "id": "repo",
@@ -70,6 +95,179 @@
             "id": "minutes",
             "label": "Minutes of learning",
             "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "new",
+        "title": "New model",
+        "description": "A complete sheet, from an open base.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "name",
+            "label": "Name",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "about",
+            "label": "What it is for",
+            "type": "text"
+          },
+          {
+            "id": "from",
+            "label": "Settings of",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "base",
+            "label": "Base on Hugging Face",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "version",
+        "title": "New version of a model",
+        "description": "Numbered by what changes: a correction, other settings, another base.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "model",
+            "label": "Model",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "kind",
+            "label": "What changes",
+            "type": "select",
+            "required": true,
+            "options": [
+              "fix",
+              "settings",
+              "base"
+            ]
+          },
+          {
+            "id": "base",
+            "label": "Another base",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "settings",
+        "title": "Settings of a model",
+        "description": "Every setting of its sheet, with what it does.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "model",
+            "label": "Model",
+            "type": "text",
+            "required": true
+          }
+        ]
+      },
+      {
+        "id": "set",
+        "title": "Change a setting",
+        "description": "Writes it in the sheet.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "model",
+            "label": "Model",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "path",
+            "label": "Setting",
+            "type": "text"
+          },
+          {
+            "id": "value",
+            "label": "Value",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "state",
+        "title": "State of a version",
+        "description": "Stable or retired, in the family.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "model",
+            "label": "Model",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "version",
+            "label": "Version",
+            "type": "text",
+            "required": true
+          },
+          {
+            "id": "state",
+            "label": "State",
+            "type": "select",
+            "required": true,
+            "options": [
+              "stable",
+              "retired"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "send",
+        "title": "Send the sheets",
+        "description": "Commits the changed sheets alone, on a branch.",
+        "hidden": true,
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository",
+            "type": "text",
+            "required": true
           }
         ]
       },
@@ -159,11 +357,11 @@
   "l10n": {
     "fr": {
       "name": "Modèles",
-      "description": "Les modèles qu’un dépôt entraîne : une ligne par modèle, son dernier entraînement, et un bouton pour l’entraîner où vous voulez : le runner des pipelines, un serveur à vous par SSH, Google Colab ou Kaggle. Chaque endroit se connecte une fois, en un clic : la connexion Google, une clé faite pour le serveur, le jeton de Kaggle. Les connexions vont dans le coffre, puis sur la forge. L’entraînement tourne dans le pipeline (ci/lib/model-train), après les vérifications, et le runner publie le modèle.",
+      "description": "Un laboratoire pour les modèles qu’un dépôt entraîne : créer un modèle à partir d’une base ouverte, tout régler dans sa fiche, numéroter ses versions à part de celles du projet, l’entraîner où vous voulez (le runner des pipelines, un serveur à vous par SSH, Google Colab, Kaggle), comparer ce qui est publié. Les dépôts qui entraînent des modèles sont trouvés tout seuls. Chaque endroit se connecte une fois ; les connexions vont dans le coffre, puis sur la forge.",
       "commands": {
         "models": {
           "title": "Modèles",
-          "description": "Les modèles d’un dépôt, ou de la flotte : entraîner, suivre, connecter une machine.",
+          "description": "Les modèles d’un dépôt, ou de la flotte : créer, régler, entraîner, suivre.",
           "args": {
             "repo": "Dépôt"
           }
@@ -202,6 +400,76 @@
             "repo": "Dépôt",
             "host": "utilisateur@machine",
             "port": "Port SSH"
+          }
+        },
+        "versions": {
+          "title": "Versions des modèles",
+          "description": "Chaque version publiée, ses mesures et son état.",
+          "args": {
+            "repo": "Dépôt"
+          }
+        },
+        "machines": {
+          "title": "Machines des entraînements",
+          "description": "Où entraîner, et ce qui est connecté.",
+          "args": {
+            "repo": "Dépôt"
+          }
+        },
+        "new": {
+          "title": "Nouveau modèle",
+          "description": "Une fiche complète, à partir d’une base ouverte.",
+          "args": {
+            "repo": "Dépôt",
+            "name": "Nom",
+            "about": "À quoi il sert",
+            "from": "Réglages de",
+            "base": "Base sur Hugging Face"
+          }
+        },
+        "version": {
+          "title": "Nouvelle version d’un modèle",
+          "description": "Numérotée selon ce qui change : une correction, d’autres réglages, une autre base.",
+          "args": {
+            "repo": "Dépôt",
+            "model": "Modèle",
+            "kind": "Ce qui change",
+            "base": "Autre base"
+          }
+        },
+        "settings": {
+          "title": "Réglages d’un modèle",
+          "description": "Chaque réglage de sa fiche, avec ce qu’il fait.",
+          "args": {
+            "repo": "Dépôt",
+            "model": "Modèle"
+          }
+        },
+        "set": {
+          "title": "Changer un réglage",
+          "description": "L’écrit dans la fiche.",
+          "args": {
+            "repo": "Dépôt",
+            "model": "Modèle",
+            "path": "Réglage",
+            "value": "Valeur"
+          }
+        },
+        "state": {
+          "title": "État d’une version",
+          "description": "Stable ou retirée, dans la famille.",
+          "args": {
+            "repo": "Dépôt",
+            "model": "Modèle",
+            "version": "Version",
+            "state": "État"
+          }
+        },
+        "send": {
+          "title": "Envoyer les fiches",
+          "description": "Commite les fiches changées seules, sur une branche.",
+          "args": {
+            "repo": "Dépôt"
           }
         }
       },
