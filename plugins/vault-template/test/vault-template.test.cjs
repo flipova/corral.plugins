@@ -85,3 +85,9 @@ test('vault-template: filters by state and repository, and fills a line from ano
   await plugin.copy({ ids: 'shared|CLOUDFLARE_API_TOKEN', source: 'site|VITE_SUPABASE_URL' }, corral);
   assert.deepEqual(filled.map((e) => `${e.env}<-${e.from.env}`), ['staging<-staging', 'prod<-prod']);
 });
+
+test('vault-template: the scan leaves the exceptions out, keeps the places, and adds a reader to a shared key', () => {
+  const t = { keep: { 'CORRAL_*': '', NODE_VERSION: '' }, shared: { ORG_READ_TOKEN: { envs: ['staging', 'prod'], secret: true, place: 'repository', repos: ['app'] } }, repos: { api: { A: { envs: ['prod'], place: 'vault' } } } };
+  const n = plugin.merge(t, [{ key: 'CORRAL_RUNS_ON', repo: 'api' }, { key: 'NODE_VERSION', repo: 'api' }, { key: 'ORG_READ_TOKEN', repo: 'site', secret: true, ci: true }, { key: 'ORG_READ_TOKEN', repo: 'docs', secret: true }, { key: 'A', repo: 'api', envs: ['prod'] }]);
+  assert.equal(n, 1); assert.deepEqual(t.shared.ORG_READ_TOKEN.repos, ['app', 'site']); assert.deepEqual(t.repos, { api: { A: { envs: ['prod'], place: 'vault' } } });
+});

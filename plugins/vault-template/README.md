@@ -15,6 +15,7 @@ Every key each repository needs, per environment, in one template without values
 - **Copies**: the value is read and written inside the vault by Corral; the plugin only sees key names.
 - **Permissions**: files (the template, the repositories), vault (key names, and keys to fill without values).
 - **Shared keys**: one value for the organization (Cloudflare, the tokens of the organization, DeepL) goes to `shared`; every other key to its repository.
+- **Where each key goes** (`place`, `from`, `repos`, `keep`): described with *Vault and forge*, which applies it. The scan never changes a place, leaves the exceptions out, and adds a repository to the list of a shared key its contract reads. A new key has no place: *Vault and forge* asks for it.
 - **Links**: `sources.json` (exact name, or a rule like `*_SUPABASE_URL`).
 
 The values are typed in the form of each line, or later in the Vault screen of Corral, where each key to fill shows its note and a link to the page where it is created (the link button of a line opens it in the browser).
