@@ -29,6 +29,21 @@ test('vault-drift: missing, elsewhere, not in the vault, extra and stale', () =>
   assert.ok(rows.find((r) => r.key === 'VITE_SUPABASE_URL' && r.compare).compare.value === 'https://x');
 });
 
+test('vault-drift: the copy of one environment is never offered to the other', async () => {
+  const entry = { key: 'CORRAL_VSCODE_REGISTRIES', secret: false, level: 'environment', environment: 'production' };
+  const prod = { level: 'environment', environment: 'production', key: entry.key, kind: 'variable', updated: '2026-12-23T00:00:00Z', value: 'marketplace' };
+  const missing = [{ key: entry.key, kind: 'variable' }];
+  const run = (plans, found, used) => plugin.drift({ repo: 'corral', slug: 'flipova/corral', plans, found: Object.fromEntries(found.map((f, i) => [i, f])), inVault: new Set(), used, now: NOW }).map(r => [r.env, r.level, r.state, r.detail || '']);
+  // in the vault for prod, on the forge in production, no pipeline in staging: one line, published
+  assert.deepEqual(run({ staging: { entries: [], missing }, prod: { entries: [entry], missing: [] } }, [prod], ['production', 'github-pages']), [['prod', 'environment production', 'published', '']]);
+  // pipelines in both: staging has nothing, and the copy of production is not its own
+  assert.deepEqual(run({ staging: { entries: [], missing }, prod: { entries: [entry], missing: [] } }, [prod], ['staging', 'production']), [['staging', '', 'novault', 'nowhere'], ['prod', 'environment production', 'published', '']]);
+  // in no vault: the copy of production goes to prod
+  assert.deepEqual(run({ staging: { entries: [], missing }, prod: { entries: [], missing } }, [prod], ['production']), [['prod', 'environment production', 'novault', 'on the forge only']]);
+  assert.deepEqual(run({ staging: { entries: [], missing }, prod: { entries: [], missing } }, [prod], null).at(-1), ['prod', 'environment production', 'novault', 'on the forge only']);
+  await assert.rejects(plugin.import({ repo: 'corral', key: entry.key, env: 'staging', level: 'environment', environment: 'production' }, fakeCorral({ fleet: [] })), /does not go into staging/);
+});
+
 test('vault-drift: check reads the forge through Corral and marks a variable whose value differs', async () => {
   const corral = fakeCorral({ fleet: [{ name: 'site', dir: '/w/site', cloned: true, enabled: true }], forge: { keys: { site: [{ level: 'repository', environment: '', key: 'VITE_SUPABASE_URL', kind: 'variable', value: 'https://old', updated: '2026-12-01T00:00:00Z' }] } } });
   corral.vault.targets = async (repo, env) => ({ entries: [{ key: 'VITE_SUPABASE_URL', secret: false, level: 'repository', environment: '' }], missing: [] });
@@ -111,12 +126,12 @@ test('vault-drift: a key only the forge holds is copied into the vault (a variab
   const written = [];
   corral.vault.fill = async (e) => { written.push(...e); return { set: e, pending: [], kept: [] }; };
   const { view } = await plugin.check({}, corral);
-  const copy = (key) => view.rows.find((r) => r.cells.key === key && r.cells.env === 'staging').actions.find((a) => a.command === 'import');
+  const copy = (key) => view.rows.find((r) => r.cells.key === key && r.cells.env === (key === 'APP_URL' ? 'prod' : 'staging')).actions.find((a) => a.command === 'import');
   assert.ok(!copy('APP_URL').fields, 'a variable needs nothing typed');
   assert.equal(copy('API_TOKEN').fields[0].type, 'password');
   await plugin.import(copy('APP_URL').args, corral);
   await plugin.import({ ...copy('API_TOKEN').args, value: ' s3cr3t ' }, corral);
-  assert.deepEqual(written, [{ scope: 'site', key: 'APP_URL', env: 'staging', value: 'https://app.flipova.fr', secret: false }, { scope: 'site', key: 'API_TOKEN', env: 'staging', value: 's3cr3t', secret: true }]);
+  assert.deepEqual(written, [{ scope: 'site', key: 'APP_URL', env: 'prod', value: 'https://app.flipova.fr', secret: false }, { scope: 'site', key: 'API_TOKEN', env: 'staging', value: 's3cr3t', secret: true }]);
 });
 
 test('filter-selected cleanup deletes only selected safe candidates, rejects empty and stale selection', async () => {

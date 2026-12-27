@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-27T07:18:44.148Z",
+  "updated": "2026-12-27T11:16:24.874Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -532,7 +532,7 @@
     {
       "id": "vault-drift",
       "name": "Vault and forge",
-      "version": "2.6.0",
+      "version": "2.6.1",
       "description": "Compares the vault with what is really published on the forge of each repository, GitHub, GitLab, Gitea or Forgejo (secrets and variables of the repository, of its environments, of Dependabot and of the organization): missing, not at its level, different value, read by the workflows but not in the vault, duplicate (and whether the copy is read at all), in an environment no pipeline runs in, not read by the pipelines (with the place where the code uses it), extra, published long ago. Beside each key, its state in the vault (filled, empty, absent); the cleaning previews removable candidates, publishes selected keys, and fills the vault from the table. Filter and select rows to delete eligible candidates, publish keys or copy/declare missing vault entries in batches.",
       "author": "Flipova",
       "engines": {
@@ -549,7 +549,7 @@
         "home"
       ],
       "path": "plugins/vault-drift",
-      "integrity": "sha256-g9oaYcMW2SaaSbJzwX9IY4v0MQcQ6zmo0TRljmiJqEE=",
+      "integrity": "sha256-XJ17gW7LcegYBeqsUpG5WDTsosqn9KguNYY7qEvYv6I=",
       "builtin": true,
       "versions": [
         {
@@ -596,6 +596,11 @@
           "version": "2.6.0",
           "integrity": "sha256-g9oaYcMW2SaaSbJzwX9IY4v0MQcQ6zmo0TRljmiJqEE=",
           "date": "2026-12-26"
+        },
+        {
+          "version": "2.6.1",
+          "integrity": "sha256-XJ17gW7LcegYBeqsUpG5WDTsosqn9KguNYY7qEvYv6I=",
+          "date": "2026-12-27"
         }
       ]
     },
