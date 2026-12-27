@@ -17,6 +17,9 @@ Corral : Forge), the plugin sees names, dates and the values of variables only.
 | extra on the forge | known neither to the vault nor to the workflows |
 | older than N days | published more than `DRIFT_STALE_DAYS` days ago (corral.env, default 180) |
 
+Each environment is read for itself: the copy of `production` is never offered to `staging` of the vault, and an environment
+no pipeline runs in asks for nothing (2.6.1).
+
 Every key of the repository, its environments and Dependabot has a line. Before 2.4, a key the vault knows but no
 workflow reads was left out without a word, and `CORRAL_RUNS_ON` was called extra.
 

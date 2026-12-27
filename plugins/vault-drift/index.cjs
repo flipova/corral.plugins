@@ -173,12 +173,18 @@ function drift({ repo, slug, plans, found, inVault, used = null, reads = null, n
         push({ ...base, kind: 'secret', level: 'dependabot', state: d ? 'published' : 'missing', updated: d?.updated });
       }
     }
+    // an environment no pipeline runs in needs nothing, as long as the other one has pipelines
+    const idle = used && !used.includes(ENV_OF[env]) && ENVS.some((x) => used.includes(ENV_OF[x]));
     for (const m of plan.missing || []) {
-      if (seen.has(`missing:${m.key}:${m.kind}`)) continue;
-      seen.add(`missing:${m.key}:${m.kind}`);
-      const anywhere = Object.values(found).find((f) => f.key === m.key && f.kind === m.kind);
-      push({ key: m.key, env, kind: m.kind, level: anywhere ? where(anywhere.level, anywhere.environment) : '', state: 'novault', detail: anywhere ? 'on the forge only' : 'nowhere', updated: anywhere?.updated, onGithub: !!anywhere, at: anywhere ? { level: anywhere.level, environment: anywhere.environment, kind: anywhere.kind } : null });
-      if (anywhere) covered.add(refId(anywhere.level, anywhere.environment, m.key, anywhere.kind));
+      // its own copy, or one every environment reads; the copy of another environment is that environment's business
+      const copy = (level, environment) => at(level, environment, m.key, m.kind);
+      const here = copy('environment', ENV_OF[env]) || copy('repository', '') || copy('organization', '') || copy('dependabot', '');
+      if (!here && idle) continue;
+      const line = `missing:${m.key}:${m.kind}:${here?.level === 'environment' ? here.environment : ''}`;
+      if (seen.has(line)) continue;
+      seen.add(line);
+      push({ key: m.key, env, kind: m.kind, level: here ? where(here.level, here.environment) : '', state: 'novault', detail: here ? 'on the forge only' : 'nowhere', updated: here?.updated, onGithub: !!here, at: here ? { level: here.level, environment: here.environment, kind: here.kind } : null });
+      if (here) covered.add(refId(here.level, here.environment, m.key, here.kind));
     }
   }
   // where the vault puts each key, over the environments: the other copies on the forge are duplicates
@@ -409,6 +415,7 @@ module.exports = {
   async import({ repo, scope, key, env, level = 'repository', environment = '', secret = '', value = '' }, corral) {
     needForge(corral);
     if (!key || !ENVS.includes(env)) throw new Error('A key and an environment (staging or prod).');
+    if (level === 'environment' && environment !== ENV_OF[env]) throw new Error(`${key}: the value of ${environment} does not go into ${env}`);
     let v = String(value).trim();
     if (secret !== '1') {
       const found = (await corral.forge.keys(repo)).keys?.find((x) => x.key === key && x.kind === 'variable' && x.level === level && (x.environment || '') === environment);
