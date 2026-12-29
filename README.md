@@ -4,7 +4,7 @@
 
 <!-- README.md is written by `npm run sync` from tools/readme.template.md and plugins/: edit the template or the manifests, never README.md (the CI checks it is up to date). -->
 
-The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 22 plugins are available here.
+The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 24 plugins are available here.
 
 - Extension: [flipova/corral](https://github.com/flipova/corral) · documentation: [flipova.github.io/corral](https://flipova.github.io/corral/)
 - This library: each `plugins/<id>` folder is a plugin, `catalog.json` gives their versions and their SHA-256 fingerprint.
@@ -45,9 +45,11 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`models`](#models) | Models | 2.1.0 | files, process, network, vault, forge | Home, quick actions; Pipelines of a repository, contract tab; Tools of a repository |
 | [`organization-studio`](#organization-studio) | Organization Studio | 1.0.0 | organization | Repositories, toolbar menu; Tools of a repository; Home, quick actions |
 | [`oss-tools`](#oss-tools) | Open source tools | 1.0.0 | network, secrets | Tools of a repository; Repositories, toolbar menu; Versions, header |
+| [`project-pages`](#project-pages) | Project pages | 1.0.0 | files | Tools of a repository; Documents, toolbar; Home, quick actions |
 | [`release-flow`](#release-flow) | Release flow of the ecosystem | 2.2.2 | process, files, vault, corral, forge | Versions, header; Repositories, toolbar menu; Home, quick actions |
 | [`release-graph`](#release-graph) | Versions graph | 1.0.0 | process | Versions, header |
 | [`runners`](#runners) | CI runners | 1.17.0 | process, network, files | Home, quick actions; Pipelines of a repository, Runners tab |
+| [`terminals`](#terminals) | Terminals | 1.0.0 | terminals | Home, quick actions |
 | [`vault-cloud`](#vault-cloud) | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Vault, next to Publish |
 | [`vault-drift`](#vault-drift) | Vault and forge | 5.0.0 | vault, forge | Vault, next to Publish; Home, quick actions |
 | [`vault-rotate`](#vault-rotate) | Rolled keys | 1.0.2 | files, vault, network, secrets, process | Vault, next to Publish; Home, quick actions |
@@ -280,6 +282,21 @@ Reads the open source tools of the team for the repositories of the fleet: open 
 
 </details>
 
+<a id="project-pages"></a>
+### Project pages (`project-pages` 1.0.0)
+
+The Markdown documents at the root of a project (README, SETUP, CONTRIBUTING…) as pages, a tab each: images, tables, diagrams, links from one page to another.
+
+- **Permissions**: `files` (read and write files of the workspace).
+- **Where**: **Project pages** in Tools of a repository; **Project pages** in Documents, toolbar; **Project pages** in Home, quick actions.
+- **Files**: [plugins/project-pages](plugins/project-pages) · [README](plugins/project-pages/README.md)
+
+<details><summary>Commands</summary>
+
+- `open` **Project pages**: The Markdown documents at the root of a project, a tab each.
+
+</details>
+
 <a id="release-flow"></a>
 ### Release flow of the ecosystem (`release-flow` 2.2.2)
 
@@ -336,6 +353,21 @@ The switch between GitHub's hosted runners and your own machines for the private
 - `tools` **Tools of the runner**: The toolchains of the image of the Linux runner: chosen, needed by the fleet, available.
 - `parallel` **Runners on this computer**: How many runners this computer has, each in its own container: as many jobs at the same time. Empty: the number recommended for its processors and memory.
 - `service` **Start with the computer**: The runners of this computer are ready after a restart, Corral closed: with the system on Linux, when the session opens on Windows and macOS.
+
+</details>
+
+<a id="terminals"></a>
+### Terminals (`terminals` 1.0.0)
+
+The terminals open in VS Code, a tab each: read what they write as it comes, type commands, answer a program, stop it. Made for the phone linked to this computer; works on the computer too.
+
+- **Permissions**: `terminals` (read the terminals open in VS Code and type in them (from a phone: agreed on the computer first)).
+- **Where**: **Terminals** in Home, quick actions.
+- **Files**: [plugins/terminals](plugins/terminals) · [README](plugins/terminals/README.md)
+
+<details><summary>Commands</summary>
+
+- `open` **Terminals**: The terminals open in VS Code, a tab each.
 
 </details>
 
@@ -571,12 +603,15 @@ module.exports = {
 | `corral.fleet()` | none | the repositories of repos.txt: [{ name, dir, cloned, enabled }] |
 | `corral.env(key)` | none | a setting of corral.env (never a secret) |
 | `corral.os` | none | { platform, arch, release } |
+| `corral.language` | none | fr or en: the language of Corral (4.2) |
 | `corral.pick(items, options), corral.input(prompt), corral.confirm(message)` | none | ask something in VS Code |
 | `corral.storage.get(key), corral.storage.set(key, value)` | none | the small state of the plugin (kept between runs) |
 | `corral.exec(program, args, { cwd, input, timeout })` | `process` | run a program (no shell); a secret value goes through input |
 | `corral.terminal(name, lines, { window })` | `process` | show commands in a VS Code terminal; window: true opens it in a floating window of its own (a log to watch) |
 | `corral.fetchJson(url), corral.fetchRaw(url, init)` | `network` | call an API |
 | `corral.readFile(path), corral.list(dir), corral.writeFile(path, text)` | `files` | read and write in the starter folder or a repository |
+| `corral.page(file)` | `files` | a Markdown file to show as a page: { text, images, modified } (4.2) |
+| `corral.terminals.list(), text(id), screen(id), type(id, text), key(id, key), create({ name, cwd }), show(id), close(id)` | `terminals` | the terminals open in VS Code (4.2) |
 | `corral.ci(repo), corral.ciRender(repo, model), corral.ciWrite(repo, model)` | `files` | read, preview and write ci/ci.yml of a repository |
 | `corral.ecosystem(), corral.release(repo)` | `files` | the map of the ecosystem (repos.deps.txt) and what a repository would release |
 | `corral.run(line)` | `corral` | run a corral command |
@@ -604,6 +639,7 @@ module.exports = {
 | `secrets` | keep its own secrets in VS Code |
 | `accounts` | manage authenticated workspace work accounts and local Git identity (confirmed) |
 | `organization` | read organization members and visible work; change memberships after confirmation |
+| `terminals` | read the terminals open in VS Code and type in them (from a phone: agreed on the computer first) |
 
 Ask for as little as possible: each permission is shown to the user, and an undeclared permission makes the call fail.
 
@@ -671,9 +707,11 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `models` | Models | 2.1.0 | files, process, network, vault, forge | A laboratory for the models a repository trains: create a model from an open base, set everything in its sheet, number its versions apart from the releases of the project, train it where you want (the runner of the pipelines, a server of yours over SSH, Google Colab, Kaggle), compare what was published. The repositories that train models are found by themselves. Each place is connected once; the connections go into the vault, then to the forge. |
 | `organization-studio` | Organization Studio | 1.0.0 | organization | Multi-forge organization and group members, teams, visible assigned work and pull or merge requests, with confirmed membership management. |
 | `oss-tools` | Open source tools | 1.0.0 | network, secrets | Reads the open source tools of the team for the repositories of the fleet: open errors (GlitchTip or Sentry), availability (Uptime Kuma status page), quality gate (SonarQube), last pipeline (Woodpecker CI). Declares a release in GlitchTip or Sentry. |
+| `project-pages` | Project pages | 1.0.0 | files | The Markdown documents at the root of a project (README, SETUP, CONTRIBUTING…) as pages, a tab each: images, tables, diagrams, links from one page to another. |
 | `release-flow` | Release flow of the ecosystem | 2.2.2 | process, files, vault, corral, forge | The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them. |
 | `release-graph` | Versions graph | 1.0.0 | process | The versions of a repository as a graph: one lane per channel (stable, rc, beta, alpha), a wire to the next version and from a prerelease to the stable version it became; a click shows the date, the author and the commits since the version before. |
 | `runners` | CI runners | 1.17.0 | process, network, files | The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer. |
+| `terminals` | Terminals | 1.0.0 | terminals | The terminals open in VS Code, a tab each: read what they write as it comes, type commands, answer a program, stop it. Made for the phone linked to this computer; works on the computer too. |
 | `vault-cloud` | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers and Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku through their APIs, Expo (EAS) through its CLI, installed if missing. Adds a destination next to Publish in the Vault screen. |
 | `vault-drift` | Vault and forge | 5.0.0 | vault, forge | Brings the forge of a repository, GitHub, GitLab, Gitea or Forgejo, to what the template of the vault says: which secrets and variables, for whom, where each one goes (repository, environments, both, organization, or the vault only) and the exceptions. The vault gives the values. One repository at a time, chosen in a list; a line per key with its state at each place. One button sends what is missing or different and deletes what is out of place or unknown; another rebuilds everything. Nothing is guessed: neither the pipelines nor the code are read. |
 | `vault-rotate` | Rolled keys | 1.0.2 | files, vault, network, secrets, process | Brings keys rolled on their provider back into the vault: a table of mappings (corral.vault-rotation.json, no value) says where each key comes from (Supabase, an https JSON address, a command); a check compares them with the vault and offers to update what changed. |

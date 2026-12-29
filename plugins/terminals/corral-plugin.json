@@ -1,0 +1,38 @@
+{
+  "id": "terminals",
+  "name": "Terminals",
+  "version": "1.0.0",
+  "description": "The terminals open in VS Code, a tab each: read what they write as it comes, type commands, answer a program, stop it. Made for the phone linked to this computer; works on the computer too.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": { "corral": ">=4.2.0" },
+  "permissions": ["terminals"],
+  "contributes": {
+    "commands": [
+      { "id": "open", "title": "Terminals", "description": "The terminals open in VS Code, a tab each." },
+      { "id": "type", "title": "Type in a terminal", "description": "A line, then Enter.", "hidden": true },
+      { "id": "key", "title": "Press a key", "description": "Ctrl+C, an arrow, Tab, Escape or Enter.", "hidden": true },
+      { "id": "new", "title": "New terminal", "description": "A terminal in the workspace, or in one of its repositories.", "hidden": true },
+      { "id": "screen", "title": "Copy the screen", "description": "What the terminal shows now, also what was there before Corral.", "hidden": true },
+      { "id": "close", "title": "Close the terminal", "description": "Ends the terminal and what runs in it.", "hidden": true },
+      { "id": "phones", "title": "Withdraw the phones", "description": "The phones allowed to use the terminals are asked again.", "hidden": true }
+    ],
+    "actions": [
+      { "id": "terminals-home", "slot": "home", "command": "open", "title": "Terminals" }
+    ]
+  },
+  "l10n": { "fr": {
+    "name": "Terminaux",
+    "description": "Les terminaux ouverts dans VS Code, un onglet chacun : lire ce qu’ils écrivent au fur et à mesure, taper des commandes, répondre à un programme, l’arrêter. Fait pour le téléphone relié à cet ordinateur ; marche aussi sur l’ordinateur.",
+    "commands": {
+      "open": { "title": "Terminaux", "description": "Les terminaux ouverts dans VS Code, un onglet chacun." },
+      "type": { "title": "Taper dans un terminal", "description": "Une ligne, puis Entrée." },
+      "key": { "title": "Appuyer sur une touche", "description": "Ctrl+C, une flèche, Tab, Échap ou Entrée." },
+      "new": { "title": "Nouveau terminal", "description": "Un terminal dans l’espace de travail, ou dans un de ses dépôts." },
+      "screen": { "title": "Copier l’écran", "description": "Ce que montre le terminal, y compris ce qui était là avant Corral." },
+      "close": { "title": "Fermer le terminal", "description": "Termine le terminal et ce qui y tourne." },
+      "phones": { "title": "Retirer les téléphones", "description": "L’accord est redemandé aux téléphones autorisés." }
+    },
+    "actions": { "terminals-home": "Terminaux" }
+  } }
+}

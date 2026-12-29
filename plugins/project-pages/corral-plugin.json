@@ -1,0 +1,26 @@
+{
+  "id": "project-pages",
+  "name": "Project pages",
+  "version": "1.0.0",
+  "description": "The Markdown documents at the root of a project (README, SETUP, CONTRIBUTING…) as pages, a tab each: images, tables, diagrams, links from one page to another.",
+  "author": "Flipova",
+  "main": "index.cjs",
+  "engines": { "corral": ">=4.2.0" },
+  "permissions": ["files"],
+  "contributes": {
+    "commands": [
+      { "id": "open", "title": "Project pages", "description": "The Markdown documents at the root of a project, a tab each." }
+    ],
+    "actions": [
+      { "id": "pages-repo", "slot": "repo.tools", "command": "open", "title": "Project pages" },
+      { "id": "pages-docs", "slot": "docs", "command": "open", "title": "Project pages" },
+      { "id": "pages-home", "slot": "home", "command": "open", "title": "Project pages" }
+    ]
+  },
+  "l10n": { "fr": {
+    "name": "Pages du projet",
+    "description": "Les documents Markdown à la racine d’un projet (README, SETUP, CONTRIBUTING…) en pages, un onglet chacun : images, tableaux, schémas, liens d’une page à l’autre.",
+    "commands": { "open": { "title": "Pages du projet", "description": "Les documents Markdown à la racine d’un projet, un onglet chacun." } },
+    "actions": { "pages-repo": "Pages du projet", "pages-docs": "Pages du projet", "pages-home": "Pages du projet" }
+  } }
+}

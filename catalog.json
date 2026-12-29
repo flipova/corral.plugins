@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-27T22:55:08.953Z",
+  "updated": "2026-12-29T17:16:53.954Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -416,6 +416,34 @@
       ]
     },
     {
+      "id": "project-pages",
+      "name": "Project pages",
+      "version": "1.0.0",
+      "description": "The Markdown documents at the root of a project (README, SETUP, CONTRIBUTING…) as pages, a tab each: images, tables, diagrams, links from one page to another.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=4.2.0"
+      },
+      "permissions": [
+        "files"
+      ],
+      "slots": [
+        "repo.tools",
+        "docs",
+        "home"
+      ],
+      "path": "plugins/project-pages",
+      "integrity": "sha256-Z9DkX7cD0BAwXhcpjgwlmCG+M2AC6JTw4TKDn10knIQ=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-Z9DkX7cD0BAwXhcpjgwlmCG+M2AC6JTw4TKDn10knIQ=",
+          "date": "2026-12-29"
+        }
+      ]
+    },
+    {
       "id": "release-flow",
       "name": "Release flow of the ecosystem",
       "version": "2.2.2",
@@ -589,6 +617,32 @@
           "version": "1.17.0",
           "integrity": "sha256-wrQW0jl7yyNbApnYEF2Zm9mMvqQd5IlIYfuYkMM2qwg=",
           "date": "2026-12-27"
+        }
+      ]
+    },
+    {
+      "id": "terminals",
+      "name": "Terminals",
+      "version": "1.0.0",
+      "description": "The terminals open in VS Code, a tab each: read what they write as it comes, type commands, answer a program, stop it. Made for the phone linked to this computer; works on the computer too.",
+      "author": "Flipova",
+      "engines": {
+        "corral": ">=4.2.0"
+      },
+      "permissions": [
+        "terminals"
+      ],
+      "slots": [
+        "home"
+      ],
+      "path": "plugins/terminals",
+      "integrity": "sha256-ltUDdniqiqLCZwPNFcd0EixoNBT3nXSSEJCHosEZsvk=",
+      "builtin": true,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "integrity": "sha256-ltUDdniqiqLCZwPNFcd0EixoNBT3nXSSEJCHosEZsvk=",
+          "date": "2026-12-29"
         }
       ]
     },
