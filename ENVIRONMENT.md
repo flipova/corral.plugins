@@ -1,3 +1,5 @@
+[![Translate](https://img.shields.io/badge/translate-this_page-555?style=flat-square&logo=googletranslate&logoColor=white)](https://translate.google.com/translate?sl=auto&u=https%3A%2F%2Fgithub.com%2Fflipova%2Fcorral.plugins%2Fblob%2Fmain%2FENVIRONMENT.md)
+
 # Environment
 
 The values live in the encrypted Corral vault (`corral.vault`), never in this repository.
