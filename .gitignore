@@ -1,3 +1,8 @@
 node_modules/
 .DS_Store
 coverage/
+
+# environment files: the values live in the Corral vault
+.env
+.env.*
+!.env.example
