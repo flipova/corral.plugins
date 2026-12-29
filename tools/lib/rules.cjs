@@ -20,6 +20,7 @@ const PERMISSIONS = {
   secrets: { en: 'keep its own secrets in VS Code', fr: 'garder ses propres secrets dans VS Code' },
   accounts: { en: 'manage authenticated workspace work accounts and local Git identity (confirmed)', fr: 'gérer les comptes de travail et les identités Git locales (confirmation)' },
   organization: { en: 'read organization members and visible work; change memberships after confirmation', fr: 'lire les membres et travaux visibles ; modifier les adhésions après confirmation' },
+  terminals: { en: 'read the terminals open in VS Code and type in them (from a phone: agreed on the computer first)', fr: 'lire les terminaux ouverts dans VS Code et y taper (depuis un téléphone : accord donné d’abord sur l’ordinateur)' },
 };
 const SLOTS = {
   'vault.publish': { en: 'Vault, next to Publish', fr: 'Coffre, à côté de Publier', args: 'repo, env' },
@@ -41,12 +42,15 @@ const API = [
   ['corral.fleet()', '', 'the repositories of repos.txt: [{ name, dir, cloned, enabled }]'],
   ['corral.env(key)', '', 'a setting of corral.env (never a secret)'],
   ['corral.os', '', '{ platform, arch, release }'],
+  ['corral.language', '', 'fr or en: the language of Corral (4.2)'],
   ['corral.pick(items, options), corral.input(prompt), corral.confirm(message)', '', 'ask something in VS Code'],
   ['corral.storage.get(key), corral.storage.set(key, value)', '', 'the small state of the plugin (kept between runs)'],
   ['corral.exec(program, args, { cwd, input, timeout })', 'process', 'run a program (no shell); a secret value goes through input'],
   ['corral.terminal(name, lines, { window })', 'process', 'show commands in a VS Code terminal; window: true opens it in a floating window of its own (a log to watch)'],
   ['corral.fetchJson(url), corral.fetchRaw(url, init)', 'network', 'call an API'],
   ['corral.readFile(path), corral.list(dir), corral.writeFile(path, text)', 'files', 'read and write in the starter folder or a repository'],
+  ['corral.page(file)', 'files', 'a Markdown file to show as a page: { text, images, modified } (4.2)'],
+  ['corral.terminals.list(), text(id), screen(id), type(id, text), key(id, key), create({ name, cwd }), show(id), close(id)', 'terminals', 'the terminals open in VS Code (4.2)'],
   ['corral.ci(repo), corral.ciRender(repo, model), corral.ciWrite(repo, model)', 'files', 'read, preview and write ci/ci.yml of a repository'],
   ['corral.ecosystem(), corral.release(repo)', 'files', 'the map of the ecosystem (repos.deps.txt) and what a repository would release'],
   ['corral.run(line)', 'corral', 'run a corral command'],

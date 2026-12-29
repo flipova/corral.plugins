@@ -9,7 +9,7 @@
  *     exec: { 'gh run list': { stdout: '[]' } } });
  *   const result = await plugin.mycommand({ repo: 'app' }, corral);
  */
-function fakeCorral({ fleet = [], env = {}, exec = {}, answers = {}, files = {}, ecosystem = null, release = {}, forge = {} } = {}) {
+function fakeCorral({ fleet = [], env = {}, exec = {}, answers = {}, files = {}, ecosystem = null, release = {}, forge = {}, terminals = [], phones = 0 } = {}) {
   const lines = [];
   const calls = [];
   const store = new Map();
@@ -23,6 +23,7 @@ function fakeCorral({ fleet = [], env = {}, exec = {}, answers = {}, files = {},
   return {
     lines, calls, files,
     plugin: 'test',
+    language: 'en',
     os: { platform: process.platform, arch: process.arch, release: 'test' },
     out: async (text, tone = '') => { lines.push({ text: String(text), tone }); },
     fleet: async () => fleet,
@@ -35,6 +36,8 @@ function fakeCorral({ fleet = [], env = {}, exec = {}, answers = {}, files = {},
     fetchJson: async (url) => { throw new Error('no network in tests: ' + url); },
     readFile: async (file) => { if (!(file in files)) throw new Error('no file ' + file); return files[file]; },
     list: async (dir) => Object.keys(files).filter((f) => f.startsWith(dir)),
+    page: async (file) => ({ text: files[file] ?? '', images: {}, modified: '' }),
+    terminals: { list: async () => terminals, phones: async () => phones, text: async () => '', screen: async (id) => { calls.push({ screen: id }); return ''; }, show: async (id) => { calls.push({ show: id }); }, forget: async () => { calls.push({ forget: true }); return phones; }, type: async (id, text) => { calls.push({ type: id, text }); }, key: async (id, name) => { calls.push({ key: id, name }); }, close: async (id) => { calls.push({ close: id }); }, create: async ({ cwd } = {}) => { calls.push({ create: cwd }); const id = 't' + (terminals.length + 1); terminals = [...terminals, { id, name: 'new', active: true }]; return id; } },
     writeFile: async (file, text) => { files[file] = text; },
     run: async (line) => { calls.push({ run: line }); return ''; },
     ecosystem: async () => ecosystem,
