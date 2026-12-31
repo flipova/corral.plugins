@@ -48,3 +48,16 @@ test('forge-settings: the fleet asks nothing of the forge until repositories are
   const again = await plugin.fleet({}, corral);
   assert.match(again.view.actions.map((a) => a.label).join(' '), /Check the last ones \(1\)/);
 });
+
+test('one setting on the fleet: only that one is written, after one confirmation, and what conforms is left alone', async () => {
+  const fleet = [{ name: 'demo', dir: '/w/demo', cloned: true, enabled: true }];
+  const writes = [];
+  let corral = fakeCorral({ fleet, exec: answers(writes), answers: { confirm: false } });
+  let r = await plugin.one({}, corral);
+  assert.deepEqual(writes, []); assert.equal(r.view.rows[0].cells.state, 'to fix');
+  corral = fakeCorral({ fleet, exec: answers(writes) });
+  r = await plugin.one({ setting: 'delete-branch' }, corral);
+  assert.equal(writes.length, 1); assert.match(writes[0], /PATCH .*repos\/example\/demo$/); assert.equal(r.view.rows[0].cells.state, 'applied');
+  r = await plugin.one({ setting: 'auto-merge' }, corral);
+  assert.equal(writes.length, 1); assert.equal(r.view.rows[0].cells.state, 'already set');
+});

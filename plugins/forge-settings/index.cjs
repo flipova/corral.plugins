@@ -201,6 +201,38 @@ module.exports = {
   },
 
   /**
+   * One setting (its id) on the whole fleet, or on the repositories named: what the others are set to is not touched.
+   * Read first, then confirmed once with the repositories that change.
+   */
+  async one({ setting = '', names = '' }, corral) {
+    const id = String(setting).trim() || 'delete-branch';
+    const fleet = (await corral.fleet()).filter((r) => r.cloned && r.enabled).map((r) => r.name);
+    const asked = String(names).split(',').map((x) => x.trim()).filter(Boolean);
+    const rows = [], todo = [];
+    let label = id;
+    const row = (repo, tone, state, now = '') => rows.push({ id: repo, tone, cells: { repo, state, now }, actions: [] });
+    for (const name of asked.length ? asked : fleet) {
+      try {
+        const { list } = await checksOf(corral, name);
+        const c = list.find((x) => x.id === id);
+        if (!c) { row(name, 'warn', 'no such setting here'); continue; }
+        label = c.label;
+        if (c.ok) row(name, 'ok', 'already set', c.current); else todo.push({ name, c });
+      } catch (e) { row(name, 'warn', 'not checked', e.message); }
+    }
+    if (todo.length && !(await corral.confirm(`${label}: ${todo.length} repositories`, `${todo.map(({ name, c }) => `${name}: ${c.current} → ${c.expected}`).join('\n')}\n\nNothing else is changed.`))) {
+      for (const { name, c } of todo) row(name, 'bad', 'to fix', c.current);
+    } else {
+      for (const { name, c } of todo) {
+        const r = await c.apply({});
+        if (r && r.code) row(name, 'bad', 'refused', why(r)); else row(name, 'ok', 'applied', c.expected);
+      }
+    }
+    for (const r of rows) await corral.out(`${r.id}: ${r.cells.state}${r.cells.now ? ` (${r.cells.now})` : ''}`, r.tone === 'ok' ? 'ok' : 'warn');
+    return { view: { kind: 'table', icon: 'shield', title: label, repo: '', notes: [`${rows.length} repositories`, `${rows.filter((r) => r.cells.state === 'applied').length} changed`], columns: [{ id: 'repo', label: 'Repository' }, { id: 'state', label: 'State', state: true }, { id: 'now', label: 'Now' }], rows } };
+  },
+
+  /**
    * The fleet: checking a repository takes a dozen calls to the forge, so nothing is checked until repositories are
    * chosen (the selection of the Repositories screen, the selection of this table, or the last ones checked).
    */

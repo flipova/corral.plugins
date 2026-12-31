@@ -39,7 +39,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`devenv`](#devenv) | Work environments | 1.1.0 | process, network, files | Home, quick actions; Tools of a repository |
 | [`env-matrix`](#env-matrix) | Environments | 1.1.0 | files, vault | Vault, next to Publish; Home, quick actions |
 | [`env-switch`](#env-switch) | Staging or production | 1.1.0 | files, vault, corral | Tools of a repository |
-| [`forge-settings`](#forge-settings) | Forge settings | 1.1.1 | process | Security of a repository, Protection card; Repositories, toolbar menu |
+| [`forge-settings`](#forge-settings) | Forge settings | 1.2.0 | process | Security of a repository, Protection card; Repositories, toolbar menu |
 | [`git-studio`](#git-studio) | Git Studio | 1.0.0 | process, corral | Repositories, toolbar menu; Tools of a repository |
 | [`github-forge`](#github-forge) | GitHub forge | 1.5.0 | process, vault, forge | Vault, next to Publish |
 | [`models`](#models) | Models | 2.1.0 | files, process, network, vault, forge | Home, quick actions; Pipelines of a repository, contract tab; Tools of a repository |
@@ -177,7 +177,7 @@ Runs the scripts of a repository against the development, staging or production 
 </details>
 
 <a id="forge-settings"></a>
-### Forge settings (`forge-settings` 1.1.1)
+### Forge settings (`forge-settings` 1.2.0)
 
 Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab.
 
@@ -189,6 +189,7 @@ Checks and applies the settings of the forge that Corral's conformity does not s
 
 - `check` **Forge settings**: The settings of the forge of a repository, compared to the policy, to apply one by one or by selection.
 - `fleet` **Forge settings of the fleet**: What each chosen repository has to fix on the forge, and every fix applied at once on a selection.
+- `one` **One setting on the fleet**: Applies one setting to every repository, and nothing else: by default, merged branches deleted by the forge.
 
 </details>
 
@@ -701,7 +702,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `devenv` | Work environments | 1.1.0 | process, network, files | Checks and installs what a kind of project needs on this computer (Node, React Native, Python, Java, C and C++, Go, Rust, .NET, PHP, Ruby, Flutter, Docker…), for the system detected, with the latest versions. |
 | `env-matrix` | Environments | 1.1.0 | files, vault | A grid repository × environment × key: what each repository needs (ENVIRONMENT.md and the keys its workflows read) beside what the vault holds. A red cell is a key a deployment to staging or prod would miss; fill it or declare it from the grid. |
 | `env-switch` | Staging or production | 1.1.0 | files, vault, corral | Runs the scripts of a repository against the development, staging or production values of the vault, in one click: the same code, plugged into the chosen database. |
-| `forge-settings` | Forge settings | 1.1.1 | process | Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab. |
+| `forge-settings` | Forge settings | 1.2.0 | process | Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab. |
 | `git-studio` | Git Studio | 1.0.0 | process, corral | A repository-scoped Git workspace with filtered fleet operations, staging, colored patch previews, branches, history, stashes, tags, reflog recovery, bisect and guarded synchronization. |
 | `github-forge` | GitHub forge | 1.5.0 | process, vault, forge | Publishes only CI-referenced vault keys using Corral's rate-limited GitHub client, with explicit manual overrides via gh. Complete inventories, filtered selection and safe cleanup. |
 | `models` | Models | 2.1.0 | files, process, network, vault, forge | A laboratory for the models a repository trains: create a model from an open base, set everything in its sheet, number its versions apart from the releases of the project, train it where you want (the runner of the pipelines, a server of yours over SSH, Google Colab, Kaggle), compare what was published. The repositories that train models are found by themselves. Each place is connected once; the connections go into the vault, then to the forge. |
