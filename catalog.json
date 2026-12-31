@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-31T10:31:10.926Z",
+  "updated": "2026-12-31T12:32:23.268Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -451,11 +451,11 @@
     {
       "id": "release-flow",
       "name": "Release flow of the ecosystem",
-      "version": "2.2.2",
+      "version": "2.3.0",
       "description": "The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.",
       "author": "Flipova",
       "engines": {
-        "corral": ">=3.0.0"
+        "corral": ">=4.1.4"
       },
       "permissions": [
         "process",
@@ -470,7 +470,7 @@
         "home"
       ],
       "path": "plugins/release-flow",
-      "integrity": "sha256-Nt9dIOx4cOeG8RLzy7Af1kDCe50UXbJzgskfs1XF0Yc=",
+      "integrity": "sha256-XZYW07bkvIPq/+GdzambtTo1v8FP3eC+VfXoEid0K3A=",
       "builtin": true,
       "versions": [
         {
@@ -497,6 +497,11 @@
           "version": "2.2.2",
           "integrity": "sha256-Nt9dIOx4cOeG8RLzy7Af1kDCe50UXbJzgskfs1XF0Yc=",
           "date": "2026-12-27"
+        },
+        {
+          "version": "2.3.0",
+          "integrity": "sha256-XZYW07bkvIPq/+GdzambtTo1v8FP3eC+VfXoEid0K3A=",
+          "date": "2026-12-31"
         }
       ]
     },
@@ -693,22 +698,23 @@
     {
       "id": "vault-drift",
       "name": "Vault and forge",
-      "version": "5.0.0",
-      "description": "Brings the forge of a repository, GitHub, GitLab, Gitea or Forgejo, to what the template of the vault says: which secrets and variables, for whom, where each one goes (repository, environments, both, organization, or the vault only) and the exceptions. The vault gives the values. One repository at a time, chosen in a list; a line per key with its state at each place. One button sends what is missing or different and deletes what is out of place or unknown; another rebuilds everything. Nothing is guessed: neither the pipelines nor the code are read.",
+      "version": "6.0.0",
+      "description": "The keys of every repository on one screen: the template (which keys, for whom, where each one goes, the exceptions), the vault (the values) and the forge, GitHub, GitLab, Gitea or Forgejo. Every repository at a glance, then one line per key: fill it, copy its value from another one, choose its place, let it stay empty, bring the forge to the template. The template is completed from the repositories, on request. The release flow makes the same reading. Replaces Vault template.",
       "author": "Flipova",
       "engines": {
         "corral": ">=4.1.4"
       },
       "permissions": [
         "vault",
-        "forge"
+        "forge",
+        "files"
       ],
       "slots": [
         "vault.publish",
         "home"
       ],
       "path": "plugins/vault-drift",
-      "integrity": "sha256-JvaVLEzEcKq1Ku6fKjABV0MDt7mH2Z+cKYAgT+6kWoI=",
+      "integrity": "sha256-eu0+9UhOTovNqv2A+NK3FXMwxxBxVpjMxajJp8qPomc=",
       "builtin": true,
       "versions": [
         {
@@ -790,6 +796,11 @@
           "version": "5.0.0",
           "integrity": "sha256-JvaVLEzEcKq1Ku6fKjABV0MDt7mH2Z+cKYAgT+6kWoI=",
           "date": "2026-12-27"
+        },
+        {
+          "version": "6.0.0",
+          "integrity": "sha256-eu0+9UhOTovNqv2A+NK3FXMwxxBxVpjMxajJp8qPomc=",
+          "date": "2026-12-31"
         }
       ]
     },
@@ -863,69 +874,6 @@
         {
           "version": "1.0.1",
           "integrity": "sha256-Z9NhmtsFbm8+O86UNPDFY6NqeiLeqwtar0yfgXsUtJU=",
-          "date": "2026-12-27"
-        }
-      ]
-    },
-    {
-      "id": "vault-template",
-      "name": "Vault template",
-      "version": "1.5.0",
-      "description": "Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value.",
-      "author": "Flipova",
-      "engines": {
-        "corral": ">=3.0.0"
-      },
-      "permissions": [
-        "files",
-        "vault"
-      ],
-      "slots": [
-        "vault.publish",
-        "home"
-      ],
-      "path": "plugins/vault-template",
-      "integrity": "sha256-qo3jd9igqXW1r8t9UQZJpZJ1mha0tRwEpAWpFWHKDcI=",
-      "builtin": true,
-      "versions": [
-        {
-          "version": "1.0.0",
-          "integrity": "sha256-T+s5witldxlAUHVpeU2tiRoSn7O1AQZ1ZdtAkGOIUPc=",
-          "date": "2026-12-23"
-        },
-        {
-          "version": "1.0.1",
-          "integrity": "sha256-fmzSwPRq7ME/fzwQ2Jp6OS32t9Jqkcn4Ju2T+YZNU50=",
-          "date": "2026-12-23"
-        },
-        {
-          "version": "1.1.0",
-          "integrity": "sha256-Wrk1VHmGYDUkv9RA/PZ0KV5Qg07VjfLo2n+kHkf6gLY=",
-          "date": "2026-12-23"
-        },
-        {
-          "version": "1.2.0",
-          "integrity": "sha256-KO4T8UgefhM2DBtZQvzViwzmhwbDQiCqh42HsQ+DEkg=",
-          "date": "2026-12-23"
-        },
-        {
-          "version": "1.3.0",
-          "integrity": "sha256-vuM5gZPf5FOUSvdws5kHq2QNXcRdtE4K4BxVLmXJe34=",
-          "date": "2026-12-23"
-        },
-        {
-          "version": "1.3.1",
-          "integrity": "sha256-7UnrxrQfoiMcm9j5UVeoz57fWGeDGkUoRNlf4riHLdw=",
-          "date": "2026-12-23"
-        },
-        {
-          "version": "1.4.0",
-          "integrity": "sha256-WZE+2xsc3VVCy3IBaKgLFEJYwKfXJTJax/6JomLuLBA=",
-          "date": "2026-12-27"
-        },
-        {
-          "version": "1.5.0",
-          "integrity": "sha256-qo3jd9igqXW1r8t9UQZJpZJ1mha0tRwEpAWpFWHKDcI=",
           "date": "2026-12-27"
         }
       ]

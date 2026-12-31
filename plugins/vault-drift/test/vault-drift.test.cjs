@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { fakeCorral } = require('../../../tools/fake-corral.cjs');
 const plugin = require('../index.cjs');
+const T = require('../template.cjs');
 
 const ENVS = [{ id: 'dev', forge: '' }, { id: 'staging', forge: 'staging' }, { id: 'prod', forge: 'production' }];
 const cell = (at, state, more = {}) => ({ level: ['repository', 'dependabot', 'organization'].includes(at) ? at : 'environment', environment: ['repository', 'dependabot', 'organization'].includes(at) ? '' : at, env: { staging: 'staging', production: 'prod' }[at] || '', state, there: !['missing', 'empty'].includes(state), updated: '2026-12-01T00:00:00Z', kind: 'secret', ...more });
@@ -18,29 +19,72 @@ const ROWS = [
   row('PLAIN', '', [cell('staging', 'extra', { kind: 'variable' })], { kind: 'variable', expected: false, scope: '', inVault: false }),
   row('CORRAL_RUNS_ON', '', [cell('repository', 'kept', { kind: 'variable' })], { kind: 'variable', expected: false, scope: '', kept: { rule: 'CORRAL_RUNS_ON', why: 'the machines' } }),
 ];
+const FILE = 'flipova/corral.vault-template.json';
+const TEMPLATE = { keep: { CORRAL_RUNS_ON: 'the machines' }, shared: { GOOD: { envs: ['staging', 'prod'], secret: true, place: 'repository', from: 'prod', repos: ['api'] } }, repos: { api: {
+  DEPLOY: { envs: ['staging', 'prod'], secret: true, place: 'environment' }, EMPTY: { envs: ['staging', 'prod'], secret: true, place: 'environment' }, LOCAL: { envs: ['dev', 'prod'], secret: true, place: 'vault', note: 'where' }, OPTION: { envs: ['prod'], secret: true, place: 'repository', optional: true } } } };
+const INVENTORY = [{ scope: 'shared', keys: [{ key: 'GOOD', envs: ['staging', 'prod'] }] }, { scope: 'api', keys: [{ key: 'DEPLOY', envs: ['staging', 'prod'] }, { key: 'EMPTY', envs: ['staging'] }, { key: 'LOCAL', envs: ['prod'] }] }];
 const make = (more = {}) => {
-  const corral = fakeCorral({ fleet: ['site', 'api'].map((name) => ({ name, dir: `/w/${name}`, cloned: true, enabled: true })), forge: { check: { api: { governed: true, kind: 'github', label: 'GitHub', at: new Date().toISOString(), problems: [], rows: ROWS, org: { allowed: false }, ...more.check } }, keys: more.keys, apply: more.apply } });
-  corral.done = []; corral.vault.environments = async () => ENVS;
+  const corral = fakeCorral({ fleet: ['site', 'api'].map((name) => ({ name, dir: `/w/${name}`, cloned: true, enabled: true })), files: { [FILE]: JSON.stringify(more.template || TEMPLATE), ...more.files }, forge: { check: { api: { governed: true, kind: 'github', label: 'GitHub', at: new Date().toISOString(), problems: [], rows: ROWS, org: { allowed: false }, ...more.check } }, keys: more.keys, apply: more.apply } });
+  corral.done = []; corral.list = async (d) => (d === '.' ? ['flipova', 'api'] : d === 'flipova' ? ['repos.txt'] : []); corral.vault.inventory = async () => more.inventory || INVENTORY; corral.vault.declare = async (e) => { corral.done.push(['declare', e]); return { added: e }; };
+  const write = corral.writeFile; corral.writeFile = async (f, t) => { await write(f, t); return true; };
+  corral.vault.environments = async () => ENVS;
   for (const k of ['place', 'keep', 'expect', 'describe']) corral.vault[k] = async (...a) => { corral.done.push([k, ...a]); return k === 'describe' ? { described: 3 } : more.no !== true; };
   corral.vault.fill = async (e) => { corral.done.push(['fill', e]); return { set: e, pending: [], kept: [] }; };
   return corral;
 };
 const line = (view, key) => view.rows.find((r) => r.id === key), act = (view, key, command) => line(view, key).actions.find((a) => a.command === command), top = (view, label) => view.actions.find((a) => a.label === label);
 
-test('one repository, chosen in a list; the others are never read; the last one comes back', async () => {
-  const corral = make(); let { view } = await plugin.check({}, corral);
-  assert.equal(corral.calls.filter((c) => c.check).length, 0); assert.match(view.empty, /Choose a repository/); const list = view.actions.find((a) => a.inline); assert.deepEqual(list.fields[0].options.map((o) => o.value), ['', 'api', 'site']);
-  ({ view } = await plugin.check({ repo: 'api' }, corral)); ({ view } = await plugin.check({}, corral)); assert.equal(view.repo, 'api');
-  await plugin.check({ repo: 'api', fresh: 'yes' }, corral); assert.deepEqual(corral.calls.filter((c) => c.check).map((c) => [c.check, c.maxAge]), [['api', 600], ['api', 600], ['api', 0]]);
+test('every repository: what the vault lacks, per environment, without reading the forge', async () => {
+  const corral = make(), { view } = await plugin.check({}, corral), cells = (k) => ['dev', 'staging', 'prod'].map((c) => line(view, k).cells[c]?.text || '');
+  assert.equal(corral.calls.filter((c) => c.check).length, 0); assert.deepEqual(view.rows.map((r) => r.id), ['api', 'site']);
+  assert.deepEqual(cells('api'), ['1 to fill', 'complete', '1 to fill']); assert.equal(line(view, 'api').cells.prod.sub, 'EMPTY'); assert.deepEqual(cells('site'), ['', '', '']);
+  assert.deepEqual(line(view, 'api').actions[0].args, { repo: 'api' }); assert.deepEqual(view.actions.find((a) => a.inline).fields[0].options.map((o) => o.value), ['', 'api', 'site']);
+  await plugin.align({ ids: 'api,site' }, corral); assert.deepEqual(corral.calls.filter((c) => c.apply).map((c) => c.apply), ['api', 'site']); await assert.rejects(plugin.align({}, corral), /Tick/);
+});
+
+test('a vault that stays closed is said; nothing is called missing', async () => {
+  const corral = make(); corral.vault.inventory = async () => { throw new Error('The vault is locked.'); };
+  let v = (await plugin.check({}, corral)).view; assert.equal(v.rows.length, 0); assert.match(v.problems[0], /locked/); assert.match(v.empty, /was not read/); assert.ok(top(v, 'Open the vault'));
+  v = (await plugin.check({ repo: 'api' }, corral)).view; assert.equal(v.rows.length, 0); assert.match(v.problems[0], /locked/); assert.equal(corral.calls.filter((c) => c.check).length, 0);
+});
+
+test('one repository, chosen in a list; the others are never read', async () => {
+  const corral = make(); await plugin.check({ repo: 'api' }, corral); const { view } = await plugin.check({ repo: 'api', fresh: 'yes' }, corral); assert.equal(view.repo, 'api');
+  assert.deepEqual(corral.calls.filter((c) => c.check).map((c) => [c.check, c.maxAge]), [['api', 600], ['api', 0]]);
+});
+
+test('the keys kept in the vault only, and dev, are on the same screen', async () => {
+  const { view } = await plugin.check({ repo: 'api' }, make()), l = line(view, 'LOCAL');
+  assert.deepEqual([l.cells.goes.text, l.cells.production.text, l.cells.dev.text], ['Vault only', 'in the vault', 'no value']); assert.deepEqual(view.columns.map((c) => c.id).slice(2), ['repository', 'staging', 'production', 'dev']);
+  const fill = act(view, 'LOCAL', 'fill'); assert.equal(fill.args.envs, 'dev'); assert.deepEqual(fill.fields.map((f) => [f.id, f.type]), [['from-dev', 'picker'], ['value-dev', 'password']]);
+  assert.deepEqual(fill.fields[0].options[1], { value: 'api|prod|LOCAL', label: 'LOCAL', path: ['api', 'prod'], hint: 'same key' }); assert.match(l.cells.key.sub, /where/); assert.equal(line(view, 'OPTION').facets.group, 'Can stay empty, without a value');
+});
+
+test('fill from another value, copy into the selection, a key that can stay empty', async () => {
+  const corral = make(); await plugin.fill({ repo: 'api', scope: 'api', key: 'LOCAL', envs: 'dev', secret: '1', 'from-dev': 'api|prod|LOCAL', 'value-dev': 'ignored' }, corral);
+  assert.deepEqual(corral.done.pop(), ['fill', [{ scope: 'api', key: 'LOCAL', env: 'dev', value: '', from: { scope: 'api', env: 'prod', key: 'LOCAL' }, secret: true }]]);
+  await plugin.copy({ repo: 'api', ids: 'EMPTY,GOOD', source: 'shared|GOOD' }, corral); assert.deepEqual(corral.done.pop()[1].map((e) => `${e.scope} ${e.key} ${e.env}<-${e.from.key}`), ['api EMPTY staging<-GOOD', 'api EMPTY prod<-GOOD']);
+  let r = await plugin.optional({ repo: 'api', scope: 'api', key: 'EMPTY', on: 'yes' }, corral); assert.equal(JSON.parse(corral.files[FILE]).repos.api.EMPTY.optional, true); assert.equal(r.view.notes[0], 'EMPTY: can stay empty');
+  await plugin.optional({ repo: 'api', scope: 'api', key: 'EMPTY', on: 'no' }, corral); assert.equal('optional' in JSON.parse(corral.files[FILE]).repos.api.EMPTY, false);
+});
+
+test('complete the template: added with links, places asked, declared to fill; nothing removed, a second time nothing', async () => {
+  const doc = '| Key | Scope | Environments | Kind |\n|---|---|---|---|\n| `VITE_SUPABASE_URL` | repo | dev, staging, prod | variable |\n| `CLOUDFLARE_API_TOKEN` | shared | staging, prod | **secret** |\n';
+  const ci = 'x: "${{ secrets.GOOD || github.token }} ${{ vars.CORRAL_KEEP_VERSIONS }} ${{ vars.CORRAL_RUNS_ON }} ${{ vars.VITE_TURNSTILE_SITE_KEY }}"\n';
+  const corral = make({ files: { '/w/site/ENVIRONMENT.md': doc, '/w/site/ci/ci.yml': ci } }), { view } = await plugin.scan({}, corral), t = JSON.parse(corral.files[FILE]);
+  assert.deepEqual(Object.keys(t.repos.site), ['VITE_SUPABASE_URL', 'GOOD', 'VITE_TURNSTILE_SITE_KEY']); assert.match(t.shared.CLOUDFLARE_API_TOKEN.url, /dash\.cloudflare\.com/); assert.deepEqual(t.repos.api, TEMPLATE.repos.api);
+  assert.deepEqual(corral.done.map((d) => d[0]), ['describe', 'declare']); assert.ok(corral.done[1][1].every((e) => !('value' in e) && e.key !== 'OPTION')); assert.match(view.notes[0], /^4 added to the template/);
+  const before = corral.files[FILE]; await plugin.scan({}, corral); assert.equal(corral.files[FILE], before);
+  const n = T.merge({ keep: { 'CORRAL_*': '' }, shared: { ORG_READ_TOKEN: { envs: ['prod'], secret: true, repos: ['app'] } }, repos: {} }, [{ key: 'CORRAL_X', repo: 'api' }, { key: 'ORG_READ_TOKEN', repo: 'site', ci: true }], ['prod']); assert.deepEqual(n, ['shared · ORG_READ_TOKEN']);
 });
 
 test('a line per key: what the template says, the state at each place, what waits first', async () => {
   const { view } = await plugin.check({ repo: 'api' }, make()), cells = (k) => ['goes', 'repository', 'staging', 'production'].map((c) => line(view, k).cells[c]?.text || '');
-  assert.deepEqual(view.rows.map((r) => r.id), ['TWO', 'NEW', 'EMPTY', 'DEPLOY', 'OLD', 'PLAIN', 'GOOD', 'OPTION', 'CORRAL_RUNS_ON']);
+  assert.deepEqual(view.rows.map((r) => r.id), ['TWO', 'NEW', 'EMPTY', 'DEPLOY', 'OLD', 'PLAIN', 'GOOD', 'LOCAL', 'OPTION', 'CORRAL_RUNS_ON']);
   assert.deepEqual(cells('DEPLOY'), ['One per environment', 'to delete', 'in place', 'missing']); assert.deepEqual(cells('EMPTY').slice(2), ['in place', 'no value']); assert.deepEqual(cells('OPTION'), ['One value', 'optional', '', '']);
   assert.match(line(view, 'GOOD').cells.goes.sub, /value of prod.*dependabot: in place/); assert.match(line(view, 'CORRAL_RUNS_ON').cells.goes.sub, /machines/); assert.equal(line(view, 'OLD').cells.goes.text, 'Not in the template');
   assert.ok(!view.columns.some((c) => c.id === 'organization')); assert.ok(line(view, 'GOOD').actions.every((a) => a.command === 'place')); assert.deepEqual(line(view, 'CORRAL_RUNS_ON').actions.map((a) => a.command), ['keep']);
-  assert.deepEqual(act(view, 'EMPTY', 'fill').fields.map((f) => [f.id, f.type]), [['value-prod', 'password']]); assert.ok(!act(view, 'DEPLOY', 'place').fields[0].options.some((o) => o.value === 'organization')); assert.ok(act(view, 'GOOD', 'place').fields[0].options.some((o) => o.value === 'organization'));
+  assert.deepEqual(act(view, 'EMPTY', 'fill').fields.map((f) => [f.id, f.type]), [['from-prod', 'picker'], ['value-prod', 'password']]); assert.ok(!act(view, 'DEPLOY', 'place').fields[0].options.some((o) => o.value === 'organization')); assert.ok(act(view, 'GOOD', 'place').fields[0].options.some((o) => o.value === 'organization'));
 });
 
 test('bring to the template: everything, the ticked keys or one; rebuilding is a button of its own', async () => {

@@ -10,12 +10,13 @@
  * progress is kept: a run cut short (time limit, closed window) resumes where it stopped.
  *
  * Before a release, the review (review.cjs): for each repository, the variables and secrets of the environment of
- * the channel, what the vault holds and what the forge has, and its Stripe catalogue when it has one. Each gap can be
+ * the channel, what the vault holds and what the forge has, from the same reading as Vault and forge, and its Stripe
+ * catalogue when it has one. Each gap can be
  * filled (straight into the vault, through Corral) or published from there; the release goes on when the reader
  * chooses, complete or not.
  */
 const merging = require('./merge.cjs');
-const { review: reviewOf, forgetGithub, environmentsOf } = require('./review.cjs');
+const { review: reviewOf, environmentsOf } = require('./review.cjs');
 
 const WORKFLOW = 'release.yml';
 const BUDGET_MS = 8 * 60 * 1000; // a command of a plugin has ten minutes: the flow stops before, and resumes
@@ -308,31 +309,33 @@ async function runsSince(corral, row, since) {
   };
 }
 
-const VAULT = { set: 'in the vault', to_fill: 'to fill', missing: 'not in the vault' };
-const GITHUB = { published: 'published', missing: 'missing on the forge', not_read: 'not read by the pipeline', unknown: 'the forge unreadable' };
+const VAULT = { set: 'in the vault', missing: 'no value', choose: 'to choose: several values' };
+const GITHUB = { published: 'published', missing: 'missing on the forge', different: 'other value', none: 'nothing', unknown: 'not read' };
+/** What the vault has and the forge lacks, or has with another value. */
+const toSend = (x) => x.vault === 'set' && ['missing', 'different'].includes(x.github);
 
 /** The review as a table: each line its gap and what to do about it, then the release itself (complete or not). */
 function reviewView(results, ctx) {
   const rows = [];
   for (const r of results) {
     for (const x of r.rows) {
-      const fill = x.vault !== 'set'
-        ? [{ label: 'Fill', icon: 'edit', command: 'fill', args: { repo: r.repo, scope: x.scope, key: x.key, env: r.env.vault, secret: x.kind === 'secret' ? '1' : '', note: x.note, url: x.url }, confirm: `${x.key} · ${x.scope} · ${r.env.vault}${x.note ? ` · ${x.note}` : ''}`, fields: [{ id: 'value', label: `${x.key} (${r.env.vault})`, type: x.kind === 'secret' ? 'password' : 'text', placeholder: 'empty: added as "to fill"' }] }]
+      const fill = x.vault === 'choose' ? [{ label: 'Choose the value', icon: 'config', command: 'vault', args: { repo: r.repo } }] : x.vault !== 'set'
+        ? [{ label: 'Fill', icon: 'edit', command: 'fill', args: { repo: r.repo, scope: x.scope, key: x.key, env: x.env, secret: x.kind === 'secret' ? '1' : '', note: x.note, url: x.url }, confirm: `${x.key} · ${x.scope} · ${x.env}${x.note ? ` · ${x.note}` : ''}`, fields: [{ id: 'value', label: `${x.key} (${x.env})`, type: x.kind === 'secret' ? 'password' : 'text', placeholder: 'empty: added as "to fill"' }] }]
         : [];
-      const publish = x.vault === 'set' && x.github === 'missing' ? [{ label: 'Publish', icon: 'upload', command: 'publish', args: { repo: r.repo, env: r.env.vault } }] : [];
+      const publish = toSend(x) ? [{ label: 'Publish', icon: 'upload', command: 'publish', args: { repo: r.repo, env: x.env, key: x.key } }] : [], open = x.vault !== 'set' || toSend(x);
       rows.push({
-        id: `${r.repo}|${x.key}`,
-        tone: x.blocking ? 'bad' : x.vault !== 'set' || x.github === 'missing' ? 'warn' : 'ok',
+        id: `${r.repo}|${x.key}|${x.env}`,
+        tone: x.blocking ? 'bad' : open && !x.optional ? 'warn' : 'ok',
         url: x.url || undefined, urlTitle: x.url ? `Where to find it: ${x.url}` : undefined,
-        facets: { state: [x.blocking ? 'blocking' : x.vault !== 'set' || x.github === 'missing' ? 'optional' : 'ready'], repo: r.repo },
+        facets: { state: [x.blocking ? 'blocking' : open ? 'optional' : 'ready'], repo: r.repo },
         actions: [...fill, ...publish],
         cells: {
           key: { text: x.key, kind: 'code', sub: x.note || '' },
           repo: r.repo,
-          env: `${r.env.vault} (${r.env.github})`,
+          env: x.env,
           kind: { text: x.kind === 'secret' ? 'Secret' : 'Plain', kind: 'tag' },
           vault: x.vault === 'set' ? { text: '••••••', kind: 'dots' } : { text: VAULT[x.vault], tone: x.optional ? 'warn' : 'bad' },
-          github: { text: GITHUB[x.github], tone: x.github === 'missing' ? (x.optional ? 'warn' : 'bad') : x.github === 'published' ? 'ok' : '' },
+          github: { text: GITHUB[x.github], tone: ['missing', 'different'].includes(x.github) ? (x.optional || x.github === 'different' ? 'warn' : 'bad') : x.github === 'published' ? 'ok' : '' },
         },
       });
     }
@@ -357,19 +360,19 @@ function reviewView(results, ctx) {
   }
   const all = results.flatMap((r) => r.rows);
   const blocking = all.filter((x) => x.blocking).length;
-  const optionalGaps = all.filter((x) => !x.blocking && (x.vault !== 'set' || x.github === 'missing')).length;
-  const unread = [...(results.problems || []).map((p) => `${p} · open the vault (Vault screen) and read again`), ...results.filter((r) => !r.github).map((r) => `${r.repo}: the forge could not be read (a token in Corral : Forge? the repository on the forge?), only the vault is reviewed`)];
+  const optionalGaps = all.filter((x) => !x.blocking && (x.vault !== 'set' || toSend(x))).length;
+  const unread = results.filter((r) => !r.read).map((r) => `${r.repo}: the forge was not read (${r.why})`);
   return {
     view: {
       kind: 'table', title: 'Review before the release', icon: 'lock',
       notes: [
         `${results.length} ${results.length === 1 ? 'repository' : 'repositories'} · channel ${ctx.channel}`,
         blocking ? `${blocking} to complete` : 'nothing missing',
-        optionalGaps ? `${optionalGaps} optional not set` : '',
+        optionalGaps ? `${optionalGaps} that can wait` : '',
         `${all.length - blocking - optionalGaps} ready`,
       ].filter(Boolean),
       filters: [
-        { id: 'state', label: 'State', options: [{ value: 'blocking', label: 'to complete' }, { value: 'optional', label: 'optional, not set' }, { value: 'ready', label: 'ready' }] },
+        { id: 'state', label: 'State', options: [{ value: 'blocking', label: 'to complete' }, { value: 'optional', label: 'can wait' }, { value: 'ready', label: 'ready' }] },
         { id: 'repo', label: 'Repository', options: results.map((r) => ({ value: r.repo, label: r.repo })) },
       ],
       columns: [{ id: 'key', label: 'Key', mono: true }, { id: 'repo', label: 'Repository' }, { id: 'env', label: 'Environment' }, { id: 'kind', label: 'Kind' }, { id: 'vault', label: 'Vault', state: true }, { id: 'github', label: 'Forge', state: true }],
@@ -379,9 +382,10 @@ function reviewView(results, ctx) {
       actions: [
         { label: blocking ? `${ctx.label} anyway` : ctx.label, command: ctx.command, kind: blocking ? undefined : 'primary', icon: 'rocket', args: { ...ctx.args, reviewed: '1' }, confirm: blocking ? `${blocking} key(s) are still missing: the pipeline may fail or deliver without them. Release anyway?` : undefined },
         { label: 'Read again', command: 'review', icon: 'refresh', args: { fresh: '1' } },
-        { label: 'Back to the flow', back: true, command: 'flow', icon: 'arrow-left', args: { channel: ctx.channel } },
+        { label: 'Vault and forge', command: 'vault', icon: 'lock', args: {} },
+        { label: 'Back to the flow', back: true, command: 'flow', icon: 'flow', args: { channel: ctx.channel } },
       ],
-      foot: 'Names and states only: no value reaches this plugin. Fill writes into the vault through Corral (it asks first); Publish sends the vault to the forge with the review of Corral. A key whose note says "optional" does not block.',
+      foot: 'Names and states only: no value reaches this plugin. Fill writes into the vault through Corral (it asks first); Publish sends the vault to the forge with the review of Corral. The same reading as Vault and forge: the keys kept in the vault only are not listed, those that can stay empty do not block.',
     },
   };
 }
@@ -400,9 +404,10 @@ async function showReview(corral, ctx) {
 async function prepare(corral, repos, channel, ctx) {
   if (!repos.length) return {};
   const results = await reviewOf(corral, repos, channel, { fresh: true });
-  const ask = [];
-  for (const r of results)
-    for (const x of r.rows) if (x.blocking && x.vault !== 'set') ask.push({ repo: r.repo, scope: x.scope, key: x.key, env: r.env.vault, secret: x.kind === 'secret', note: x.note, url: x.url });
+  for (const r of results.filter((x) => !x.read)) await corral.out(`${r.repo}: the forge was not read (${r.why}), what it holds is not checked`, 'warn');
+  const waits = results.flatMap((r) => r.rows.filter((x) => x.blocking && x.vault !== 'set').map((x) => ({ repo: r.repo, scope: x.scope, key: x.key, env: x.env, secret: x.kind === 'secret', note: x.note, url: x.url, choose: x.vault === 'choose' })));
+  // a shared key is asked once, whatever the number of repositories that receive it
+  const ask = [...new Map(waits.map((x) => [`${x.scope}|${x.key}|${x.env}`, x])).values()].map((x) => ({ ...x, repos: waits.filter((y) => y.scope === x.scope && y.key === x.key && y.env === x.env).length }));
   if (!ask.length) {
     await sendMissing(corral, repos, channel, results);
     return {};
@@ -411,14 +416,15 @@ async function prepare(corral, repos, channel, ctx) {
   return {
     view: {
       kind: 'table', title: 'Before the release', icon: 'lock',
-      notes: [`${ask.length} key(s) the vault does not have`, `${repos.length} ${repos.length === 1 ? 'repository' : 'repositories'} · channel ${channel}`],
+      notes: [`${ask.length} value(s) the pipelines read and the vault does not have`, `${repos.length} ${repos.length === 1 ? 'repository' : 'repositories'} · channel ${channel}`],
       columns: [{ id: 'key', label: 'Key', mono: true }, { id: 'repo', label: 'Repository' }, { id: 'env', label: 'Environment' }, { id: 'kind', label: 'Kind' }, { id: 'note', label: 'Where to find it' }],
-      rows: ask.map((x, i) => ({ id: `k${i}`, tone: 'bad', url: x.url || undefined, cells: { key: x.key, repo: x.repo, env: x.env, kind: x.secret ? 'Secret' : 'Plain', note: x.note || '·' } })),
+      rows: ask.map((x, i) => ({ id: `k${i}`, tone: 'bad', url: x.url || undefined, cells: { key: x.key, repo: x.repos > 1 ? `${x.repos} repositories` : x.repo, env: x.env, kind: x.secret ? 'Secret' : 'Plain', note: x.choose ? 'one place, several values: choose in Vault and forge' : x.note || '·' } })),
       actions: [
         { label: `Fill, send to the forge and ${ctx.label.charAt(0).toLowerCase()}${ctx.label.slice(1)}`, command: 'prepare', kind: 'primary', icon: 'rocket',
-          fields: ask.map((x, i) => ({ id: `k${i}`, label: `${x.key} · ${x.repo} · ${x.env}${x.note ? ` (${x.note.slice(0, 80)})` : ''}`, type: x.secret ? 'password' : 'text', placeholder: 'empty: released without it' })) },
-        { label: 'Release without them', command: ctx.command, icon: 'skip', args: { ...ctx.args, reviewed: '1' }, confirm: `${ask.length} key(s) stay missing: the pipelines that read them may fail or deliver without them.` },
-        { label: 'Back to the flow', back: true, command: 'flow', icon: 'arrow-left', args: { channel } },
+          fields: ask.map((x, i) => x.choose ? null : ({ id: `k${i}`, label: `${x.key} · ${x.repo} · ${x.env}${x.note ? ` (${x.note.slice(0, 80)})` : ''}`, type: x.secret ? 'password' : 'text', placeholder: 'empty: released without it' })).filter(Boolean) },
+        { label: 'Vault and forge', command: 'vault', icon: 'lock', args: ask.length === 1 || new Set(ask.map((x) => x.repo)).size === 1 ? { repo: ask[0].repo } : {} },
+        { label: 'Release without them', command: ctx.command, icon: 'play', args: { ...ctx.args, reviewed: '1' }, confirm: `${ask.length} key(s) stay missing: the pipelines that read them may fail or deliver without them.` },
+        { label: 'Back to the flow', back: true, command: 'flow', icon: 'flow', args: { channel } },
       ],
       foot: 'The values go into the vault through Corral (it asks first), then to the forge by Corral, without being shown; the plugin keeps none of them.',
     },
@@ -429,13 +435,14 @@ async function prepare(corral, repos, channel, ctx) {
 async function sendMissing(corral, repos, channel, results = null) {
   const res = results || (await reviewOf(corral, repos, channel, { fresh: true }));
   for (const r of res) {
-    const keys = r.rows.filter((x) => x.vault === 'set' && x.github === 'missing').map((x) => x.key);
-    if (!keys.length) continue;
-    const out = await corral.forge.publish(r.repo, r.env.vault, keys, `The release flow sends ${keys.join(', ')} before releasing.`).catch((e) => ({ sent: [], failed: keys.map((key) => ({ key, why: e.message })), empty: [] }));
-    if (out.sent.length) await corral.out(`${r.repo}: ${out.sent.join(', ')} sent to the forge (${r.env.github})`, 'ok');
-    for (const n of out.notes || []) await corral.out(`${r.repo}: ${n}`, 'warn');
-    for (const f of out.failed) await corral.out(`${r.repo}: ${f.key} not sent (${f.why})`, 'bad');
-    await forgetGithub(corral, r.repo);
+    // each value goes with its own environment of the vault: the repository may take the one of another
+    for (const env of new Set(r.rows.filter(toSend).map((x) => x.env))) {
+      const keys = [...new Set(r.rows.filter((x) => toSend(x) && x.env === env).map((x) => x.key))];
+      const out = await corral.forge.publish(r.repo, env, keys, `The release flow sends ${keys.join(', ')} before releasing.`).catch((e) => ({ sent: [], failed: keys.map((key) => ({ key, why: e.message })), empty: [] }));
+      if (out.sent.length) await corral.out(`${r.repo}: ${out.sent.join(', ')} sent to the forge (${env})`, 'ok');
+      for (const n of out.notes || []) await corral.out(`${r.repo}: ${n}`, 'warn');
+      for (const f of out.failed) await corral.out(`${r.repo}: ${f.key} not sent (${f.why})`, 'bad');
+    }
   }
 }
 
@@ -484,6 +491,11 @@ module.exports = {
     await corral.run('plugin run runners status');
   },
 
+  /** The Vault and forge plugin (every repository, or one): the same keys, with everything that can be done about them. */
+  async vault({ repo = '' }, corral) {
+    await corral.run(`plugin run vault-drift check${repo ? ` --repo ${repo}` : ''}`);
+  },
+
   /** Deletes from the clone the tags of its series that the forge does not have (never pushed), then the flow again. */
   async droptags({ target, channel = 'latest', kind = 'advised', repo = '' }, corral) {
     const p = await plan(corral, channel, kind);
@@ -518,10 +530,10 @@ module.exports = {
   },
 
   /** Publish of Corral (with its review) for one repository and one environment, then the review again. */
-  async publish({ repo, env }, corral) {
+  async publish({ repo, env, key = '' }, corral) {
     if (!repo || !(await environmentsOf(corral)).some((e) => e.id === env)) throw new Error('A repository and an environment.');
-    await corral.run(`vault publish --repo ${repo} --env ${env}`);
-    await forgetGithub(corral, repo);
+    if (key && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new Error(`${key}: not a key name`);
+    await corral.run(`vault publish --repo ${repo} --env ${env}${key ? ` --only ${key}` : ''}`);
     return module.exports.review({}, corral);
   },
 

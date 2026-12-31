@@ -4,7 +4,7 @@
 
 <!-- README.md is written by `npm run sync` from tools/readme.template.md and plugins/: edit the template or the manifests, never README.md (the CI checks it is up to date). -->
 
-The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 24 plugins are available here.
+The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Code extension that runs a fleet of repositories (vault, pipelines, versions, documents). A plugin adds commands and buttons to the screens of Corral, without touching the extension: 23 plugins are available here.
 
 - Extension: [flipova/corral](https://github.com/flipova/corral) · documentation: [flipova.github.io/corral](https://flipova.github.io/corral/)
 - This library: each `plugins/<id>` folder is a plugin, `catalog.json` gives their versions and their SHA-256 fingerprint.
@@ -46,15 +46,14 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`organization-studio`](#organization-studio) | Organization Studio | 1.0.0 | organization | Repositories, toolbar menu; Tools of a repository; Home, quick actions |
 | [`oss-tools`](#oss-tools) | Open source tools | 1.0.0 | network, secrets | Tools of a repository; Repositories, toolbar menu; Versions, header |
 | [`project-pages`](#project-pages) | Project pages | 1.0.0 | files | Tools of a repository; Documents, toolbar; Home, quick actions |
-| [`release-flow`](#release-flow) | Release flow of the ecosystem | 2.2.2 | process, files, vault, corral, forge | Versions, header; Repositories, toolbar menu; Home, quick actions |
+| [`release-flow`](#release-flow) | Release flow of the ecosystem | 2.3.0 | process, files, vault, corral, forge | Versions, header; Repositories, toolbar menu; Home, quick actions |
 | [`release-graph`](#release-graph) | Versions graph | 1.0.0 | process | Versions, header |
 | [`runners`](#runners) | CI runners | 1.18.1 | process, network, files | Home, quick actions; Pipelines of a repository, Runners tab |
 | [`terminals`](#terminals) | Terminals | 1.0.0 | terminals | Home, quick actions |
 | [`vault-cloud`](#vault-cloud) | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Vault, next to Publish |
-| [`vault-drift`](#vault-drift) | Vault and forge | 5.0.0 | vault, forge | Vault, next to Publish; Home, quick actions |
+| [`vault-drift`](#vault-drift) | Vault and forge | 6.0.0 | vault, forge, files | Vault, next to Publish; Home, quick actions |
 | [`vault-rotate`](#vault-rotate) | Rolled keys | 1.0.2 | files, vault, network, secrets, process | Vault, next to Publish; Home, quick actions |
 | [`vault-targets`](#vault-targets) | Vault destinations | 1.0.1 | network, vault, secrets | Vault, next to Publish |
-| [`vault-template`](#vault-template) | Vault template | 1.5.0 | files, vault | Vault, next to Publish; Home, quick actions |
 | [`work-accounts`](#work-accounts) | Work Accounts | 1.1.0 | accounts | Repositories, toolbar menu; Tools of a repository; Home, quick actions |
 | [`workflow-files`](#workflow-files) | Workflow files | 1.0.0 | process, forge | Pipelines of a repository, contract tab |
 | [`workflow-runs`](#workflow-runs) | Runs on the forge | 1.1.1 | process, forge | Pipelines of a repository, contract tab; Tools of a repository; Repositories, toolbar menu |
@@ -299,7 +298,7 @@ The Markdown documents at the root of a project (README, SETUP, CONTRIBUTING…)
 </details>
 
 <a id="release-flow"></a>
-### Release flow of the ecosystem (`release-flow` 2.2.2)
+### Release flow of the ecosystem (`release-flow` 2.3.0)
 
 The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.
 
@@ -390,17 +389,18 @@ Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers
 </details>
 
 <a id="vault-drift"></a>
-### Vault and forge (`vault-drift` 5.0.0)
+### Vault and forge (`vault-drift` 6.0.0)
 
-Brings the forge of a repository, GitHub, GitLab, Gitea or Forgejo, to what the template of the vault says: which secrets and variables, for whom, where each one goes (repository, environments, both, organization, or the vault only) and the exceptions. The vault gives the values. One repository at a time, chosen in a list; a line per key with its state at each place. One button sends what is missing or different and deletes what is out of place or unknown; another rebuilds everything. Nothing is guessed: neither the pipelines nor the code are read.
+The keys of every repository on one screen: the template (which keys, for whom, where each one goes, the exceptions), the vault (the values) and the forge, GitHub, GitLab, Gitea or Forgejo. Every repository at a glance, then one line per key: fill it, copy its value from another one, choose its place, let it stay empty, bring the forge to the template. The template is completed from the repositories, on request. The release flow makes the same reading. Replaces Vault template.
 
-- **Permissions**: `vault` (read values of the vault (asked each time)), `forge` (use the forge of the fleet: names of the CI secrets and variables, publishing from the vault and deleting (asked each time), CI runs).
+- **Permissions**: `vault` (read values of the vault (asked each time)), `forge` (use the forge of the fleet: names of the CI secrets and variables, publishing from the vault and deleting (asked each time), CI runs), `files` (read and write files of the workspace).
 - **Where**: **Vault and forge** in Vault, next to Publish; **Vault and forge** in Home, quick actions.
 - **Files**: [plugins/vault-drift](plugins/vault-drift) · [README](plugins/vault-drift/README.md)
 
 <details><summary>Commands</summary>
 
-- `check` **Vault and forge**: One repository, chosen in a list: what the template says, what the vault has, what the forge holds.
+- `check` **Vault and forge**: Every repository, or one: what the template expects, what the vault has, what the forge holds.
+- `scan` **Complete the template**: Reads ENVIRONMENT.md and ci/ci.yml of the repositories, adds the keys they ask for, gives them a place and declares them in the vault, to fill. Never removes a line.
 - `apply` **Bring to the template**: What is missing or different sent from the vault, what is out of place or unknown deleted; the exceptions stay.
 - `reset` **Rebuild everything**: Everything on the forge but the exceptions deleted, then sent again from the vault.
 
@@ -435,23 +435,6 @@ Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vau
 - `export` **Send the vault to a destination**: The values of one repository and one environment, after your confirmation.
 - `configure` **Configure a destination**: Address, project and token (the token stays in VS Code).
 - `targets` **Destinations and their settings**: What is configured, without the tokens.
-
-</details>
-
-<a id="vault-template"></a>
-### Vault template (`vault-template` 1.5.0)
-
-Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value.
-
-- **Permissions**: `files` (read and write files of the workspace), `vault` (read values of the vault (asked each time)).
-- **Where**: **Vault template** in Vault, next to Publish; **Vault template** in Home, quick actions.
-- **Files**: [plugins/vault-template](plugins/vault-template) · [README](plugins/vault-template/README.md)
-
-<details><summary>Commands</summary>
-
-- `open` **Vault template**: The template beside the vault: filled, to fill, not in the vault.
-- `scan` **Scan the fleet**: Reads ENVIRONMENT.md and ci/ci.yml of each repository and completes the template (never removes a line).
-- `sync` **Add the template to the vault**: Every key of the template not in the vault yet, as a key to fill (no value).
 
 </details>
 
@@ -709,15 +692,14 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `organization-studio` | Organization Studio | 1.0.0 | organization | Multi-forge organization and group members, teams, visible assigned work and pull or merge requests, with confirmed membership management. |
 | `oss-tools` | Open source tools | 1.0.0 | network, secrets | Reads the open source tools of the team for the repositories of the fleet: open errors (GlitchTip or Sentry), availability (Uptime Kuma status page), quality gate (SonarQube), last pipeline (Woodpecker CI). Declares a release in GlitchTip or Sentry. |
 | `project-pages` | Project pages | 1.0.0 | files | The Markdown documents at the root of a project (README, SETUP, CONTRIBUTING…) as pages, a tab each: images, tables, diagrams, links from one page to another. |
-| `release-flow` | Release flow of the ecosystem | 2.2.2 | process, files, vault, corral, forge | The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them. |
+| `release-flow` | Release flow of the ecosystem | 2.3.0 | process, files, vault, corral, forge | The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them. |
 | `release-graph` | Versions graph | 1.0.0 | process | The versions of a repository as a graph: one lane per channel (stable, rc, beta, alpha), a wire to the next version and from a prerelease to the stable version it became; a click shows the date, the author and the commits since the version before. |
 | `runners` | CI runners | 1.18.1 | process, network, files | The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer. |
 | `terminals` | Terminals | 1.0.0 | terminals | The terminals open in VS Code, a tab each: read what they write as it comes, type commands, answer a program, stop it. Made for the phone linked to this computer; works on the computer too. |
 | `vault-cloud` | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers and Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku through their APIs, Expo (EAS) through its CLI, installed if missing. Adds a destination next to Publish in the Vault screen. |
-| `vault-drift` | Vault and forge | 5.0.0 | vault, forge | Brings the forge of a repository, GitHub, GitLab, Gitea or Forgejo, to what the template of the vault says: which secrets and variables, for whom, where each one goes (repository, environments, both, organization, or the vault only) and the exceptions. The vault gives the values. One repository at a time, chosen in a list; a line per key with its state at each place. One button sends what is missing or different and deletes what is out of place or unknown; another rebuilds everything. Nothing is guessed: neither the pipelines nor the code are read. |
+| `vault-drift` | Vault and forge | 6.0.0 | vault, forge, files | The keys of every repository on one screen: the template (which keys, for whom, where each one goes, the exceptions), the vault (the values) and the forge, GitHub, GitLab, Gitea or Forgejo. Every repository at a glance, then one line per key: fill it, copy its value from another one, choose its place, let it stay empty, bring the forge to the template. The template is completed from the repositories, on request. The release flow makes the same reading. Replaces Vault template. |
 | `vault-rotate` | Rolled keys | 1.0.2 | files, vault, network, secrets, process | Brings keys rolled on their provider back into the vault: a table of mappings (corral.vault-rotation.json, no value) says where each key comes from (Supabase, an https JSON address, a command); a check compares them with the vault and offers to update what changed. |
 | `vault-targets` | Vault destinations | 1.0.1 | network, vault, secrets | Sends the values of the vault elsewhere than the forge: OpenBao or HashiCorp Vault (KV v2), Infisical, Woodpecker CI, Coolify. Adds a button next to Publish in the Vault screen. |
-| `vault-template` | Vault template | 1.5.0 | files, vault | Every key each repository needs, per environment, in a template without values (corral.vault-template.json in the starter): scanned from the fleet, with where to find each key, then added to the vault as keys to fill without ever replacing a value. |
 | `work-accounts` | Work Accounts | 1.1.0 | accounts | Multi-forge work profiles with verified credentials, explicit API switching, access and quota checks and repository-local Git identities. |
 | `workflow-files` | Workflow files | 1.0.0 | process, forge | The workflow files of a repository beside what its forge has registered: the files of the default branch, those the forge does not read, and the workflows whose file is gone but that stay listed because of their runs. Deletes files (pull request, or commit on the default branch) and the runs that go with them, one by one or by selection. GitHub, GitLab, Gitea and Forgejo. Each deletion is confirmed with the exact list; a run in progress is never deleted. |
 | `workflow-runs` | Runs on the forge | 1.1.1 | process, forge | The runs of the pipelines on the forge, beside the pipelines of Corral: a table of the runs of a repository (result, workflow, branch, event, duration) to filter, rerun (or rerun only the failed jobs), cancel and delete, one by one or by selection; a bulk cleanup of the failed, cancelled or old runs, for one repository or the whole fleet; the workflows to run, enable or disable. Through Corral's forge client: GitHub, GitLab, Gitea and Forgejo, with the token of Corral; with an older Corral, gh and glab. A run in progress is never deleted. |
