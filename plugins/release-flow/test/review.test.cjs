@@ -2,28 +2,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { fakeCorral } = require('../../../tools/fake-corral.cjs');
-const { environmentOf, reviewRows, stripeOf } = require('../review.cjs');
+const { environmentOf, reviewRows, pipelineRows, review, stripeOf } = require('../review.cjs');
 const plugin = require('../index.cjs');
 
 const CI = 'version: 3\nenvironments:\n  alpha: staging\n  beta: staging\n  rc: staging\n  latest: production\ntracks:\n';
-const template = {
-  shared: { CLOUDFLARE_API_TOKEN: { envs: ['staging', 'prod'], secret: true, note: 'Cloudflare token' } },
-  repos: {
-    site: {
-      VITE_SUPABASE_URL: { envs: ['dev', 'staging', 'prod'], secret: false, note: 'Supabase URL', url: 'https://supabase.com' },
-      VITE_SITE_URL: { envs: ['dev', 'staging', 'prod'], secret: false, note: 'Optional: default https://flipova.fr' },
-      VITE_BETA_ACCESS_CODE: { envs: ['dev'], secret: false },
-    },
-  },
-};
-const inventory = [
-  { scope: 'shared', keys: [{ key: 'CLOUDFLARE_API_TOKEN', envs: ['prod'], secret: true }] },
-  { scope: 'site', keys: [{ key: 'VITE_SUPABASE_URL', envs: ['staging'], pending: ['prod'] }] },
+const cell = (at, env, state, more = {}) => ({ level: at === 'repository' ? at : 'environment', environment: at === 'repository' ? '' : at, env, state, there: ['ok', 'different', 'extra', 'kept'].includes(state), kind: 'variable', updated: '', ...more });
+const key = (name, cells, more = {}) => ({ key: name, kind: 'variable', expected: true, scope: 'site', place: 'environment', from: '', optional: false, note: '', url: '', kept: null, inVault: true, cells, ...more });
+/** What Corral answers for a repository: the template, the vault and the forge compared. */
+const checked = (rows, problems = []) => ({ governed: true, kind: 'github', label: 'GitHub', at: '', problems, rows });
+const ROWS = [
+  key('CLOUDFLARE_API_TOKEN', [cell('staging', 'staging', 'missing'), cell('production', 'prod', 'ok')], { kind: 'secret', scope: 'shared' }),
+  key('VITE_SUPABASE_URL', [cell('repository', 'staging', 'ok'), cell('staging', 'staging', 'ok'), cell('production', 'prod', 'empty')], { place: 'both', from: 'staging', note: 'Supabase URL' }),
+  key('EAS_IOS', [cell('production', 'prod', 'empty')], { optional: true }),
+  key('CORRAL_RUNS_ON', [cell('repository', '', 'kept')], { expected: false, place: '', kept: { rule: 'CORRAL_RUNS_ON', why: '' } }),
 ];
-const targets = {
-  entries: [{ key: 'CLOUDFLARE_API_TOKEN', secret: true, level: 'environment', environment: 'production' }],
-  missing: [{ key: 'VITE_SUPABASE_URL', kind: 'variable' }, { key: 'VITE_SITE_URL', kind: 'variable' }],
-};
 
 test('review: the environment of a channel comes from ci/ci.yml', () => {
   assert.deepEqual(environmentOf('latest', CI), { github: 'production', vault: 'prod' });
@@ -32,17 +24,19 @@ test('review: the environment of a channel comes from ci/ci.yml', () => {
   assert.deepEqual(environmentOf('rc', 'environments:\n  rc: qa\n', [{ id: 'dev', forge: '' }, { id: 'recette', forge: 'qa' }]), { github: 'qa', vault: 'recette' }, 'an environment of the vault under its own name');
 });
 
-test('review: in the vault or not, on GitHub or not, optional or blocking', () => {
-  const rows = reviewRows({ repo: 'site', env: 'prod', githubEnv: 'production', template, inventory, targets, found: { 'environment:production:CLOUDFLARE_API_TOKEN': true } });
-  const at = (k) => rows.find((r) => r.key === k);
-  assert.equal(at('VITE_BETA_ACCESS_CODE'), undefined, 'a key of another environment is not reviewed');
-  assert.deepEqual([at('CLOUDFLARE_API_TOKEN').vault, at('CLOUDFLARE_API_TOKEN').github, at('CLOUDFLARE_API_TOKEN').blocking], ['set', 'published', false]);
-  assert.equal(at('CLOUDFLARE_API_TOKEN').scope, 'shared');
-  assert.deepEqual([at('VITE_SUPABASE_URL').vault, at('VITE_SUPABASE_URL').github, at('VITE_SUPABASE_URL').blocking], ['to_fill', 'missing', true]);
-  assert.deepEqual([at('VITE_SITE_URL').vault, at('VITE_SITE_URL').optional, at('VITE_SITE_URL').blocking], ['missing', true, false]);
-  assert.equal(rows[0].key, 'VITE_SUPABASE_URL', 'what blocks comes first');
-  const unread = reviewRows({ repo: 'site', env: 'prod', githubEnv: 'production', template, inventory, targets, found: null });
-  assert.equal(unread.find((r) => r.key === 'CLOUDFLARE_API_TOKEN').github, 'unknown');
+test('review: the lines are those of Vault and forge, for the environment of the channel', () => {
+  const rows = reviewRows({ check: checked(ROWS), env: 'prod', githubEnv: 'production' }), at = (k, env = 'prod') => { const r = rows.find((x) => x.key === k && x.env === env); return r && [r.vault, r.github, r.blocking]; };
+  assert.deepEqual(rows.map((r) => `${r.key}|${r.env}`), ['VITE_SUPABASE_URL|prod', 'CLOUDFLARE_API_TOKEN|prod', 'EAS_IOS|prod', 'VITE_SUPABASE_URL|staging'], 'what blocks comes first; staging is there because the checks read it');
+  assert.deepEqual(at('CLOUDFLARE_API_TOKEN'), ['set', 'published', false]); assert.deepEqual(at('VITE_SUPABASE_URL'), ['missing', 'none', true]); assert.deepEqual(at('EAS_IOS'), ['missing', 'none', false], 'optional in the template'); assert.equal(at('CORRAL_RUNS_ON'), undefined);
+  const more = reviewRows({ check: checked([key('GONE', [cell('production', 'prod', 'empty', { there: true })]), key('TWO', [cell('repository', '', 'choose')]), key('OLD', [cell('production', 'prod', 'different')])]), env: 'prod', githubEnv: 'production' });
+  assert.deepEqual(more.map((r) => [r.key, r.vault, r.github, r.blocking]), [['TWO', 'choose', 'none', true], ['GONE', 'missing', 'published', false], ['OLD', 'set', 'different', false]], 'what the forge already has does not block');
+  assert.ok(reviewRows({ check: checked([key('A', [cell('production', 'prod', 'missing')])], ['HTTP 403']), env: 'prod', githubEnv: 'production' }).every((r) => r.github === 'unknown' && !r.blocking), 'a forge half read says nothing is missing');
+});
+
+test('review: a template without places, the pipelines decide', () => {
+  const targets = { entries: [{ key: 'A', secret: true, origin: 'shared', referenced: true }, { key: 'B', referenced: false }], missing: [{ key: 'C', kind: 'variable' }, { key: 'D', kind: 'secret' }] };
+  const rows = pipelineRows({ repo: 'site', env: 'prod', githubEnv: 'production', targets, found: [{ key: 'D', level: 'repository' }, { key: 'A', level: 'environment', environment: 'staging' }] });
+  assert.deepEqual(rows.map((r) => [r.key, r.scope, r.vault, r.github, r.blocking]), [['A', 'shared', 'set', 'missing', true], ['C', 'site', 'missing', 'none', true], ['D', 'site', 'missing', 'published', false]]);
 });
 
 test('review: the Stripe catalogue of a repository', async () => {
@@ -59,25 +53,22 @@ test('release-flow: one click asks what the vault lacks, writes it, sends it to 
     fleet: [{ name: 'site', dir: '/w/site', cloned: true, enabled: true }],
     ecosystem: eco,
     release: { site: { latest: 'v1.0.0', commits: 3, bump: 'minor' } },
-    files: { 'repos.txt': '', 'corral.vault-template.json': JSON.stringify(template), '/w/site/ci/ci.yml': CI },
-    forge: { keys: { site: [{ level: 'environment', environment: 'production', key: 'CLOUDFLARE_API_TOKEN', kind: 'secret' }] }, call: (repo, route) => (route === '/' ? { default_branch: 'main' } : null) },
+    files: { '/w/site/ci/ci.yml': CI },
+    forge: { check: { site: checked(ROWS) }, call: (repo, route) => (route === '/' ? { default_branch: 'main' } : null) },
   });
-  corral.list = async (dir) => (dir === '.' ? ['repos.txt'] : []);
-  let inv = inventory;
-  corral.vault.inventory = async () => inv;
-  corral.vault.targets = async () => targets;
+  corral.vault.inventory = async () => [];
   let written;
-  corral.vault.fill = async (entries) => { written = entries; inv = [inventory[0], { scope: 'site', keys: [{ key: 'VITE_SUPABASE_URL', envs: ['staging', 'prod'] }] }]; return { set: entries, pending: [], kept: [] }; };
+  corral.vault.fill = async (entries) => { written = entries; corral.forge.check = async () => checked([ROWS[0], key('VITE_SUPABASE_URL', [cell('repository', 'staging', 'missing'), cell('production', 'prod', 'missing')], { place: 'both' })]); return { set: entries, pending: [], kept: [] }; };
   const first = await plugin.release({ target: 'site', channel: 'latest', kind: 'advised' }, corral);
   assert.equal(first.view.title, 'Before the release');
   assert.ok(!corral.calls.some((c) => c.forge?.endsWith('/dispatches')), 'nothing dispatched before the keys');
   const go = first.view.actions[0];
   assert.equal(go.command, 'prepare');
   assert.match(go.label, /^Fill, send to the forge and release site v1\.1\.0$/);
-  assert.deepEqual(go.fields.map((f) => [f.label.split(' · ')[0], f.type]), [['VITE_SUPABASE_URL', 'text']], 'the blocking key only (VITE_SITE_URL is optional)');
+  assert.deepEqual(go.fields.map((f) => [f.label.split(' · ')[0], f.type]), [['VITE_SUPABASE_URL', 'text']], 'the blocking key only (EAS_IOS is optional)');
   await plugin.prepare({ k0: ' https://x.supabase.co ' }, corral);
   assert.deepEqual(written.map((e) => [e.key, e.env, e.value]), [['VITE_SUPABASE_URL', 'prod', 'https://x.supabase.co']]);
-  assert.deepEqual(corral.calls.find((c) => c.publish)?.publish, { repo: 'site', env: 'prod', keys: ['VITE_SUPABASE_URL'] }, 'sent to the forge by the flow, through Corral');
+  assert.deepEqual(corral.calls.filter((c) => c.publish).map((c) => [c.publish.env, c.publish.keys]), [['prod', ['VITE_SUPABASE_URL']], ['staging', ['VITE_SUPABASE_URL']]], 'sent by the flow, each value with its environment of the vault');
   const run = corral.calls.find((c) => c.forge === 'POST /actions/workflows/release.yml/dispatches');
   assert.deepEqual(run.body, { ref: 'main', inputs: { release: 'minor', channel: 'latest' } });
 });
@@ -136,14 +127,25 @@ test('release-flow: a tag that only the clone holds is not the latest version', 
   assert.ok(corral.calls.some((c) => c.line === 'git tag -d v4.0.0'));
 });
 
-test('review: a closed vault is said, not waited for in silence', async () => {
-  const corral = fakeCorral({ files: { '/w/site/ci/ci.yml': CI } });
-  corral.list = async () => [];
-  corral.vault.inventory = async () => { throw new Error('The vault is locked.'); };
-  await corral.storage.set('review', { repos: [{ name: 'site', dir: '/w/site' }], channel: 'latest', command: 'release', args: {}, label: 'Release site' });
-  const r = await plugin.review({}, corral);
-  assert.match(r.view.problems[0], /vault: The vault is locked\. · open the vault/);
-  assert.ok(corral.lines.some((l) => /reading the vault/.test(l.text)));
+test('review: a vault that stays closed stops everything, and never says that a key is missing', async () => {
+  const eco = { problems: [], isolated: [], waves: [['site']], nodes: [{ name: 'site', dir: '/w/site', cloned: true, enabled: true, deps: [], dependents: [], wave: 0 }] };
+  const corral = fakeCorral({ fleet: [{ name: 'site', dir: '/w/site', cloned: true, enabled: true }], ecosystem: eco, release: { site: { latest: 'v1.0.0', commits: 3, bump: 'minor' } }, forge: { check: { site: checked(ROWS) } } });
+  for (const inventory of [async () => { throw new Error('The vault is locked.'); }, async () => null]) {
+    corral.vault.inventory = inventory;
+    await assert.rejects(plugin.release({ target: 'site' }, corral), /Nothing was checked nor released/); await assert.rejects(plugin.run({}, corral), /Nothing was checked nor released/); await assert.rejects(plugin.review({ target: 'site' }, corral), /Nothing was checked/);
+  }
+  assert.ok(!corral.calls.some((c) => c.check || c.publish || c.forge?.endsWith('/dispatches')));
+});
+
+test('review: a slow passphrase is waited for; a forge out of reach is said, its keys are not guessed; a shared key is asked once', async () => {
+  const repos = ['a', 'b'].map((name) => ({ name, dir: `/w/${name}`, cloned: true, enabled: true })), shared = key('TOKEN', [cell('production', 'prod', 'empty')], { scope: 'shared', kind: 'secret' });
+  const eco = { problems: [], isolated: [], waves: [['a', 'b']], nodes: repos.map((r) => ({ ...r, deps: [], dependents: [], wave: 0 })) }, release = Object.fromEntries(repos.map((r) => [r.name, { latest: 'v1.0.0', commits: 1, bump: 'patch' }]));
+  const corral = fakeCorral({ fleet: repos, ecosystem: eco, release, forge: { check: { a: checked([shared]), b: checked([shared]) } } });
+  corral.vault.inventory = () => new Promise((ok) => { setTimeout(() => ok([]), 200); });
+  const { view } = await plugin.run({}, corral); assert.deepEqual(view.rows.map((r) => [r.cells.key, r.cells.repo]), [['TOKEN', '2 repositories']]); assert.equal(view.actions[0].fields.length, 1);
+  await plugin.vault(view.actions.find((a) => a.command === 'vault').args, corral); assert.ok(corral.calls.some((c) => /^plugin run vault-drift check --repo [ab]$/.test(c.run)));
+  corral.forge.check = async () => { throw new Error('offline'); };
+  const out = await review(corral, repos, 'latest'); assert.deepEqual(out.map((r) => [r.read, r.why, r.rows.length]), [[false, 'offline', 0], [false, 'offline', 0]]);
 });
 
 test('release-flow: opens without asking anything, and a second opening answers from what it read', async () => {

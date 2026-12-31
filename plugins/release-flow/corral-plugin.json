@@ -1,12 +1,12 @@
 {
   "id": "release-flow",
   "name": "Release flow of the ecosystem",
-  "version": "2.2.2",
+  "version": "2.3.0",
   "description": "The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.",
   "author": "Flipova",
   "main": "index.cjs",
   "engines": {
-    "corral": ">=3.0.0"
+    "corral": ">=4.1.4"
   },
   "permissions": [
     "process",
@@ -64,6 +64,12 @@
         "id": "droptags",
         "title": "Delete the local tags",
         "description": "Deletes from a clone the tags the forge does not have (never pushed).",
+        "hidden": true
+      },
+      {
+        "id": "vault",
+        "title": "Vault and forge",
+        "description": "The Vault and forge plugin: the same keys, and everything that can be done about them.",
         "hidden": true
       },
       {
@@ -167,6 +173,10 @@
         "merge": {
           "title": "Fusionner dans l'ordre",
           "description": "Les pull requests choisies, chacune après celles des dépôts dont elle a besoin ; celle qui échouait à cause d'elles est relancée."
+        },
+        "vault": {
+          "title": "Coffre et forge",
+          "description": "Le plugin Coffre et forge : les mêmes clés, et tout ce qu’on peut en faire."
         }
       },
       "actions": {

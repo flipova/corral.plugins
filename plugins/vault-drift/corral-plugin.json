@@ -1,8 +1,8 @@
 {
   "id": "vault-drift",
   "name": "Vault and forge",
-  "version": "5.0.0",
-  "description": "Brings the forge of a repository, GitHub, GitLab, Gitea or Forgejo, to what the template of the vault says: which secrets and variables, for whom, where each one goes (repository, environments, both, organization, or the vault only) and the exceptions. The vault gives the values. One repository at a time, chosen in a list; a line per key with its state at each place. One button sends what is missing or different and deletes what is out of place or unknown; another rebuilds everything. Nothing is guessed: neither the pipelines nor the code are read.",
+  "version": "6.0.0",
+  "description": "The keys of every repository on one screen: the template (which keys, for whom, where each one goes, the exceptions), the vault (the values) and the forge, GitHub, GitLab, Gitea or Forgejo. Every repository at a glance, then one line per key: fill it, copy its value from another one, choose its place, let it stay empty, bring the forge to the template. The template is completed from the repositories, on request. The release flow makes the same reading. Replaces Vault template.",
   "author": "Flipova",
   "main": "index.cjs",
   "engines": {
@@ -10,18 +10,31 @@
   },
   "permissions": [
     "vault",
-    "forge"
+    "forge",
+    "files"
   ],
   "contributes": {
     "commands": [
       {
         "id": "check",
         "title": "Vault and forge",
-        "description": "One repository, chosen in a list: what the template says, what the vault has, what the forge holds.",
+        "description": "Every repository, or one: what the template expects, what the vault has, what the forge holds.",
         "args": [
           {
             "id": "repo",
-            "label": "Repository (empty: the last one, or chosen in the list)",
+            "label": "Repository (empty: every repository)",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "scan",
+        "title": "Complete the template",
+        "description": "Reads ENVIRONMENT.md and ci/ci.yml of the repositories, adds the keys they ask for, gives them a place and declares them in the vault, to fill. Never removes a line.",
+        "args": [
+          {
+            "id": "repo",
+            "label": "Repository (empty: every repository)",
             "type": "text"
           }
         ]
@@ -81,6 +94,24 @@
         "title": "Write the places",
         "description": "Once, the places a template does not give yet.",
         "hidden": true
+      },
+      {
+        "id": "align",
+        "title": "Bring repositories to the template",
+        "description": "The ticked repositories, one after the other, each one confirmed.",
+        "hidden": true
+      },
+      {
+        "id": "copy",
+        "title": "Copy a value into the selection",
+        "description": "The value of one key of the vault, into the ticked lines that have none.",
+        "hidden": true
+      },
+      {
+        "id": "optional",
+        "title": "A key that can stay empty",
+        "description": "Written in the template: nothing is asked any more when it has no value.",
+        "hidden": true
       }
     ],
     "actions": [
@@ -101,13 +132,13 @@
   "l10n": {
     "fr": {
       "name": "Coffre et forge",
-      "description": "Remet la forge d’un dépôt, GitHub, GitLab, Gitea ou Forgejo, à ce que dit le modèle du coffre : quels secrets et variables, pour qui, où va chacun (dépôt, environnements, les deux, organisation, ou coffre seulement) et les exceptions. Le coffre donne les valeurs. Un dépôt à la fois, choisi dans une liste ; une ligne par clé avec son état à chaque place. Un bouton envoie ce qui manque ou diffère et supprime ce qui est mal placé ou inconnu ; un autre reconstruit tout. Rien n’est deviné : ni les pipelines ni le code ne sont lus.",
+      "description": "Les clés de tous les dépôts sur un seul écran : le modèle (quelles clés, pour qui, où va chacune, les exceptions), le coffre (les valeurs) et la forge, GitHub, GitLab, Gitea ou Forgejo. Tous les dépôts d’un coup d’œil, puis une ligne par clé : la remplir, copier sa valeur depuis une autre, choisir sa place, la laisser vide, remettre la forge au modèle. Le modèle se complète depuis les dépôts, à la demande. Le flow de release fait la même lecture. Remplace Modèle de coffre.",
       "commands": {
         "check": {
           "title": "Coffre et forge",
-          "description": "Un dépôt, choisi dans une liste : ce que dit le modèle, ce qu’a le coffre, ce que contient la forge.",
+          "description": "Tous les dépôts, ou un seul : ce qu’attend le modèle, ce qu’a le coffre, ce que contient la forge.",
           "args": {
-            "repo": "Dépôt (vide : le dernier, ou choisi dans la liste)"
+            "repo": "Dépôt (vide : tous les dépôts)"
           }
         },
         "apply": {
@@ -143,6 +174,25 @@
         "describe": {
           "title": "Écrire les places",
           "description": "Une fois, les places qu’un modèle ne donne pas encore."
+        },
+        "scan": {
+          "title": "Compléter le modèle",
+          "description": "Lit ENVIRONMENT.md et ci/ci.yml des dépôts, ajoute les clés qu’ils demandent, leur donne une place et les déclare dans le coffre, à remplir. Ne retire jamais une ligne.",
+          "args": {
+            "repo": "Dépôt (vide : tous les dépôts)"
+          }
+        },
+        "align": {
+          "title": "Remettre des dépôts au modèle",
+          "description": "Les dépôts cochés, l’un après l’autre, chacun confirmé."
+        },
+        "copy": {
+          "title": "Copier une valeur dans la sélection",
+          "description": "La valeur d’une clé du coffre, dans les lignes cochées qui n’en ont pas."
+        },
+        "optional": {
+          "title": "Une clé qui peut rester vide",
+          "description": "Écrit dans le modèle : plus rien n’est demandé quand elle n’a pas de valeur."
         }
       },
       "actions": {

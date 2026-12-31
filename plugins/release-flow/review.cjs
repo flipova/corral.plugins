@@ -1,18 +1,20 @@
 'use strict';
 /**
- * The review of a release: for each repository about to be released, the variables and secrets its environment needs
- * (from the vault template, and from what its workflows read), whether the vault holds a value there, and whether
- * the forge has it where the pipeline reads it. Names and states only: no value ever reaches the plugin (a value typed in
- * the review goes straight to the vault through Corral, which asks before writing).
+ * The review of a release: for each repository about to be released, the variables and secrets its pipeline reads in the
+ * environment of the channel, whether the vault has their value, and whether the forge has them.
  *
- *   vault   set · to fill (declared, no value) · missing (not in the vault)
- *   github  published · missing (the pipeline will not see it) · not read by the pipeline · unknown (the forge unreadable)
+ * One source, the one of the Vault and forge plugin and of Publish: the template of the vault, the vault and the forge
+ * compared by Corral (corral.forge.check). A key kept in the vault only, optional, or of another environment is asked by
+ * nobody. A template that gives no place yet: what the pipelines read decides (corral.vault.targets).
  *
- * A line blocks unless it is optional (its note says so): the review says so, and the release can still go on.
+ *   vault   set · missing (no value) · choose (one place, several values)
+ *   github  published · missing · different (a variable) · unknown (the forge unreadable)
+ *
+ * A vault that stays closed stops the review: it is never taken for an empty one. Names and states only: no value ever
+ * reaches the plugin.
  */
 const path = require('path');
 
-const TEMPLATE = 'corral.vault-template.json';
 const STRIPE_CATALOG = path.join('supabase', 'stripe', 'catalog.csv');
 
 const DEFAULT = [{ id: 'dev', forge: '' }, { id: 'staging', forge: 'staging' }, { id: 'prod', forge: 'production' }];
@@ -28,70 +30,41 @@ function environmentOf(channel, ciYaml = '', known = DEFAULT) {
   return { github, vault: known.find((e) => e.forge === github)?.id || github };
 }
 
-const optional = (note = '') => /(^|\W)optional\b|facultati/i.test(note);
-
-/** The state of one key of the vault in one environment, from the inventory (names only). */
-function vaultState(inventory, scopes, key, env) {
-  for (const scope of scopes) {
-    const k = inventory.find((s) => s.scope === scope)?.keys?.find((x) => x.key === key);
-    if (k?.envs?.includes(env)) return { state: 'set', scope };
-    if (k?.pending?.includes(env)) return { state: 'to_fill', scope };
-  }
-  return { state: 'missing', scope: scopes[0] };
-}
+const line = (x) => ({ ...x, blocking: !x.optional && (x.github === 'missing' || (x.vault !== 'set' && x.github !== 'published')) });
+const sorted = (rows) => rows.map(line).sort((a, b) => Number(b.blocking) - Number(a.blocking) || a.key.localeCompare(b.key) || a.env.localeCompare(b.env));
 
 /**
- * The lines of the review of one repository: [{ key, kind, scope, vault, github, optional, blocking, note, url, why }].
- * `targets` is what Corral would publish (corral.vault.targets): its entries (in the vault, read by the pipeline) and
- * its missing (read by the pipeline, absent from the vault). `found` is what the forge holds ('environment:<env>:KEY',
- * 'repository::KEY', 'organization::KEY'), or null when the forge could not be read.
+ * The lines of one repository, from what Corral compared: one per value the pipeline reads, { key, kind, scope, env (of
+ * the vault), vault, github, optional, blocking, note, url }. `env` is not always the one of the channel: the checks read
+ * the value of the repository, which the template may take from another one.
  */
-function reviewRows({ repo, env, githubEnv, template, inventory, targets, found }) {
-  const rows = new Map();
-  const add = (key, info) => rows.set(key, { ...(rows.get(key) || {}), ...info, key });
-  for (const [key, e] of Object.entries(template?.repos?.[repo] || {}))
-    if (!e.envs?.length || e.envs.includes(env)) add(key, { kind: e.secret ? 'secret' : 'variable', note: e.note || '', url: e.url || '', why: 'template' });
-  for (const e of targets?.entries || []) {
-    const t = template?.shared?.[e.key] || template?.repos?.[repo]?.[e.key];
-    add(e.key, { kind: e.secret ? 'secret' : 'variable', level: e.level, environment: e.environment, note: rows.get(e.key)?.note || t?.note || '', url: rows.get(e.key)?.url || t?.url || '', why: rows.has(e.key) ? 'template, pipeline' : 'pipeline' });
-  }
-  for (const m of targets?.missing || []) {
-    const t = template?.shared?.[m.key] || template?.repos?.[repo]?.[m.key];
-    add(m.key, { kind: m.kind || (t?.secret ? 'secret' : 'variable'), level: 'pipeline', note: t?.note || rows.get(m.key)?.note || '', url: t?.url || rows.get(m.key)?.url || '', why: 'pipeline' });
-  }
-  return [...rows.values()].map((r) => {
-    const v = vaultState(inventory || [], template?.shared?.[r.key] && !template?.repos?.[repo]?.[r.key] ? ['shared', repo] : [repo, 'shared'], r.key, env);
-    const read = r.why.includes('pipeline');
-    let github = 'not_read';
-    if (read) {
-      if (!found) github = 'unknown';
-      else github = found[`environment:${githubEnv}:${r.key}`] || found[`repository::${r.key}`] || found[`organization::${r.key}`] ? 'published' : 'missing';
+function reviewRows({ check, env, githubEnv }) {
+  const unread = !!check.problems?.length, out = new Map();
+  for (const r of check.rows || []) {
+    if (!r.expected || !r.place || r.kept) continue;
+    for (const c of r.cells) {
+      if (!['repository', 'organization'].includes(c.level) && !(c.level === 'environment' && c.environment === githubEnv)) continue;
+      if (c.state === 'extra' || c.state === 'kept') continue;
+      const vault = c.state === 'empty' ? 'missing' : c.state === 'choose' ? 'choose' : 'set';
+      const github = unread ? 'unknown' : c.state === 'different' ? 'different' : c.there ? 'published' : c.state === 'missing' ? 'missing' : 'none';
+      const row = { key: r.key, kind: r.kind, scope: r.scope, env: c.env || env, vault, github, optional: !!r.optional, note: r.note || '', url: r.url || '' }, id = `${row.key}|${row.env}`;
+      // the same value at two places: what is wrong is shown
+      const known = out.get(id), wrong = (x) => ['missing', 'different', 'none'].includes(x.github) || x.vault !== 'set';
+      if (!known || (!wrong(known) && wrong(row))) out.set(id, row);
     }
-    const opt = optional(r.note);
-    return { ...r, scope: v.scope, vault: v.state, github, optional: opt, blocking: !opt && (v.state !== 'set' || github === 'missing') };
-  }).sort((a, b) => Number(b.blocking) - Number(a.blocking) || a.key.localeCompare(b.key));
-}
-
-/** The names the forge holds for one repository and one environment (secrets and variables, read by Corral), or null if unreadable. */
-async function published(corral, repo, githubEnv) {
-  if (!corral.forge) return null;
-  const r = await corral.forge.keys(repo);
-  if (!r?.keys || (r.problems?.length && !r.keys.length)) return null;
-  const found = {};
-  for (const x of r.keys) if (x.level !== 'environment' || x.environment === githubEnv) found[`${x.level === 'dependabot' ? 'dependabot' : x.level}:${x.level === 'environment' ? githubEnv : ''}:${x.key}`] = true;
-  return { slug: repo, label: r.label, found };
-}
-
-/** The vault template of the workspace (the starter folder holds it beside repos.txt), or an empty one. */
-async function readTemplate(corral) {
-  const top = await corral.list('.').catch(() => []);
-  const dirs = top.includes('repos.txt') ? ['.'] : [];
-  for (const name of top) if (!dirs.length && (await corral.list(name).catch(() => [])).includes('repos.txt')) dirs.push(name);
-  for (const dir of dirs) {
-    const text = await corral.readFile(dir === '.' ? TEMPLATE : `${dir}/${TEMPLATE}`).catch(() => null);
-    if (text) try { const t = JSON.parse(text); return { shared: t.shared || {}, repos: t.repos || {} }; } catch { /* unreadable: empty */ }
   }
-  return { shared: {}, repos: {} };
+  return sorted([...out.values()]);
+}
+
+/** The same lines without places in the template: what the pipelines read (targets), and what the forge holds. */
+function pipelineRows({ repo, env, githubEnv, targets, found }) {
+  const has = (key) => found.some((k) => k.key === key && (['repository', 'organization'].includes(k.level) || (k.level === 'environment' && k.environment === githubEnv)));
+  const github = (key, none) => (!found ? 'unknown' : has(key) ? 'published' : none);
+  const base = { env, optional: false, note: '', url: '' };
+  return sorted([
+    ...(targets?.entries || []).filter((e) => e.referenced !== false).map((e) => ({ ...base, key: e.key, kind: e.secret ? 'secret' : 'variable', scope: e.origin === 'shared' ? 'shared' : repo, vault: 'set', github: github(e.key, 'missing') })),
+    ...(targets?.missing || []).map((m) => ({ ...base, key: m.key, kind: m.kind || 'variable', scope: repo, vault: 'missing', github: github(m.key, 'none') })),
+  ]);
 }
 
 /** The Stripe catalogue of a repository (supabase/stripe/catalog.csv, one price per line), summed up, or null. */
@@ -109,52 +82,46 @@ async function stripeOf(corral, dir) {
   return { products: products.size, prices: lines.length };
 }
 
-/** A promise that gives up after `ms` (null), so that a slow forge never holds the review. */
-const within = (promise, ms) => Promise.race([promise, new Promise((r) => setTimeout(() => r(null), ms))]);
+/** A promise that gives up after `ms`, saying so: a slow forge never holds the review. */
+const within = (promise, ms) => { let timer; return Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(new Error(`no answer in ${ms / 1000} seconds`)), ms); })]).finally(() => clearTimeout(timer)); };
 
-const GITHUB_TTL = 2 * 60 * 1000;
-
-/** What the forge holds for a repository and an environment, kept two minutes (a fill or a re-read answers at once). */
-async function githubOf(corral, r, githubEnv, { fresh = false } = {}) {
-  const key = `github:${r.name}:${githubEnv}`;
-  const saved = await corral.storage.get(key);
-  if (!fresh && saved && Date.now() - saved.at < GITHUB_TTL) return saved.value;
-  const value = await within(published(corral, r.name, githubEnv).catch(() => null), 30000);
-  if (value) await corral.storage.set(key, { at: Date.now(), value });
-  return value;
-}
-
-/** Forgets what the forge held for a repository (after a publish). */
-async function forgetGithub(corral, repo) {
-  for (const env of ['production', 'staging', 'development']) await corral.storage.set(`github:${repo}:${env}`, null);
-}
-
-/**
- * The whole review: one entry per repository, its environment, its lines, its Stripe catalogue. It says what it reads
- * as it goes; the vault comes first (Corral asks its passphrase, at the top of the window, when it is closed), then
- * the forge for every repository at once, each read given at most 30 seconds.
- */
-async function review(corral, repos, channel, { fresh = false } = {}) {
-  const problems = [];
-  await corral.out('Review: reading the vault (if it is closed, Corral asks its passphrase at the top of the window)…', 'info');
-  const template = await readTemplate(corral);
-  // a closed vault waits for its passphrase: past 20 seconds the review goes on without it, and says so
-  const inventory = (await within(corral.vault.inventory().catch((e) => { problems.push(`vault: ${e.message}`); return []; }), 20000)) ?? (problems.push('vault: no answer in 20 seconds (closed? its passphrase is asked at the top of the window)'), []);
-  const known = await environmentsOf(corral);
-  const prepared = await Promise.all(repos.map(async (r) => {
-    const ci = await corral.readFile(path.join(r.dir, 'ci', 'ci.yml')).catch(() => '');
-    const env = environmentOf(channel, ci, known);
-    const targets = inventory.length ? await corral.vault.targets(r.name, env.vault).catch(() => null) : null;
-    return { r, env, targets };
-  }));
-  await corral.out(`Review: reading the forge for ${repos.length} ${repos.length === 1 ? 'repository' : 'repositories'}…`, 'info');
-  const out = await Promise.all(prepared.map(async ({ r, env, targets }) => {
-    const gh = await githubOf(corral, r, env.github, { fresh });
-    const rows = reviewRows({ repo: r.name, env: env.vault, githubEnv: env.github, template, inventory, targets, found: gh?.found || null });
-    return { repo: r.name, dir: r.dir, env, slug: gh?.slug || '', github: !!gh, rows, stripe: await stripeOf(corral, r.dir) };
-  }));
-  out.problems = problems;
+/** Runs `fn` on every item, `n` at a time. */
+async function pool(items, n, fn) {
+  const out = new Array(items.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]); } }));
   return out;
 }
 
-module.exports = { environmentOf, environmentsOf, reviewRows, review, published, readTemplate, stripeOf, optional, forgetGithub, STRIPE_CATALOG };
+/** Opens the vault, once, before anything is said about it. Its passphrase is waited for; closed, the review stops there. */
+async function openVault(corral) {
+  await corral.out('Reading the vault (if it is closed, its passphrase is asked at the top of the window)…', 'info');
+  let inventory;
+  try { inventory = await corral.vault.inventory(); } catch (e) { throw new Error(`The vault was not opened (${e.message}). Nothing was checked nor released: open it in the Vault screen, then start again.`); }
+  if (!Array.isArray(inventory)) throw new Error('The vault gave no answer. Nothing was checked nor released.');
+}
+
+const KEPT = 120; // seconds: a fill or a publish through Corral makes it read the forge again anyway
+
+/**
+ * The whole review: one entry per repository, { repo, dir, env, read, why, rows, stripe }. `fresh` reads the forge now
+ * (before a release). A repository whose forge cannot be read says why; its missing keys are then not guessed.
+ */
+async function review(corral, repos, channel, { fresh = false } = {}) {
+  if (!corral.forge?.check) throw new Error('The review needs a newer Corral: update the extension.');
+  await openVault(corral);
+  const known = await environmentsOf(corral);
+  await corral.out(`Reading the forge for ${repos.length} ${repos.length === 1 ? 'repository' : 'repositories'}…`, 'info');
+  return pool(repos, 4, async (r) => {
+    const env = environmentOf(channel, await corral.readFile(path.join(r.dir, 'ci', 'ci.yml')).catch(() => ''), known);
+    const out = { repo: r.name, dir: r.dir, env, read: true, why: '', rows: [], stripe: await stripeOf(corral, r.dir) };
+    try {
+      const maxAge = fresh ? 0 : KEPT, check = await within(corral.forge.check(r.name, { maxAge }), 60000);
+      if (check.governed) return { ...out, rows: reviewRows({ check, env: env.vault, githubEnv: env.github }), read: !check.problems?.length, why: (check.problems || []).slice(0, 2).join('; ') };
+      const [targets, keys] = await Promise.all([corral.vault.targets(r.name, env.vault), within(corral.forge.keys(r.name, { maxAge }), 60000)]);
+      const read = !keys.problems?.length;
+      return { ...out, rows: pipelineRows({ repo: r.name, env: env.vault, githubEnv: env.github, targets, found: read ? keys.keys || [] : null }), read, why: (keys.problems || []).slice(0, 2).join('; ') };
+    } catch (e) { return { ...out, read: false, why: e.message }; }
+  });
+}
+
+module.exports = { environmentOf, environmentsOf, reviewRows, pipelineRows, review, stripeOf, STRIPE_CATALOG };

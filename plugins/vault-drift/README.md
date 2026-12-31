@@ -1,6 +1,7 @@
 # vault-drift
 
-**Vault and forge**: the forge of a repository holds exactly what the template of the vault says.
+**Vault and forge**: the keys of every repository on one screen. The forge of a repository holds exactly what the template of
+the vault says. Since 6.0 it is also *Vault template*, which no longer exists apart.
 
 | Who | Says |
 |---|---|
@@ -8,8 +9,21 @@
 | the vault | the values |
 | the forge (GitHub, GitLab, Gitea, Forgejo) | gets exactly that |
 
-Nothing is guessed: neither the pipelines nor the code are read. It needs a Corral that follows the template (more recent
-than 4.1.3), which **Publish** of the Vault screen then follows too.
+Corral compares the three (`corral.forge.check`). **Publish** of the Vault screen and the **release flow** follow the same
+reading: what is in place here is never asked before a release.
+
+## Every repository
+
+Opened without a repository: one line each, and per environment how many values the vault still lacks. The forge is not read,
+so it answers at once. **Open** shows a repository. **Bring the selection to the template** does it for the ticked ones,
+Corral confirming each one. A vault that stays closed is said: no value is ever called missing because it could not be read.
+
+## Complete the template
+
+Reads `ENVIRONMENT.md` and `ci/ci.yml` of the repositories (or of the one shown), and does the three steps in order: the keys
+they ask for are added to the template, with a note and a link (`sources.json`); those without a place get one from the
+pipelines; what the vault lacks is declared there, to fill. Corral confirms each step. Nothing is removed, no place already
+given changes, no value is replaced, and the exceptions are left out.
 
 ## The template
 
@@ -44,16 +58,27 @@ read. Read the file afterwards: from then on it decides.
 
 ## The table
 
-A repository is chosen in the list at the top; the others are not read. One line per key, one column per place:
+A repository is chosen in the list at the top; the others are not read. One line per key, one column per place, then the
+environments that never go to a forge (`dev`):
 
 | State | Meaning |
 |---|---|
 | in place | there. For a variable, with the value of the vault; a secret cannot be read back |
 | missing, other value | sent by **Bring to the template** |
+| in the vault | a value that never goes to the forge (`vault`, or `dev`) |
 | no value | the vault has none: **Fill** it. The forge is left as it is meanwhile |
 | to choose | one place, several values: **Choose the value** |
 | to delete | out of place, or a key the template does not name |
 | exception | left alone |
+
+## Filling
+
+- **Fill**: a value typed, or copied from the same key elsewhere in the vault, or from one that
+  ends like it (`VITE_SUPABASE_URL` for `EXPO_PUBLIC_SUPABASE_URL`). An empty field
+  is not touched, a value already there is kept. The link of the line opens the page where the key is found.
+- **Copy into the selection**: the value of one key, environment by environment, into every ticked line that has none.
+- **Can stay empty**: written in the template (`optional`); nothing is asked any more, here and before a release.
+  **Make it required** goes back.
 
 ## The two buttons
 
@@ -71,5 +96,5 @@ never cleaned from here, and nothing is changed when the forge was not read comp
 
 What the forge said is kept ten minutes, and read again as soon as Corral changes one of its keys. **Read again** asks it now.
 
-- **Where**: Vault screen, next to Publish (the repository shown); Home.
-- **Permissions**: vault (names, places, writing after a confirmation), forge (names and dates of the CI keys, changes through Corral). No value reaches the plugin.
+- **Where**: Vault screen, next to Publish (the repository shown); Home (every repository).
+- **Permissions**: files (the template, `ENVIRONMENT.md` and `ci/ci.yml`), vault (names, places, writing after a confirmation), forge (names and dates of the CI keys, changes through Corral). No value reaches the plugin.
