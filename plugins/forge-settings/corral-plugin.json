@@ -1,7 +1,7 @@
 {
   "id": "forge-settings",
   "name": "Forge settings",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Checks and applies the settings of the forge that Corral's conformity does not see in the files: a ruleset on the default branch (pull request and approvals), protected version tags, Dependabot alerts and security updates, secret scanning and push protection, private vulnerability reporting, a read-only workflow token that may open pull requests, merge settings, wiki, description and topics. From the Protection card of the Security screen for one repository, or for the whole fleet; each change is confirmed. GitHub through gh, GitLab through glab.",
   "author": "Flipova",
   "main": "index.cjs",
@@ -34,6 +34,23 @@
           {
             "id": "names",
             "label": "Repositories (comma-separated; empty: choose them in a table)",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "one",
+        "title": "One setting on the fleet",
+        "description": "Applies one setting to every repository, and nothing else: by default, merged branches deleted by the forge.",
+        "args": [
+          {
+            "id": "setting",
+            "label": "Setting (id of the table; empty: delete-branch)",
+            "type": "text"
+          },
+          {
+            "id": "names",
+            "label": "Repositories (comma-separated; empty: all)",
             "type": "text"
           }
         ]
@@ -83,6 +100,14 @@
         "apply": {
           "title": "Appliquer des réglages",
           "description": "Applique les réglages donnés."
+        },
+        "one": {
+          "title": "Un réglage sur la flotte",
+          "description": "Applique un seul réglage à tous les dépôts, et rien d’autre : par défaut, la forge supprime les branches fusionnées.",
+          "args": {
+            "setting": "Réglage (identifiant du tableau ; vide : delete-branch)",
+            "names": "Dépôts (séparés par des virgules ; vide : tous)"
+          }
         }
       },
       "actions": {

@@ -14,6 +14,7 @@ Checks and applies the settings of the forge that the conformity of Corral canno
 | Repository | wiki off, a description and topics | wiki off |
 
 - **Where**: Security screen of a repository, Protection card (Forge settings); Repositories menu for the fleet: the repositories selected there are checked at once, otherwise a table lets you choose them (a selection, the last ones checked, or all), since each takes a dozen calls to the forge.
+- **One setting everywhere**: `corral plugin run forge-settings one --setting delete-branch` applies that one to the whole fleet and leaves the others as they are (`--names a,b` for some repositories). Read first, confirmed once.
 - **Permissions**: process (gh or glab).
 - **Needs**: `gh auth login` (an account allowed to administer the repositories) or `glab auth login`.
 - **Policy**: `FORGE_POLICY_APPROVALS` and `FORGE_POLICY_SKIP` (ids of the table, comma-separated) in corral.env.
