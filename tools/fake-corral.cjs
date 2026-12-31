@@ -9,9 +9,10 @@
  *     exec: { 'gh run list': { stdout: '[]' } } });
  *   const result = await plugin.mycommand({ repo: 'app' }, corral);
  */
-function fakeCorral({ fleet = [], env = {}, exec = {}, answers = {}, files = {}, ecosystem = null, release = {}, forge = {}, terminals = [], phones = 0 } = {}) {
+function fakeCorral({ fleet = [], env = {}, exec = {}, answers = {}, files = {}, ecosystem = null, release = {}, forge = {}, terminals = [], phones = 0, features = [] } = {}) {
   const lines = [];
   const calls = [];
+  const looks = [];
   const store = new Map();
   const match = (line) => {
     for (const [key, value] of Object.entries(exec)) {
@@ -21,7 +22,9 @@ function fakeCorral({ fleet = [], env = {}, exec = {}, answers = {}, files = {},
     return { code: 0, stdout: '', stderr: '' };
   };
   return {
-    lines, calls, files,
+    lines, calls, files, looks, features,
+    // what the command shows while it goes on, kept as it was at that moment
+    show: async (view) => { looks.push(JSON.parse(JSON.stringify(view))); },
     plugin: 'test',
     language: 'en',
     os: { platform: process.platform, arch: process.arch, release: 'test' },

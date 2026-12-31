@@ -12,7 +12,7 @@ The releases of the ecosystem as a flow, in the order of `repos.deps.txt` (see `
   pipeline needs is asked in one form (a field per key, a password field for a secret, empty to release without it):
   written into the vault, sent to the forge, then the release. Nothing to ask: the release starts at once.
 - **Several at once**: each repository starts as soon as the repositories it needs are delivered (not wave after wave);
-  a failure stops only what needs it, the others go on, and Resume tries the failed ones again.
+  a failure stops only what needs it, the others go on, and Resume takes them up again.
 - **Local runners**: when the pipelines go to self-hosted runners (CORRAL_RUNS_ON) and none is online, the runner
   containers of this computer (installed by the Runners plugin) are started, each taking several jobs side by side.
 - **Opens at once**: no dialog first (the channel and the kind of version are chosen in the flow). What each
@@ -32,6 +32,16 @@ The releases of the ecosystem as a flow, in the order of `repos.deps.txt` (see `
   chosen kind of version and channel; the flow waits until every run of the wave is finished and the run on the new
   tag has delivered, then starts the next wave. A failed pipeline stops the flow. Progress is kept: a run cut short
   resumes where it stopped (Resume the run), or starts again after Forget the run.
+
+- **Followed live on the graph** (Corral with `graph-live`): each card says where its release stands, read from the forge
+  every few seconds: in the queue, running and for how long, to approve, failed, and a **green check** once delivered. The
+  run goes on by itself while the view is open; closed and opened again, the view reads the forge again, never an old look.
+  An older Corral shows the same states at each Resume or Refresh.
+- **An approval is said**: a pipeline that waits for a reviewer of its environment (GitHub: *Review deployments*) stops
+  everything that needs it; the flow names it, with the way to its run. Approving stays on the forge.
+- **Resume does not burn a version**: a delivery that failed on its tag has its failed jobs run again, unless there are
+  commits since; a delivery run again by hand on the forge and that passed counts. A pipeline that ends without a new version,
+  or that never starts, is said to have failed instead of being waited for without end.
 
 - **Pull requests in order**: the open pull requests of the ecosystem by wave, their checks, and what each one waits
   for. **Merge the selection in order** merges each one after those of the repositories it needs; one that is red only

@@ -21,6 +21,11 @@ const { review: reviewOf, environmentsOf } = require('./review.cjs');
 const WORKFLOW = 'release.yml';
 const BUDGET_MS = 8 * 60 * 1000; // a command of a plugin has ten minutes: the flow stops before, and resumes
 
+const BEAT_MS = 60 * 1000; // a run whose last sign is older is followed by nobody any more
+const timing = { poll: 8000, busy: 15000, calm: 20000 }; // between two looks at the forge: a few, many, or only approvals to wait for
+const NO_RUN_MS = 3 * 60 * 1000; // dispatched, and still no run on the forge
+const NO_TAG_MS = 2 * 60 * 1000; // the pipeline ended well, and no run on a new tag followed
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const advisedOf = (info) => (info?.bump === 'major' || info?.bump === 'minor' || info?.bump === 'patch' ? info.bump : info?.commits ? 'patch' : '');
 const CHANNELS = ['latest', 'rc', 'beta', 'alpha'];
@@ -75,9 +80,9 @@ async function infoOf(corral, n) {
  * What every repository would release, read eight at a time and kept (storage `infos`, ten minutes): opening the flow
  * or changing its channel answers at once. `fresh` reads everything again; `only` reads again these repositories.
  */
-async function infosOf(corral, linked, { fresh = false, only = [] } = {}) {
+async function infosOf(corral, linked, { fresh = false, only = [], kept = false } = {}) {
   const saved = (await corral.storage.get('infos')) || null;
-  const usable = !fresh && saved && Date.now() - saved.at < INFO_TTL ? saved : null;
+  const usable = !fresh && saved && (kept || Date.now() - saved.at < INFO_TTL) ? saved : null;
   const data = { ...(usable?.data || {}) };
   const todo = linked.filter((n) => n.cloned && n.enabled && (!(n.name in data) || only.includes(n.name)));
   if (todo.length) {
@@ -233,25 +238,42 @@ function runnerWarning(rn, only) {
   return '';
 }
 
-function view(p, state, { repo, channel, kind }) {
+const short = (v) => String(v || '').replace(/^.*@(?=\d)/, '');
+const live = (corral) => !!corral.features?.includes('graph-live');
+const alive = (state) => !!state?.beat && Date.now() - state.beat < BEAT_MS;
+const ago = (iso) => { const m = Math.max(0, Math.floor((Date.now() - Date.parse(iso || '')) / 60000)); return Number.isFinite(m) && m ? (m < 120 ? ` ${m} min` : ` ${Math.floor(m / 60)} h`) : ''; };
+const SAID = { ok: () => '', queued: (x) => `in the queue${ago(x.since)}`, run: (x) => `running${ago(x.since)}`, wait: (x) => `to approve${ago(x.since)}`, bad: () => 'failed' };
+/** The state of a card of the graph (Corral draws it: green check, turning arc, bars, cross). */
+const MARK = { ok: 'ok', queued: 'wait', run: 'run', wait: 'wait', bad: 'bad' };
+
+function view(p, state, { repo, channel, kind, last = null, next = null }) {
   const keep = direct(p.rows);
-  const nodes = [{ id: 'start', label: 'Start', kind: 'trigger', group: 'start', detail: { what: `${p.waves.length} waves · channel ${channel} · ${kind === 'advised' ? 'advised version per repository' : kind}`, how: state ? `In progress: ${state.done.length} released, ${Object.keys(state.dispatched || {}).length - state.done.length} running${state.failed?.length ? `, failed: ${[].concat(state.failed).join(', ')}` : ''}` : 'One click: the keys checked (and asked when missing), then each repository as soon as what it needs is delivered.' } }];
+  const status = { ...(state?.status || {}) };
+  for (const n of state?.done || []) status[n] = { ...status[n], state: 'ok' };
+  for (const n of [].concat(state?.failed || [])) status[n] = { ...status[n], state: 'bad' };
+  const versions = { ...(state ? {} : last?.versions), ...(state?.versions || {}) };
+  // the last run is over: what it delivered keeps its check until there is something new to release
+  if (!state) for (const r of p.rows) if (last?.done?.includes(r.name) && (!r.next || last.finished)) status[r.name] = { ...last.status?.[r.name], state: 'ok' };
+  const waits = Object.entries(status).filter(([, x]) => x.state === 'wait');
+  const running = Object.values(status).filter((x) => ['run', 'queued', 'wait'].includes(x.state)).length;
+  const nodes = [{ id: 'start', label: 'Start', kind: 'trigger', group: 'start', detail: { what: `${p.waves.length} waves · channel ${channel} · ${kind === 'advised' ? 'advised version per repository' : kind}`, how: state ? `In progress: ${state.done.length} released, ${running} running${state.failed?.length ? `, failed: ${[].concat(state.failed).join(', ')}` : ''}` : 'One click: the keys checked (and asked when missing), then each repository as soon as what it needs is delivered.' } }];
   const groups = [{ id: 'start', label: '' }, ...p.waves.map((_, i) => ({ id: `w${i}`, label: `Wave ${i + 1}` })), { id: 'end', label: '' }];
   const edges = [];
   for (const r of p.rows) {
-    const done = state?.done?.includes(r.name);
-    const failed = state?.failed === r.name;
+    const st = status[r.name];
+    const done = st?.state === 'ok', failed = st?.state === 'bad';
     const sub = !r.cloned ? 'not cloned' : r.error ? r.error.slice(0, 40) : r.next ? `${r.latest || 'no version'} → ${r.next} · ${r.commits} commit(s)` : `${r.latest || 'no version'} · nothing new`;
     const local = r.localOnly?.length ? `Only in this clone, never pushed: ${r.localOnly.join(', ')} (not counted; the version goes on from the forge)` : '';
     nodes.push({
       id: r.name, label: r.name, group: `w${r.wave}`,
       kind: r.next && r.cloned ? 'step' : 'skip',
       stage: failed ? 'security' : done ? 'docs' : r.next ? 'deliver' : 'verify',
-      sub: done ? `released ${state.versions?.[r.name] || ''}`.trim() : failed ? 'failed: see its pipeline' : sub,
+      sub: done ? `released ${short(versions[r.name])}`.trim() : st ? SAID[st.state](st) : sub,
+      ...(st ? { state: MARK[st.state] } : {}),
       detail: {
         what: [r.kind !== 'other' ? r.kind : '', r.note].filter(Boolean).join(' · ') || r.name,
-        how: [...(local ? [local] : []), `Needs: ${r.deps.join(', ') || 'nothing in the ecosystem'}`, `Needed by: ${r.dependents.join(', ') || 'nothing'}`, r.next ? `Next: ${r.next} (${r.bump}${r.advised && r.advised !== r.bump ? `, advised ${r.advised}` : ''}, ${r.commits} commit(s) since ${r.latest || 'the start'})` : 'Nothing to release', `Pipeline: ${WORKFLOW}, dispatched with release=${r.bump || r.advised || 'patch'} channel=${channel}`].join('\n'),
-        url: r.url || undefined,
+        how: [...(st?.why ? [st.why] : []), ...(local ? [local] : []), `Needs: ${r.deps.join(', ') || 'nothing in the ecosystem'}`, `Needed by: ${r.dependents.join(', ') || 'nothing'}`, r.next ? `Next: ${r.next} (${r.bump}${r.advised && r.advised !== r.bump ? `, advised ${r.advised}` : ''}, ${r.commits} commit(s) since ${r.latest || 'the start'})` : 'Nothing to release', `Pipeline: ${WORKFLOW}, dispatched with release=${r.bump || r.advised || 'patch'} channel=${channel}`].join('\n'),
+        url: st?.url || r.url || undefined,
       },
       actions: r.cloned ? [
         { label: r.next ? `Release ${r.next}` : 'Release…', command: 'release', args: { target: r.name }, fields: fields(channel, r.bump || r.advised || 'patch', { exact: true }), confirm: `First the review of the variables and secrets of ${r.name}, then its pipeline (${WORKFLOW}).` },
@@ -268,11 +290,16 @@ function view(p, state, { repo, channel, kind }) {
   return {
     view: {
       kind: 'graph', title: 'Release flow of the ecosystem', repo, nodes, edges, groups, ...place(p.rows, keep, p.waves),
-      problems: [runnerWarning(p.runners)].filter(Boolean),
-      notes: [p.at ? `read at ${new Date(p.at).toTimeString().slice(0, 5)}` : '', `channel ${channel}`, kind === 'advised' ? 'advised versions' : `${kind} for all`, `${toRelease} repositories to release`, state ? `run in progress (${state.done.length} released)` : '', p.eco.isolated.length ? `${p.eco.isolated.length} not linked yet (not in the flow)` : ''].filter(Boolean),
+      problems: [
+        waits.length ? `Waiting for your approval on the forge: ${waits.map(([n]) => n).join(', ')}. Nothing goes on until it is given: choose the card, Open on the forge, Review deployments.` : '',
+        ...Object.entries(status).filter(([, x]) => x.state === 'bad').map(([n, x]) => `${n}: ${x.why || 'its pipeline failed'}`),
+        runnerWarning(p.runners),
+      ].filter(Boolean),
+      ...(next ? { next } : {}),
+      notes: [p.at ? `read at ${new Date(p.at).toTimeString().slice(0, 5)}` : '', `channel ${channel}`, kind === 'advised' ? 'advised versions' : `${kind} for all`, `${toRelease} repositories to release`, state ? `run in progress (${state.done.length} released${state.names ? ` of ${state.names.length}` : ''})` : '', next ? 'followed live' : '', p.eco.isolated.length ? `${p.eco.isolated.length} not linked yet (not in the flow)` : ''].filter(Boolean),
       legend: { deliver: 'to release', verify: 'nothing new', docs: 'released', security: 'failed' },
       actions: [
-        { label: state ? 'Resume the run' : 'Release the ecosystem', command: 'run', kind: 'primary', icon: 'rocket', fields: state ? null : fields(channel, kind), args: state ? { channel: state.channel, kind: state.kind } : {}, confirm: state ? `Resume the run on the channel ${state.channel}?` : 'The variables and secrets of every repository are checked first (what is missing is asked once, written into the vault and sent to the forge), then each repository is released as soon as what it needs is delivered, several at once.' },
+        state && alive(state) ? null : { label: state ? 'Resume the run' : 'Release the ecosystem', command: 'run', kind: 'primary', icon: 'rocket', fields: state ? null : fields(channel, kind), args: state ? { channel: state.channel, kind: state.kind } : {}, confirm: state ? `Resume the run on the channel ${state.channel}?` : 'The variables and secrets of every repository are checked first (what is missing is asked once, written into the vault and sent to the forge), then each repository is released as soon as what it needs is delivered, several at once.' },
         state ? { label: 'Forget the run', command: 'reset', args: { channel, kind }, icon: 'x' } : null,
         { label: 'Channel and version', command: 'flow', fields: fields(channel, kind), icon: 'tag' },
         { label: 'Pull requests in order', command: 'prs', args: {}, icon: 'pr' },
@@ -295,18 +322,86 @@ async function dispatch(corral, row, channel, version = '') {
   return at;
 }
 
-/** The runs of the pipeline started since a time: { pending, failed, delivered, total }. */
-async function runsSince(corral, row, since) {
+/**
+ * Where the release of a repository stands, from the runs of its pipeline since its dispatch (and those on its tag):
+ * { state: queued | run | wait (an approval is asked on the forge) | ok | bad, url, since, why, id, tagged }. A forge that
+ * does not answer changes nothing (null). `after`: failures seen before that time were tried again since.
+ */
+async function statusOf(corral, row, since, { tag = '', after = '' } = {}) {
   const r = await corral.forge.call(row.name, `/actions/workflows/${WORKFLOW}/runs?per_page=20`).catch(() => null);
-  if (!Array.isArray(r?.workflow_runs)) return { pending: 1, failed: [], succeeded: 0 };
-  const runs = r.workflow_runs.filter((x) => (x.created_at || '') >= since);
-  return {
-    pending: runs.filter((x) => x.status !== 'completed').length,
-    failed: runs.filter((x) => x.status === 'completed' && !['success', 'skipped', 'neutral'].includes(x.conclusion)).map((x) => x.html_url),
-    // the run on the new tag is the delivery: pushed by the pipeline, or dispatched on the tag (its branch is a version)
-    delivered: runs.some((x) => x.status === 'completed' && x.conclusion === 'success' && (x.event === 'push' || /\d+\.\d+\.\d+/.test(x.head_branch || ''))),
-    total: runs.length,
-  };
+  if (!Array.isArray(r?.workflow_runs)) return null;
+  const onTag = (x) => x.event === 'push' || /\d+\.\d+\.\d+/.test(x.head_branch || '');
+  const runs = r.workflow_runs.filter((x) => (x.created_at || '') >= since || (tag && x.head_branch === tag));
+  const said = (state, x, more = {}) => ({ state, url: x?.html_url || '', since: x?.run_started_at || x?.created_at || since, ...more });
+  const over = runs.filter((x) => x.status === 'completed');
+  const failed = over.find((x) => !['success', 'skipped', 'neutral'].includes(x.conclusion) && !(after && (x.updated_at || '') <= after));
+  if (failed) return said('bad', failed, { id: failed.id, tagged: onTag(failed), why: onTag(failed) ? 'the delivery failed (Resume runs its failed jobs again, or releases the fix)' : 'the pipeline failed' });
+  const asked = runs.find((x) => x.status === 'waiting');
+  if (asked) return said('wait', asked, { since: asked.updated_at || asked.created_at, why: 'An approval is asked on the forge before it delivers.' });
+  const going = runs.filter((x) => x.status !== 'completed');
+  if (going.length) return said(going.some((x) => x.status === 'in_progress') ? 'run' : 'queued', going[0]);
+  // the run on the new tag is the delivery: pushed by the pipeline, or dispatched on the tag (its branch is a version)
+  const delivered = over.find((x) => x.conclusion === 'success' && onTag(x));
+  if (delivered) return said('ok', delivered);
+  if (after && over.some((x) => (x.updated_at || '') <= after)) return said('queued', over[0], { since: after });
+  if (!runs.length) return Date.now() - Date.parse(since) > NO_RUN_MS ? said('bad', null, { why: 'no run started on the forge' }) : said('queued', null);
+  const last = over.map((x) => x.updated_at || '').sort().at(-1);
+  return last && Date.now() - Date.parse(last) > NO_TAG_MS ? said('bad', over[0], { why: 'the pipeline ended without a new version: nothing was delivered' }) : said('run', over[0]);
+}
+
+/** Reads where every repository of a run stands, side by side, into its state; says what changed. */
+async function track(corral, rows, state) {
+  state.status ||= {};
+  await pool(rows.filter((r) => state.dispatched[r.name] && !state.done.includes(r.name) && !state.failed.includes(r.name)), 8, async (row) => {
+    const st = await statusOf(corral, row, state.dispatched[row.name], { tag: state.versions[row.name], after: state.retried?.[row.name] });
+    if (!st) return;
+    const was = state.status[row.name]?.state;
+    state.status[row.name] = st;
+    if (st.state === 'ok') {
+      state.done.push(row.name);
+      await corral.out(`${row.name}: ${state.versions[row.name] || ''} delivered`, 'ok');
+    } else if (st.state === 'bad') {
+      state.failed.push(row.name);
+      await corral.out(`${row.name}: ${st.why}${st.url ? ` (${st.url})` : ''}; what needs it waits, the others go on.`, 'bad');
+    } else if (st.state === 'wait' && was !== 'wait') await corral.out(`${row.name}: waits for your approval on the forge (${st.url})`, 'warn');
+  });
+}
+
+/** Everything of a run is delivered: it is over, and what it released keeps its check. */
+async function finish(corral, state) {
+  const last = { done: state.done, versions: state.versions, status: state.status, at: Date.now() };
+  await corral.storage.set('last', last);
+  await corral.storage.set('run', null);
+  await corral.storage.set('infos', null);
+  return { ...last, finished: true };
+}
+
+/**
+ * A run taken up again: what failed on its tag has its failed jobs run again (the version exists already), unless there
+ * are commits since that tag; what failed before its tag is dispatched again. A delivery run again by hand on the forge
+ * and that passed counts as delivered.
+ */
+async function recover(corral, rows, state) {
+  for (const row of rows) {
+    const n = row.name;
+    if (state.done.includes(n) || (state.dispatched[n] && !state.failed.includes(n)) || !(state.failed.includes(n) || state.versions[n])) continue;
+    const tag = state.versions[n];
+    const since = state.dispatched[n] || '9999';
+    state.failed = state.failed.filter((x) => x !== n);
+    const st = tag ? await statusOf(corral, row, since, { tag }) : null;
+    if (st?.state === 'ok' || (st?.tagged && !(row.next && row.latest === tag))) {
+      state.dispatched[n] = since === '9999' ? new Date().toISOString() : since;
+      if (st.state !== 'ok') {
+        const at = new Date().toISOString();
+        const again = await corral.forge.call(n, `/actions/runs/${st.id}/rerun-failed-jobs`, { method: 'POST' }).then(() => true, (e) => corral.out(`${n}: not run again (${String(e.message || e).slice(0, 160)})`, 'warn'));
+        if (again === true) { (state.retried ||= {})[n] = at; await corral.out(`${n}: the failed jobs of ${tag} run again`, 'info'); }
+      }
+      continue;
+    }
+    if (st && ['run', 'queued', 'wait'].includes(st.state) && st.url) { state.dispatched[n] = since; continue; }
+    delete state.dispatched[n]; delete state.versions[n]; delete state.status?.[n];
+    if (row.next) state.rows[n] = { bump: row.bump, next: row.next };
+  }
 }
 
 const VAULT = { set: 'in the vault', missing: 'no value', choose: 'to choose: several values' };
@@ -484,7 +579,7 @@ async function wakeRunners(corral, rn, { pause = 15000 } = {}) {
 }
 
 module.exports = {
-  reviewView, wakeRunners,
+  reviewView, wakeRunners, statusOf, timing,
 
   /** The Runners plugin (its state, Start, Use): where the pipelines run. */
   async runners(_args, corral) {
@@ -546,8 +641,32 @@ module.exports = {
   },
 
   async flow({ repo = '', channel = 'latest', kind = 'advised', fresh = '' }, corral) {
+    if (await corral.storage.get('run')) return module.exports.watch({ repo, channel, kind, fresh }, corral);
     const p = await plan(corral, channel, kind, { fresh: fresh === '1' });
-    return view(p, await corral.storage.get('run'), { repo, channel, kind });
+    return view(p, null, { repo, channel, kind, last: await corral.storage.get('last') });
+  },
+
+  /**
+   * The run in progress as the forge says it now, read again every few seconds while the view is open. It only looks:
+   * releasing what comes next is for the run itself (Release the ecosystem, Resume the run).
+   */
+  async watch({ repo = '', channel = 'latest', kind = 'advised', fresh = '' }, corral) {
+    const state = await corral.storage.get('run');
+    if (!state) return module.exports.flow({ repo, channel, kind }, corral);
+    ({ channel = channel, kind = 'advised' } = state);
+    const p = await plan(corral, channel, kind, { fresh: fresh === '1', kept: true });
+    state.failed = [].concat(state.failed || []);
+    if (!alive(state)) {
+      await track(corral, p.rows, state);
+      // meanwhile the run may have been forgotten, or taken up in another window: its own state is the right one
+      const now = await corral.storage.get('run');
+      if (now && now.id === state.id && !alive(now)) {
+        if (state.names?.length && state.names.every((n) => state.done.includes(n))) return view(p, null, { repo, channel, kind, last: await finish(corral, state) });
+        await corral.storage.set('run', state);
+      }
+    }
+    const moving = alive(state) || Object.keys(state.dispatched).some((n) => !state.done.includes(n) && !state.failed.includes(n));
+    return view(p, state, { repo, channel, kind, next: moving && live(corral) ? { command: 'watch', args: { repo, channel, kind }, in: timing.poll / 1000 } : null });
   },
 
   async release({ target, channel = 'latest', kind = 'patch', version = '', repo = '', reviewed = '' }, corral) {
@@ -564,16 +683,21 @@ module.exports = {
     }
     await wakeRunners(corral, p.runners);
     row.bump = kind === 'advised' ? row.advised || 'patch' : kind;
-    await dispatch(corral, row, channel, version);
+    const at = await dispatch(corral, row, channel, version);
     corral.out(`${target}: pipeline dispatched (${version || predict(row.latest, row.bump, channel)}, release=${row.bump}, channel=${channel})`, 'ok');
     const waiting = runnerWarning(await runnersOf(corral, [row], { fresh: true }).catch(() => null));
     if (waiting) corral.out(waiting, 'warn');
-    return view(await plan(corral, channel, 'advised', { only: [target] }), await corral.storage.get('run'), { repo, channel, kind: 'advised' });
+    // alone, it is followed like a run of one repository; during a run of the ecosystem, that run stays as it is
+    if (!(await corral.storage.get('run'))) {
+      const next = version ? row.latest.replace(/\d+\.\d+\.\d+(-\w+\.\d+)?$/, version) : predict(row.latest, row.bump, channel);
+      await corral.storage.set('run', { id: at + target, names: [target], rows: { [target]: { bump: row.bump, next } }, done: [], failed: [], versions: { [target]: next }, dispatched: { [target]: at }, status: {}, channel, kind: 'advised' });
+    }
+    return module.exports.watch({ repo, channel, kind: 'advised' }, corral);
   },
 
   async reset({ repo = '', channel = 'latest', kind = 'advised' }, corral) {
     await corral.storage.set('run', null);
-    return view(await plan(corral, channel, kind), null, { repo, channel, kind });
+    return view(await plan(corral, channel, kind), null, { repo, channel, kind, last: await corral.storage.get('last') });
   },
 
   /**
@@ -586,63 +710,87 @@ module.exports = {
     const saved = await corral.storage.get('run');
     if (saved) { channel = saved.channel; kind = saved.kind || 'advised'; } // a run resumes with what it started with
     // the click reads every repository again (what it releases must be today's); after the form it was just read
-    const p = await plan(corral, channel, kind, { fresh: !saved && reviewed !== '1' });
+    if (alive(saved)) return module.exports.watch({ repo, channel, kind }, corral); // another window runs it: looked at, never twice
+    const stopped = saved && ([].concat(saved.failed || []).length || !saved.names);
+    const p = await plan(corral, channel, kind, { fresh: stopped || (!saved && reviewed !== '1'), kept: !!saved });
     const wanted = only ? new Set(only.split(',').map((x) => x.trim()).filter(Boolean)) : null;
-    const chosen = p.rows.filter((r) => r.cloned && r.enabled && r.next && (!wanted || wanted.has(r.name)));
+    const toRelease = p.rows.filter((r) => r.cloned && r.enabled && r.next && (!wanted || wanted.has(r.name)));
     if (!saved && reviewed !== '1') {
-      const ready = await prepare(corral, chosen, channel, { command: 'run', args: { channel, kind, only, repo }, label: `Release the ecosystem (${chosen.length} repositories)` });
+      const ready = await prepare(corral, toRelease, channel, { command: 'run', args: { channel, kind, only, repo }, label: `Release the ecosystem (${toRelease.length} repositories)` });
       if (ready.view) return ready;
     }
     await wakeRunners(corral, p.runners);
     const state = saved || { done: [], versions: {}, dispatched: {}, failed: [], channel, kind };
+    state.id ||= String(started);
     state.failed = [].concat(state.failed || []);
-    const names = new Set(chosen.map((r) => r.name));
+    state.status ||= {};
+    // what this run releases is settled when it starts: a repository whose version is out has no commit left, and still counts
+    state.names ||= [...new Set([...Object.keys(state.versions), ...state.done, ...toRelease.map((r) => r.name)])];
+    state.rows = { ...Object.fromEntries(p.rows.map((r) => [r.name, { bump: r.bump, next: r.next }])), ...(state.rows || {}) };
+    const chosen = p.rows.filter((r) => state.names.includes(r.name));
+    if (saved) await recover(corral, chosen, state);
+    const names = new Set(state.names);
     const blockedBy = (r) => r.deps.filter((d) => names.has(d) && !state.done.includes(d));
     const doomed = (r, seen = new Set()) => r.deps.some((d) => state.failed.includes(d) || (!seen.has(d) && (seen.add(d), chosen.find((x) => x.name === d) && doomed(chosen.find((x) => x.name === d), seen))));
+    let shown = '';
+    /** Kept with a sign of life, unless the run was forgotten or replaced meanwhile: false then, and this one stops. */
+    const save = async (beat = Date.now()) => {
+      if ((await corral.storage.get('run'))?.id !== state.id) return false;
+      state.beat = beat;
+      await corral.storage.set('run', state);
+      return true;
+    };
+    const look = async () => {
+      const { view: v } = view(p, state, { repo, channel, kind });
+      const sign = JSON.stringify([v.nodes.map((n) => [n.sub, n.state]), v.problems]);
+      if (sign !== shown && live(corral)) await corral.show(v);
+      shown = sign;
+    };
+    const forgotten = async () => { await corral.out('The run was forgotten: it stops here; the pipelines already started go on.', 'warn'); return module.exports.flow({ repo, channel, kind }, corral); };
+    state.beat = Date.now();
+    await corral.storage.set('run', state);
     for (;;) {
       // dispatch every repository whose needs are delivered, all of them at once
       for (const row of chosen) {
         if (state.dispatched[row.name] || state.done.includes(row.name) || state.failed.includes(row.name) || blockedBy(row).length || doomed(row)) continue;
-        state.dispatched[row.name] = await dispatch(corral, row, channel);
-        state.versions[row.name] = row.next;
-        corral.out(`${row.name}: pipeline dispatched for ${row.next}`, 'info');
-        await corral.storage.set('run', state);
-      }
-      // follow what runs
-      let running = 0;
-      for (const row of chosen) {
-        if (!state.dispatched[row.name] || state.done.includes(row.name) || state.failed.includes(row.name)) continue;
-        const st = await runsSince(corral, row, state.dispatched[row.name]);
-        if (st.failed.length) {
+        const { bump, next } = state.rows[row.name];
+        try { state.dispatched[row.name] = await dispatch(corral, { ...row, bump }, channel); } catch (e) {
           state.failed.push(row.name);
-          corral.out(`${row.name}: the pipeline failed (${st.failed[0]}); what needs it waits, the others go on.`, 'bad');
-        } else if (!st.pending && st.delivered) {
-          state.done.push(row.name);
-          corral.out(`${row.name}: ${row.next} delivered`, 'ok');
-        } else running++;
-        await corral.storage.set('run', state);
+          state.status[row.name] = { state: 'bad', why: `not started: ${e.message}`.slice(0, 200), url: '' };
+          await corral.out(e.message, 'bad');
+          continue;
+        }
+        state.versions[row.name] = next || row.next;
+        state.status[row.name] = { state: 'queued', since: state.dispatched[row.name], url: '' };
+        await corral.out(`${row.name}: pipeline dispatched for ${state.versions[row.name]}`, 'info');
+        if (!(await save())) return forgotten();
       }
-      const left = chosen.filter((r) => !state.done.includes(r.name) && !state.failed.includes(r.name) && !doomed(r));
-      if (!left.length && !running) break;
-      if (!running && left.every((r) => !state.dispatched[r.name] && blockedBy(r).length)) break; // nothing can move
+      await look();
+      // follow what runs
+      await track(corral, chosen, state);
+      if (!(await save())) return forgotten();
+      await look();
+      const going = chosen.filter((r) => state.dispatched[r.name] && !state.done.includes(r.name) && !state.failed.includes(r.name));
+      const left = chosen.filter((r) => !state.dispatched[r.name] && !state.done.includes(r.name) && !state.failed.includes(r.name) && !doomed(r));
       // a repository whose needs were just delivered starts now, without waiting for the next round
-      if (left.some((r) => !state.dispatched[r.name] && !blockedBy(r).length)) continue;
+      if (left.some((r) => !blockedBy(r).length)) continue;
+      if (!going.length) break; // everything is over, or nothing can move
       if (Date.now() - started > BUDGET_MS) {
-        corral.out(`Still running (${state.done.length} of ${chosen.length} delivered). Resume the flow in a moment: it goes on from here.`, 'warn');
-        return view(p, state, { repo, channel, kind });
+        await save(0);
+        // the view calls the run again by itself; an older Corral needs the button
+        if (!live(corral)) await corral.out(`Still running (${state.done.length} of ${chosen.length} delivered). Resume the flow in a moment: it goes on from here.`, 'warn');
+        return view(p, state, { repo, channel, kind, next: live(corral) ? { command: 'run', args: {}, in: 2 } : null });
       }
-      await sleep(20000);
+      await sleep(going.every((r) => state.status[r.name]?.state === 'wait') ? timing.calm : going.length > 6 ? timing.busy : timing.poll);
     }
     const stuck = chosen.filter((r) => !state.done.includes(r.name) && !state.failed.includes(r.name)).map((r) => r.name);
-    if (state.failed.length) {
-      corral.out(`Released: ${state.done.length}. Failed: ${state.failed.join(', ')}${stuck.length ? `; waiting on them: ${stuck.join(', ')}` : ''}. Fix, then Resume: it goes on from there.`, 'bad');
-      state.failed = []; // a resume tries them again
-      await corral.storage.set('run', { ...state, dispatched: Object.fromEntries(Object.entries(state.dispatched).filter(([n]) => state.done.includes(n))) });
-      return view(p, await corral.storage.get('run'), { repo, channel, kind });
+    if (state.failed.length || stuck.length) {
+      await corral.out(`Released: ${state.done.length}. Failed: ${state.failed.join(', ')}${stuck.length ? `; waiting on them: ${stuck.join(', ')}` : ''}. Fix, then Resume: it goes on from there.`, 'bad');
+      await save(0);
+      return view(p, state, { repo, channel, kind });
     }
-    corral.out(`The ecosystem is released: ${state.done.length} repositories.`, 'ok');
-    await corral.storage.set('run', null);
-    return view(await plan(corral, channel, kind, { fresh: true }), null, { repo, channel, kind });
+    await corral.out(`The ecosystem is released: ${state.done.length} repositories.`, 'ok');
+    return view(p, null, { repo, channel, kind, last: await finish(corral, state) });
   },
 
   /** The form of the missing keys: written into the vault, sent to the forge, then the release it was for. */
