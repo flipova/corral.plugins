@@ -242,33 +242,69 @@ async function refusedRun(corral, o, name) {
   return jobs.some((j) => j.conclusion === 'failure' && !j.runner_name && !(j.steps || []).length) ? { id: run.id, title: String(run.display_title || '').slice(0, 80) } : null;
 }
 
+/** What the forge holds for one repository: its variable (unset: it has none; unread: the forge did not say). null: not on the forge. */
+async function readRepo(corral, o, r) {
+  const [info, v] = await Promise.all([api(corral, o, `repos/${o.org}/${r.name}`), api(corral, o, `repos/${o.org}/${r.name}/actions/variables/CORRAL_RUNS_ON`)]);
+  const i = json(info);
+  if (!i) return null;
+  const value = json(v)?.value || '';
+  const state = value ? {} : /404/.test(why(v)) || v.code === 0 ? { unset: true } : { unread: why(v).slice(0, 120) };
+  const refused = i.private && !/self-hosted/.test(value) ? await refusedRun(corral, o, r.name) : null;
+  return { name: r.name, private: !!i.private, value, ...state, ...(r.starter ? { starter: true } : {}), ...(refused ? { refused } : {}) };
+}
+
+const KEPT = 5 * 60000; // how long what was read is believed: a variable can be removed on the forge, a repository created again
 /**
  * The switch of each repository of the fleet, the starter one first. Reading it costs two calls per repository, so the answer is kept
- * (storage) and read again only when asked (fresh) or when nothing is kept yet.
+ * (storage) for five minutes. A repository that joined the fleet since, or named in `verify`, is always read: a list kept from before it
+ * existed would leave it on GitHub machines without a word.
  */
-async function switchOf(corral, o, { fresh = false } = {}) {
+async function switchOf(corral, o, { fresh = false, verify = [] } = {}) {
   const kept = fresh ? null : await corral.storage.get('repos').catch(() => null);
-  if (kept?.list && kept.v === LIST) return { repos: kept.list, at: kept.at, org: kept.org || null, cached: true };
+  if (kept?.list && kept.v === LIST && Date.now() - Date.parse(kept.at) < KEPT) {
+    const fleet = await corral.fleet();
+    const has = new Set(kept.list.map((r) => r.name));
+    const again = [...fleet.filter((r) => !has.has(r.name) || verify.includes(r.name)), ...kept.list.filter((r) => r.starter && verify.includes(r.name))];
+    if (!again.length) return { repos: kept.list, at: kept.at, org: kept.org || null, cached: true };
+    const read = await pool(again, 6, (r) => readRepo(corral, o, r));
+    const news = new Map(again.map((r, i) => [r.name, read[i]]));
+    const names = new Set(fleet.map((r) => r.name));
+    const list = [...kept.list.filter((r) => r.starter || names.has(r.name)).map((r) => (news.has(r.name) ? news.get(r.name) : r)), ...again.filter((r) => !has.has(r.name)).map((r) => news.get(r.name))].filter(Boolean);
+    await corral.storage.set('repos', { ...kept, list }).catch(() => {});
+    return { repos: list, at: kept.at, org: kept.org || null, cached: true };
+  }
   const orgVar = json(await api(corral, o, `orgs/${o.org}/actions/variables/${'CORRAL_RUNS_ON'}`));
   const fleet = await corral.fleet();
   const start = await starterOf(corral, o, fleet);
-  const list = (await pool([...(start ? [{ name: start, starter: true }] : []), ...fleet], 6, async (r) => {
-    const [info, v] = await Promise.all([api(corral, o, `repos/${o.org}/${r.name}`), api(corral, o, `repos/${o.org}/${r.name}/actions/variables/CORRAL_RUNS_ON`)]);
-    const i = json(info);
-    if (!i) return null;
-    const value = json(v)?.value || '';
-    const refused = i.private && !/self-hosted/.test(value) ? await refusedRun(corral, o, r.name) : null;
-    return { name: r.name, private: !!i.private, value, ...(r.starter ? { starter: true } : {}), ...(refused ? { refused } : {}) };
-  })).filter(Boolean);
+  const list = (await pool([...(start ? [{ name: start, starter: true }] : []), ...fleet], 6, (r) => readRepo(corral, o, r))).filter(Boolean);
   const at = new Date().toISOString();
   await corral.storage.set('repos', { v: LIST, list, at, org: orgVar ? { value: orgVar.value } : null }).catch(() => {});
   return { repos: list, at, org: orgVar ? { value: orgVar.value } : null, cached: false };
 }
+/** Does the forge hold this value for the repository? Asked three times: a variable just written can take a moment to be read. */
+async function holds(corral, o, name, value) {
+  for (let i = 0; i < 3; i++) {
+    if (i) await sleep(module.exports.PAUSE);
+    if (json(await api(corral, o, `repos/${o.org}/${name}/actions/variables/CORRAL_RUNS_ON`))?.value === value) return true;
+  }
+  return false;
+}
 async function remember(corral, changes) {
   const kept = await corral.storage.get('repos').catch(() => null);
   if (!kept?.list) return;
-  for (const r of kept.list) if (r.name in changes) { r.value = changes[r.name]; delete r.refused; }
+  for (const r of kept.list) if (r.name in changes) { r.value = changes[r.name]; delete r.refused; delete r.unread; delete r.unset; if (!r.value) r.unset = true; }
   await corral.storage.set('repos', kept).catch(() => {});
+}
+/**
+ * Do the private repositories go to your runners? What was chosen with « Private ones » or « All » is kept; before it was, it is read in the
+ * repositories: most of the private ones are there.
+ */
+async function privateIsLocal(corral, repos) {
+  const chosen = await corral.storage.get('private').catch(() => null);
+  if (chosen) return chosen === 'local';
+  const priv = repos.filter((r) => r.private);
+  const local = priv.filter((r) => r.value === LOCAL || r.value === OLD_LOCAL).length;
+  return local * 2 > priv.length;
 }
 const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
 
@@ -502,7 +538,7 @@ module.exports = {
 
   async status({ repo = '', fresh = '' } = {}, corral) {
     const o = await orgOf(corral);
-    const sw = await switchOf(corral, o, { fresh: fresh === 'yes' });
+    const sw = await switchOf(corral, o, { fresh: fresh === 'yes', verify: repo ? [repo] : [] });
     const here = await installedHere(corral);
     const list = json(await api(corral, o, `orgs/${o.org}/actions/runners?per_page=100`));
     const runners = list?.runners || [];
@@ -524,15 +560,18 @@ module.exports = {
     const old = sw.repos.filter((r) => r.value === OLD_LOCAL);
     const onLocal = sw.repos.filter((r) => r.value === LOCAL);
     const priv = sw.repos.filter((r) => r.private);
-    const refused = sw.repos.filter((r) => r.refused && r.value !== LOCAL);
+    // private repositories go to your runners, and these have no variable: created since, or it was removed on the forge
+    const left = (await privateIsLocal(corral, sw.repos)) ? priv.filter((r) => r.unset) : [];
+    const unread = sw.repos.filter((r) => r.unread);
+    const refused = sw.repos.filter((r) => r.refused && r.value !== LOCAL && !left.includes(r));
     const fixed = await fixedWorkflows(corral).catch(() => ({}));
     const ignored = onLocal.filter((r) => fixed[r.name]);
     const boot = pool.length ? await service.stateOf(corral) : null;
     const units = Object.fromEntries(await Promise.all(corral.os.platform === 'linux' ? here.filter((x) => x.dir && !x.guessed).map(async (x) => [x.name.toLowerCase(), await service.unitOf(corral, x.dir)]) : []));
     const rowOf = (r) => ({
       id: r.name,
-      tone: r.value === LOCAL ? (online.length ? 'ok' : 'bad') : r.refused ? 'bad' : '',
-      cells: { what: r.name, state: r.value === LOCAL ? 'your runners' : r.value === OLD_LOCAL ? 'your runners (old setting: update it)' : r.value ? 'GitHub machines (set)' : 'GitHub machines', detail: (r.starter ? 'starter repository (repos.txt) · ' : '') + (r.refused ? 'GitHub refused to start its last pipeline · ' : '') + (r.private ? 'private' : 'public: pull requests from forks stay on GitHub machines') + (r.value === LOCAL && !online.length ? ' · no runner online: the jobs wait' : '') },
+      tone: r.value === LOCAL ? (online.length ? 'ok' : 'bad') : r.refused || left.includes(r) ? 'bad' : r.unread ? 'warn' : '',
+      cells: { what: r.name, state: r.value === LOCAL ? 'your runners' : r.value === OLD_LOCAL ? 'your runners (old setting: update it)' : r.value ? 'GitHub machines (set)' : r.unread ? 'unknown' : left.includes(r) ? 'GitHub machines: CORRAL_RUNS_ON is missing' : 'GitHub machines', detail: (r.starter ? 'starter repository (repos.txt) · ' : '') + (r.refused ? 'GitHub refused to start its last pipeline · ' : '') + (r.unread ? `its variable cannot be read (${r.unread}) · ` : '') + (r.private ? 'private' : 'public: pull requests from forks stay on GitHub machines') + (r.value === LOCAL && !online.length ? ' · no runner online: the jobs wait' : '') },
       actions: [
         ...(r.value === LOCAL ? [] : [{ label: 'My runners', text: true, icon: 'server', command: 'use', args: { ids: r.name, mode: 'local' }, ...(r.private ? {} : { confirm: `${r.name} is public: its minutes are free on GitHub machines. Run it on your runners anyway? Pull requests from forks stay on GitHub machines.` }) }]),
         ...(r.value === LOCAL ? [{ label: 'GitHub', text: true, icon: 'globe', command: 'use', args: { ids: r.name, mode: 'hosted' } }] : []),
@@ -606,8 +645,9 @@ module.exports = {
         notes: [`${online.length} runner(s) "corral" online`, `${onLocal.length} of ${sw.repos.length} repositories on your runners`, sw.cached ? `repositories read ${ago(sw.at)}` : 'repositories read now'],
         columns: [{ id: 'what', label: 'Repository or machine' }, { id: 'state', label: 'Runs on', state: true }, { id: 'detail', label: 'Detail' }],
         rows,
-        problems: [...(ignored.length ? [`On GitHub machines whatever this switch says, because the file names one itself: ${ignored.map((r) => `${r.name} (${fixed[r.name].join(', ')})`).join(' · ')}. Write runs-on: \${{ fromJSON(vars.CORRAL_RUNS_ON || '"ubuntu-latest"') }} there`] : []), ...(refused.length ? [`GitHub refused to start the last pipeline of ${refused.map((r) => r.name).join(', ')}: an account payment or a spending limit (Billing & plans). Your own runners need neither.`] : []), ...(list ? (full ? [`Every runner is busy (${busy}/${online.length}): the next jobs wait.${capacity < target ? ` This computer can have ${target}: add runners below.` : ' This computer is at its recommended number: install a runner on another computer, or send some repositories to GitHub machines.'}`] : []) : [scopes === null ? 'The GitHub CLI is not signed in: gh auth login, then Authorize' : `The runners of ${o.org} cannot be read: Authorize (admin:org), with an account that administers ${o.org}`])],
+        problems: [...(left.length ? [`CORRAL_RUNS_ON is missing on ${left.map((r) => r.name).join(', ')}: ${left.length === 1 ? 'this private repository runs' : 'these private repositories run'} on GitHub machines, while the others run on yours (created after the switch, or the variable was removed).`] : []), ...(unread.length ? [`Where these run is unknown, their variable cannot be read: ${unread.map((r) => r.name).join(', ')}`] : []), ...(ignored.length ? [`On GitHub machines whatever this switch says, because the file names one itself: ${ignored.map((r) => `${r.name} (${fixed[r.name].join(', ')})`).join(' · ')}. Write runs-on: \${{ fromJSON(vars.CORRAL_RUNS_ON || '"ubuntu-latest"') }} there`] : []), ...(refused.length ? [`GitHub refused to start the last pipeline of ${refused.map((r) => r.name).join(', ')}: an account payment or a spending limit (Billing & plans). Your own runners need neither.`] : []), ...(list ? (full ? [`Every runner is busy (${busy}/${online.length}): the next jobs wait.${capacity < target ? ` This computer can have ${target}: add runners below.` : ' This computer is at its recommended number: install a runner on another computer, or send some repositories to GitHub machines.'}`] : []) : [scopes === null ? 'The GitHub CLI is not signed in: gh auth login, then Authorize' : `The runners of ${o.org} cannot be read: Authorize (admin:org), with an account that administers ${o.org}`])],
         actions: [
+          ...(left.length ? [{ label: `Without the variable: my runners (${left.length})`, icon: 'server', kind: 'primary', command: 'use', args: { ids: left.map((r) => r.name).join(','), mode: 'local', rerun: 'yes' }, confirm: `Run ${left.map((r) => r.name).join(', ')} on your runners like the other private repositories, and start again what GitHub refused?${none}` }] : []),
           ...(refused.length ? [{ label: `Refused by GitHub: my runners (${refused.length})`, icon: 'server', kind: 'primary', command: 'use', args: { ids: refused.map((r) => r.name).join(','), mode: 'local', rerun: 'yes' }, confirm: `Run ${refused.map((r) => r.name).join(', ')} on your runners from now on, and start again the pipeline GitHub refused?${none}` }] : []),
           ...(docker && capacity < target && (capacity || online.length) ? [{ label: `Add runners (${capacity} → ${target})`, icon: 'plus', kind: 'primary', command: 'parallel', args: { count: String(target) } }] : []),
           ...(boot && !boot.on && boot.can ? [{ label: 'Start with the computer', icon: 'play', command: 'service', args: { on: 'yes' } }] : []),
@@ -622,7 +662,7 @@ module.exports = {
           ...(docker ? [] : [{ label: 'Install Docker', icon: 'download', command: 'docker' }]),
           { label: 'Install a runner here', icon: 'download', command: 'install' },
           { label: 'Refresh', icon: 'refresh', command: 'status' },
-          { label: 'Read the repositories again', icon: 'sync', command: 'status', args: { fresh: 'yes' }, title: 'Two calls to the forge per repository: only when something changed elsewhere' },
+          { label: 'Read the repositories again', icon: 'sync', command: 'status', args: { fresh: 'yes' }, title: 'Two calls to the forge per repository. By itself: every five minutes, and at once for a repository that joined the fleet' },
           ...sections('status'),
         ],
         foot: 'The switch is the variable CORRAL_RUNS_ON of each repository, read by the pipelines Corral generates: nothing to regenerate. GitHub gives each waiting job to the first runner that is free, on this computer or another: on a second computer, open this screen and choose Install a runner here. Default: the private repositories. A pull request from a fork always runs on GitHub machines.',
@@ -759,8 +799,8 @@ module.exports = {
   async use({ target = '', ids = '', scope = '', mode = 'local', rerun = '' }, corral) {
     const o = await orgOf(corral);
     if (!['local', 'hosted', 'inherit'].includes(mode)) throw new Error('mode: local, hosted or inherit.');
-    const sw = await switchOf(corral, o);
     const named = String(ids || (target && target !== 'org' ? target : '')).split(',').map((x) => x.trim()).filter((x) => x && !x.includes(':'));
+    const sw = await switchOf(corral, o, { verify: named });
     let list;
     if (named.length) list = sw.repos.filter((r) => named.includes(r.name));
     else {
@@ -768,13 +808,16 @@ module.exports = {
       list = sw.repos.filter((r) => (all || r.private) && !(mode === 'local' && r.value === HOSTED));
       if (mode !== 'local') list = list.filter((r) => r.value === LOCAL);
     }
+    if (!named.length) await corral.storage.set('private', mode === 'local' ? 'local' : 'hosted').catch(() => {});
     if (!list.length) { await corral.out('No repository to change.', 'dim'); return module.exports.status({}, corral); }
     const done = [], failed = [];
     for (const r of list) {
       const x = mode === 'inherit'
         ? await sh(corral, 'gh', ['variable', 'delete', 'CORRAL_RUNS_ON', '-R', `${o.org}/${r.name}`])
         : await sh(corral, 'gh', ['variable', 'set', 'CORRAL_RUNS_ON', '-R', `${o.org}/${r.name}`, '--body', mode === 'local' ? LOCAL : HOSTED]);
-      (x.code === 0 || /not found|404/i.test(why(x)) ? done : failed).push(r.name);
+      // said done only when the forge holds it: a variable written is read back
+      const ok = mode === 'inherit' ? x.code === 0 || /not found|404/i.test(why(x)) : x.code === 0 && await holds(corral, o, r.name, mode === 'local' ? LOCAL : HOSTED);
+      (ok ? done : failed).push(r.name);
     }
     // a variable of the organization reaches no private repository on the free plan: the repositories carry the switch
     if (sw.org) await sh(corral, 'gh', ['variable', 'delete', 'CORRAL_RUNS_ON', '--org', o.org]);
@@ -785,7 +828,7 @@ module.exports = {
     }
     await remember(corral, Object.fromEntries(done.map((n) => [n, mode === 'inherit' ? '' : mode === 'local' ? LOCAL : HOSTED])));
     if (failed.length) await corral.out(`not changed: ${failed.join(', ')}`, 'warn');
-    await corral.out(`${done.join(', ')}: ${mode === 'local' ? 'your runners' : 'GitHub machines'}`, 'ok');
+    if (done.length) await corral.out(`${done.join(', ')}: ${mode === 'local' ? 'your runners' : 'GitHub machines'}`, 'ok');
     return module.exports.status({ repo: named.length === 1 ? named[0] : '' }, corral);
   },
 

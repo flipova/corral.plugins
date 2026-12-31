@@ -48,7 +48,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`project-pages`](#project-pages) | Project pages | 1.0.0 | files | Tools of a repository; Documents, toolbar; Home, quick actions |
 | [`release-flow`](#release-flow) | Release flow of the ecosystem | 2.2.2 | process, files, vault, corral, forge | Versions, header; Repositories, toolbar menu; Home, quick actions |
 | [`release-graph`](#release-graph) | Versions graph | 1.0.0 | process | Versions, header |
-| [`runners`](#runners) | CI runners | 1.17.0 | process, network, files | Home, quick actions; Pipelines of a repository, Runners tab |
+| [`runners`](#runners) | CI runners | 1.18.0 | process, network, files | Home, quick actions; Pipelines of a repository, Runners tab |
 | [`terminals`](#terminals) | Terminals | 1.0.0 | terminals | Home, quick actions |
 | [`vault-cloud`](#vault-cloud) | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Vault, next to Publish |
 | [`vault-drift`](#vault-drift) | Vault and forge | 5.0.0 | vault, forge | Vault, next to Publish; Home, quick actions |
@@ -334,7 +334,7 @@ The versions of a repository as a graph: one lane per channel (stable, rc, beta,
 </details>
 
 <a id="runners"></a>
-### CI runners (`runners` 1.17.0)
+### CI runners (`runners` 1.18.0)
 
 The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer.
 
@@ -711,7 +711,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `project-pages` | Project pages | 1.0.0 | files | The Markdown documents at the root of a project (README, SETUP, CONTRIBUTING…) as pages, a tab each: images, tables, diagrams, links from one page to another. |
 | `release-flow` | Release flow of the ecosystem | 2.2.2 | process, files, vault, corral, forge | The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them. |
 | `release-graph` | Versions graph | 1.0.0 | process | The versions of a repository as a graph: one lane per channel (stable, rc, beta, alpha), a wire to the next version and from a prerelease to the stable version it became; a click shows the date, the author and the commits since the version before. |
-| `runners` | CI runners | 1.17.0 | process, network, files | The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer. |
+| `runners` | CI runners | 1.18.0 | process, network, files | The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer. |
 | `terminals` | Terminals | 1.0.0 | terminals | The terminals open in VS Code, a tab each: read what they write as it comes, type commands, answer a program, stop it. Made for the phone linked to this computer; works on the computer too. |
 | `vault-cloud` | Vault to hosting platforms | 1.0.0 | network, vault, secrets, process | Sends the values of the vault to hosting platforms: Supabase, Cloudflare Workers and Pages, Vercel, Netlify, Render, Fly.io, Railway, Doppler, Heroku through their APIs, Expo (EAS) through its CLI, installed if missing. Adds a destination next to Publish in the Vault screen. |
 | `vault-drift` | Vault and forge | 5.0.0 | vault, forge | Brings the forge of a repository, GitHub, GitLab, Gitea or Forgejo, to what the template of the vault says: which secrets and variables, for whom, where each one goes (repository, environments, both, organization, or the vault only) and the exceptions. The vault gives the values. One repository at a time, chosen in a list; a line per key with its state at each place. One button sends what is missing or different and deletes what is out of place or unknown; another rebuilds everything. Nothing is guessed: neither the pipelines nor the code are read. |
