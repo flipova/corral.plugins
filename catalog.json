@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-31T10:22:35.528Z",
+  "updated": "2026-12-31T10:28:23.897Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -545,7 +545,7 @@
         "repo.runners"
       ],
       "path": "plugins/runners",
-      "integrity": "sha256-96pFtxcLDs8bLKllcB+HInXmVEf2Dl7n7a2k43OaOas=",
+      "integrity": "sha256-ulsb+fnC67bvIKZszUfiJK6UwB3wxbxWrtx9fLmZlrs=",
       "builtin": true,
       "versions": [
         {
@@ -625,7 +625,7 @@
         },
         {
           "version": "1.18.0",
-          "integrity": "sha256-96pFtxcLDs8bLKllcB+HInXmVEf2Dl7n7a2k43OaOas=",
+          "integrity": "sha256-ulsb+fnC67bvIKZszUfiJK6UwB3wxbxWrtx9fLmZlrs=",
           "date": "2026-12-31"
         }
       ]
