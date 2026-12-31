@@ -4,7 +4,21 @@ const assert = require('node:assert/strict');
 const { fakeCorral } = require('../../../tools/fake-corral.cjs');
 const plugin = require('../index.cjs');
 
-const base = (extra = {}) => fakeCorral({
+plugin.PAUSE = 1;
+/** A forge that keeps the variables: written by gh variable set, read by gh api; `vars` is what it holds at the start. */
+const withVars = (corral, vars = {}) => {
+  const exec = corral.exec;
+  corral.vars = vars;
+  corral.exec = async (program, args = [], options) => {
+    const line = [program, ...args].join(' '), r = await exec(program, args, options);
+    const w = /^gh variable (set|delete) CORRAL_RUNS_ON -R example\/([\w-]+)/.exec(line);
+    if (w && !r.code) { if (w[1] === 'set') vars[w[2]] = args.at(-1); else delete vars[w[2]]; }
+    const g = /^gh api -X GET repos\/example\/([\w-]+)\/actions\/variables\/CORRAL_RUNS_ON$/.exec(line);
+    return g && vars[g[1]] ? { code: 0, stdout: JSON.stringify({ value: vars[g[1]] }), stderr: '' } : r;
+  };
+  return corral;
+};
+const base = (extra = {}) => withVars(fakeCorral({
   fleet: [{ name: 'app', dir: '/w/app', cloned: true, enabled: true }], env: { CORRAL_ORG: 'example' },
   exec: {
     'gh api -X GET orgs/example/actions/variables/CORRAL_RUNS_ON': { code: 1, stderr: 'HTTP 404' },
@@ -15,7 +29,7 @@ const base = (extra = {}) => fakeCorral({
     'gh api -X GET repos/example/app': { stdout: '{"visibility":"private","private":true}' },
     ...extra,
   },
-});
+}));
 
 test('runners: one row per repository, the private ones switched by default', async () => {
   const corral = base();
@@ -223,6 +237,54 @@ test('runners: the starter repository is listed, and a pipeline refused by GitHu
   assert.ok(lines.includes('gh variable set CORRAL_RUNS_ON -R example/starter --body ["self-hosted","linux","corral"]'));
   assert.ok(lines.includes('gh api -X POST repos/example/starter/actions/runs/7/rerun'));
   assert.equal(view.rows[0].cells.state, 'your runners'); assert.deepEqual(view.problems, []);
+});
+
+test('runners: a private repository created after the switch is read, named, and set in one click', async () => {
+  const corral = base({ 'gh api -X GET repos/example/portal': { stdout: '{"private":true}' }, 'gh api -X GET repos/example/portal/actions/variables/CORRAL_RUNS_ON': { code: 1, stderr: 'HTTP 404' } });
+  await plugin.use({ scope: 'private', mode: 'local' }, corral);
+  const app = await corral.fleet();
+  corral.fleet = async () => [...app, { name: 'portal', dir: '/w/portal', cloned: true, enabled: true }];
+  let { view } = await plugin.status({}, corral);
+  const row = () => view.rows.find((r) => r.id === 'portal');
+  assert.deepEqual([row().tone, row().cells.state], ['bad', 'GitHub machines: CORRAL_RUNS_ON is missing']);
+  assert.match(view.problems[0], /^CORRAL_RUNS_ON is missing on portal: this private repository runs on GitHub machines/);
+  assert.deepEqual([view.actions[0].command, view.actions[0].args.ids], ['use', 'portal']);
+  ({ view } = await plugin.use(view.actions[0].args, corral));
+  assert.equal(corral.vars.portal, plugin.LOCAL);
+  assert.equal(row().cells.state, 'your runners');
+  assert.ok(!view.problems.some((p) => /missing/.test(p)));
+});
+
+test('runners: a variable removed on the forge is seen, at once from the repository, else after five minutes', async () => {
+  const corral = base();
+  await plugin.use({ scope: 'private', mode: 'local' }, corral);
+  delete corral.vars.app;
+  let { view } = await plugin.status({ repo: 'app' }, corral);
+  assert.match(view.rows[0].cells.state, /missing/);
+  await plugin.use({ ids: 'app', mode: 'local' }, corral); delete corral.vars.app;
+  const kept = await corral.storage.get('repos');
+  await corral.storage.set('repos', { ...kept, at: new Date(Date.now() - 6 * 60000).toISOString() });
+  ({ view } = await plugin.status({}, corral));
+  assert.match(view.rows[0].cells.state, /missing/);
+});
+
+test('runners: left to GitHub on purpose, a private repository without the variable is not a problem', async () => {
+  const corral = base();
+  assert.ok(!(await plugin.status({}, corral)).view.problems.some((p) => /missing/.test(p)));
+  await plugin.use({ scope: 'private', mode: 'local' }, corral);
+  await plugin.use({ scope: 'all', mode: 'inherit' }, corral);
+  assert.ok(!(await plugin.status({}, corral)).view.problems.some((p) => /missing/.test(p)));
+});
+
+test('runners: what cannot be read is unknown, and what the forge does not hold is not said done', async () => {
+  const no = { 'gh api -X GET repos/example/app/actions/variables/CORRAL_RUNS_ON': { code: 1, stderr: 'HTTP 403: Resource not accessible' } };
+  const corral = base(no);
+  const { view } = await plugin.status({}, corral);
+  assert.deepEqual([view.rows[0].tone, view.rows[0].cells.state], ['warn', 'unknown']);
+  const silent = fakeCorral({ fleet: [{ name: 'app', dir: '/w/app', cloned: true, enabled: true }], env: { CORRAL_ORG: 'example' }, exec: { 'gh api -X GET repos/example/app/actions/variables': { code: 1, stderr: 'HTTP 404' }, 'gh api -X GET repos/example/app': { stdout: '{"private":true}' } } });
+  const said = []; silent.out = async (t) => { said.push(t); };
+  await plugin.use({ ids: 'app', mode: 'local' }, silent);
+  assert.ok(said.some((t) => t === 'not changed: app') && !said.some((t) => /your runners/.test(t)));
 });
 
 test('runners: without a name given by Corral, the starter repository is the one that holds repos.txt', async () => {
