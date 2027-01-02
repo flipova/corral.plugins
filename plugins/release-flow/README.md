@@ -27,6 +27,11 @@ The releases of the ecosystem as a flow, in the order of `repos.deps.txt` (see `
 - **Channel and version**: the channel (latest, rc, beta, alpha) and the kind of version (advised per repository from
   its commits, patch, minor, major, next), as in the releases of Corral; each node shows the version the pipeline will
   compute. A repository released alone can also take an exact version.
+- **From the pre-releases to the stable versions**: on a later channel than the last version of a repository (rc, then
+  latest), that version is promoted, even with no commit since, and keeps its number: 1.5.0-rc.1 gives 1.5.0. The whole flow
+  runs again in the same order, this time towards production. Once every pre-release is out, **Release the stable versions**
+  does it in one click. The pipeline builds the default branch: commits merged since the pre-release go too, and the card
+  counts them. On its own channel a pre-release goes on (rc.1, rc.2) when something changed.
 - Arrows run in the direction of the flow: from a repository to the ones that need it.
 - **Release the ecosystem**: wave by wave, the pipeline of each repository (`release.yml`) is dispatched with its
   chosen kind of version and channel; the flow waits until every run of the wave is finished and the run on the new

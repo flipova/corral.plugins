@@ -46,7 +46,7 @@ The plugin library of **[Corral](https://github.com/flipova/corral)**, the VS Co
 | [`organization-studio`](#organization-studio) | Organization Studio | 1.0.0 | organization | Repositories, toolbar menu; Tools of a repository; Home, quick actions |
 | [`oss-tools`](#oss-tools) | Open source tools | 1.0.0 | network, secrets | Tools of a repository; Repositories, toolbar menu; Versions, header |
 | [`project-pages`](#project-pages) | Project pages | 1.0.0 | files | Tools of a repository; Documents, toolbar; Home, quick actions |
-| [`release-flow`](#release-flow) | Release flow of the ecosystem | 2.4.0 | process, files, vault, corral, forge | Versions, header; Repositories, toolbar menu; Home, quick actions |
+| [`release-flow`](#release-flow) | Release flow of the ecosystem | 2.5.0 | process, files, vault, corral, forge | Versions, header; Repositories, toolbar menu; Home, quick actions |
 | [`release-graph`](#release-graph) | Versions graph | 1.0.0 | process | Versions, header |
 | [`runners`](#runners) | CI runners | 1.18.1 | process, network, files | Home, quick actions; Pipelines of a repository, Runners tab |
 | [`terminals`](#terminals) | Terminals | 1.0.0 | terminals | Home, quick actions |
@@ -298,7 +298,7 @@ The Markdown documents at the root of a project (README, SETUP, CONTRIBUTING…)
 </details>
 
 <a id="release-flow"></a>
-### Release flow of the ecosystem (`release-flow` 2.4.0)
+### Release flow of the ecosystem (`release-flow` 2.5.0)
 
 The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them.
 
@@ -692,7 +692,7 @@ No dependency: Node 20 or later is enough. The CI (`ci/ci.yml`, pipeline generat
 | `organization-studio` | Organization Studio | 1.0.0 | organization | Multi-forge organization and group members, teams, visible assigned work and pull or merge requests, with confirmed membership management. |
 | `oss-tools` | Open source tools | 1.0.0 | network, secrets | Reads the open source tools of the team for the repositories of the fleet: open errors (GlitchTip or Sentry), availability (Uptime Kuma status page), quality gate (SonarQube), last pipeline (Woodpecker CI). Declares a release in GlitchTip or Sentry. |
 | `project-pages` | Project pages | 1.0.0 | files | The Markdown documents at the root of a project (README, SETUP, CONTRIBUTING…) as pages, a tab each: images, tables, diagrams, links from one page to another. |
-| `release-flow` | Release flow of the ecosystem | 2.4.0 | process, files, vault, corral, forge | The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them. |
+| `release-flow` | Release flow of the ecosystem | 2.5.0 | process, files, vault, corral, forge | The releases of the ecosystem in one click: the variables and secrets of each repository checked, what the forge lacks sent from the vault, what the vault lacks asked once; then each repository released as soon as what it needs is delivered, several at once, on the local runners woken up when the pipelines go to them. |
 | `release-graph` | Versions graph | 1.0.0 | process | The versions of a repository as a graph: one lane per channel (stable, rc, beta, alpha), a wire to the next version and from a prerelease to the stable version it became; a click shows the date, the author and the commits since the version before. |
 | `runners` | CI runners | 1.18.1 | process, network, files | The switch between GitHub's hosted runners and your own machines for the private repositories (default), all of them or each one (the variable CORRAL_RUNS_ON the pipelines read), the runners online, what each one runs and the jobs that wait, and the official runner installed and registered on this computer. |
 | `terminals` | Terminals | 1.0.0 | terminals | The terminals open in VS Code, a tab each: read what they write as it comes, type commands, answer a program, stop it. Made for the phone linked to this computer; works on the computer too. |

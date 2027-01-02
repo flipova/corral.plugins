@@ -49,6 +49,22 @@ function predict(latest, bump, channel) {
   return prefix + (channel === 'latest' ? base : next && ch === channel ? `${base}-${channel}.${n + 1}` : `${base}-${channel}.1`);
 }
 
+const RANK = { alpha: 1, beta: 2, rc: 3, latest: 4 };
+const preOf = (tag) => /\d+\.\d+\.\d+-(alpha|beta|rc)\.\d+$/.exec(tag || '')?.[1] || '';
+
+/**
+ * What the pipeline of a repository is asked for (its input `release`), or '' when there is nothing to release. Its last
+ * version is a pre-release and the channel is a later one (rc, then latest): that version is promoted, with no commit
+ * needed, and keeps its number (1.5.0-rc.1 gives 1.5.0). On its own channel it goes on (rc.1, rc.2) when something changed.
+ */
+function stepOf(info, channel, kind = 'advised') {
+  if (!info || info.error) return '';
+  const pre = preOf(info.latest), promoted = !!pre && RANK[channel] > RANK[pre];
+  if (kind !== 'advised') return info.commits || !info.latest ? kind : promoted ? 'next' : '';
+  const advised = advisedOf(info);
+  return promoted ? 'next' : pre === channel && advised ? 'next' : advised;
+}
+
 /** The dependencies that matter: one reached through another dependency is implied. */
 function direct(nodes) {
   const deps = Object.fromEntries(nodes.map((n) => [n.name, n.deps]));
@@ -102,9 +118,9 @@ async function plan(corral, channel = 'latest', kind = 'advised', options = {}) 
   const { data: infos, at } = await infosOf(corral, linked, options);
   const rows = linked.map((n) => {
     const info = n.cloned && n.enabled ? infos[n.name] : undefined;
-    const advised = advisedOf(info);
-    // advised: only what changed is released; a kind chosen for all releases each repository that has commits since its last version
-    const bump = kind === 'advised' ? advised : info?.commits || !info?.latest ? kind : '';
+    const advised = stepOf(info, channel);
+    // advised: only what changed, or what is still a pre-release; a kind chosen for all: what has commits since its last version
+    const bump = stepOf(info, channel, kind);
     return { ...n, latest: info?.latest || '', commits: info?.commits || 0, advised, bump, next: bump && info && !info.error ? predict(info.latest, bump, channel) : '', error: info?.error || '', localOnly: info?.localOnly || [] };
   });
   const runners = await runnersOf(corral, rows, { fresh: !!options.fresh }).catch(() => null);
@@ -262,7 +278,7 @@ function view(p, state, { repo, channel, kind, last = null, next = null }) {
   for (const r of p.rows) {
     const st = status[r.name];
     const done = st?.state === 'ok', failed = st?.state === 'bad';
-    const sub = !r.cloned ? 'not cloned' : r.error ? r.error.slice(0, 40) : r.next ? `${r.latest || 'no version'} → ${r.next} · ${r.commits} commit(s)` : `${r.latest || 'no version'} · nothing new`;
+    const sub = !r.cloned ? 'not cloned' : r.error ? r.error.slice(0, 40) : r.next ? `${r.latest || 'no version'} → ${r.next} · ${!r.commits && preOf(r.latest) ? 'promoted' : `${r.commits} commit(s)`}` : `${r.latest || 'no version'} · nothing new`;
     const local = r.localOnly?.length ? `Only in this clone, never pushed: ${r.localOnly.join(', ')} (not counted; the version goes on from the forge)` : '';
     nodes.push({
       id: r.name, label: r.name, group: `w${r.wave}`,
@@ -287,6 +303,8 @@ function view(p, state, { repo, channel, kind, last = null, next = null }) {
   }
   nodes.push({ id: 'end', label: 'Ecosystem released', kind: 'trigger', group: 'end', detail: { what: 'Every wave delivered' } });
   const toRelease = p.rows.filter((r) => r.next && r.cloned).length;
+  // a pre-release everywhere, and nothing more on this channel: what comes next is the stable versions
+  const ready = state || channel === 'latest' || (toRelease && !last?.finished) ? 0 : p.rows.filter((r) => r.cloned && preOf((last?.finished && last.versions?.[r.name]) || r.latest)).length;
   return {
     view: {
       kind: 'graph', title: 'Release flow of the ecosystem', repo, nodes, edges, groups, ...place(p.rows, keep, p.waves),
@@ -299,7 +317,8 @@ function view(p, state, { repo, channel, kind, last = null, next = null }) {
       notes: [p.at ? `read at ${new Date(p.at).toTimeString().slice(0, 5)}` : '', `channel ${channel}`, kind === 'advised' ? 'advised versions' : `${kind} for all`, `${toRelease} repositories to release`, state ? `run in progress (${state.done.length} released${state.names ? ` of ${state.names.length}` : ''})` : '', next ? 'followed live' : '', p.eco.isolated.length ? `${p.eco.isolated.length} not linked yet (not in the flow)` : ''].filter(Boolean),
       legend: { deliver: 'to release', verify: 'nothing new', docs: 'released', security: 'failed' },
       actions: [
-        state && alive(state) ? null : { label: state ? 'Resume the run' : 'Release the ecosystem', command: 'run', kind: 'primary', icon: 'rocket', fields: state ? null : fields(channel, kind), args: state ? { channel: state.channel, kind: state.kind } : {}, confirm: state ? `Resume the run on the channel ${state.channel}?` : 'The variables and secrets of every repository are checked first (what is missing is asked once, written into the vault and sent to the forge), then each repository is released as soon as what it needs is delivered, several at once.' },
+        ready ? { label: `Release the stable versions (${ready})`, command: 'run', kind: 'primary', icon: 'rocket', args: { channel: 'latest', kind: 'advised' }, confirm: `The ${ready} pre-release(s) become stable versions on the channel latest: they go to production, in the order of the dependencies. The variables and secrets are checked first.` } : null,
+        state && alive(state) ? null : { label: state ? 'Resume the run' : 'Release the ecosystem', command: 'run', ...(ready ? {} : { kind: 'primary' }), icon: 'rocket', fields: state ? null : fields(channel, kind), args: state ? { channel: state.channel, kind: state.kind } : {}, confirm: state ? `Resume the run on the channel ${state.channel}?` : 'The variables and secrets of every repository are checked first (what is missing is asked once, written into the vault and sent to the forge), then each repository is released as soon as what it needs is delivered, several at once.' },
         state ? { label: 'Forget the run', command: 'reset', args: { channel, kind }, icon: 'x' } : null,
         { label: 'Channel and version', command: 'flow', fields: fields(channel, kind), icon: 'tag' },
         { label: 'Pull requests in order', command: 'prs', args: {}, icon: 'pr' },
