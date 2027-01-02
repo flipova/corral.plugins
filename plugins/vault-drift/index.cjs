@@ -14,7 +14,8 @@
  * plugin draws it and asks for the changes, which Corral confirms, naming every key. A value never reaches the plugin.
  *
  * States of a place: ok; missing (to send); different (a variable); empty (no value in the vault); choose (one place,
- * several values); extra (out of place, or a key the template does not name: to delete); kept (an exception).
+ * several values); extra (out of place, or a key the template does not name: to delete); kept (an exception); none (left
+ * undefined on purpose in the vault: nothing is asked there).
  */
 const T = require('./template.cjs');
 
@@ -23,7 +24,7 @@ const KEPT = 600;
 const PLACE = { repository: 'One value', environment: 'One per environment', both: 'Both', organization: 'Organization', vault: 'Vault only' };
 const CELL = {
   ok: { text: 'in place', tone: 'ok' }, missing: { text: 'missing', tone: 'bad' }, different: { text: 'other value', tone: 'warn' }, empty: { text: 'no value', tone: 'bad' },
-  held: { text: 'in the vault', tone: 'ok' }, choose: { text: 'to choose', tone: 'bad' }, extra: { text: 'to delete', tone: 'warn' }, kept: { text: 'exception', tone: '' },
+  held: { text: 'in the vault', tone: 'ok' }, choose: { text: 'to choose', tone: 'bad' }, extra: { text: 'to delete', tone: 'warn' }, none: { text: 'undefined', tone: '' }, kept: { text: 'exception', tone: '' },
 };
 const GROUP = {
   choose: 'To choose: one place, several values', describe: 'In the template, without a place', fill: 'To fill in the vault', fix: 'To bring to the template', unknown: 'Not in the template: to delete', ok: 'In place', spare: 'Can stay empty, without a value', kept: 'Exceptions: never sent nor deleted',
@@ -39,12 +40,17 @@ const ago = (at) => { const m = Math.floor((Date.now() - Date.parse(at)) / 60000
  */
 function rowsOf(rows, keys, inventory, repo, envs) {
   const byKey = new Map(rows.map((r) => [r.key, r]));
-  const cell = (e, env, level) => ({ level, environment: '', env, state: T.inVault(inventory, repo, e.key, env) ? 'held' : 'empty', there: false, updated: '', kind: e.secret ? 'secret' : 'variable' });
+  const undef = (e, env) => T.undefinedIn(inventory, repo, e.key, env);
+  const cell = (e, env, level) => ({ level, environment: '', env, state: T.inVault(inventory, repo, e.key, env) ? 'held' : undef(e, env) ? 'none' : 'empty', there: false, updated: '', kind: e.secret ? 'secret' : 'variable' });
   for (const e of keys) {
     const r = byKey.get(e.key) || { key: e.key, kind: e.secret ? 'secret' : 'variable', expected: true, scope: e.scope, place: e.place, from: '', optional: e.optional, note: e.note, url: e.url, kept: null, inVault: true, cells: [] };
     // a key kept in the vault only: its environments are shown all the same, as the state of the vault
     const vaultOnly = e.place === 'vault' ? e.envs.filter((x) => envs.find((v) => v.id === x)?.forge).map((x) => cell(e, x, `vault:${x}`)) : [];
-    byKey.set(e.key, { ...r, cells: [...r.cells, ...vaultOnly], locals: e.envs.filter((x) => !envs.find((v) => v.id === x)?.forge).map((x) => cell(e, x, `local:${x}`)) });
+    // Corral keeps no place for what is undefined on purpose: it is said all the same, where nothing else stands
+const off = e.envs.filter((x) => undef(e, x)), forges = off.map((x) => [x, envs.find((v) => v.id === x)?.forge]).filter(([, at]) => at);
+    const none = ['environment', 'both'].includes(e.place) ? forges.filter(([, at]) => !r.cells.some((c) => c.environment === at)).map(([x, at]) => ({ ...cell(e, x, 'environment'), environment: at }))
+      : forges.length && ['repository', 'organization'].includes(e.place) && !r.cells.length ? [cell(e, forges[0][0], e.place)] : [];
+    byKey.set(e.key, { ...r, none: off, cells: [...r.cells, ...vaultOnly, ...none], locals: e.envs.filter((x) => !envs.find((v) => v.id === x)?.forge).map((x) => cell(e, x, `local:${x}`)) });
   }
   return [...byKey.values()];
 }
@@ -78,13 +84,15 @@ function line(r, { repo, envs, url, filled = [] }) {
   }
   const known = ['repository', 'organization', ...all.map((e) => e.forge || e.id)], others = Object.keys(cells).filter((k) => !known.includes(k)).map((k) => `${k}: ${cells[k].text}`);
   const names = envs.map((e) => e.id), args = { repo, key: r.key }, actions = [];
-  const open = r.expected ? [...new Set([...r.cells, ...(r.locals || [])].filter((c) => c.state === 'empty').flatMap((c) => (c.env ? [c.env] : names)))] : [];
+  const open = r.expected ? [...new Set([...r.cells, ...(r.locals || [])].filter((c) => c.state === 'empty').flatMap((c) => (c.env ? [c.env] : names.filter((e) => !(r.none || []).includes(e)))))] : [];
   if (r.expected && !['ok', 'spare'].includes(group) && waiting(r)) actions.push({ label: 'Bring to the template', icon: 'upload', command: 'apply', args });
   const sources = open.length ? T.sourcesFor(r.key, filled, all.map((x) => x.id)) : [];
   if (open.length) actions.push({ label: 'Fill', icon: 'edit', command: 'fill', args: { ...args, scope: r.scope, envs: open.join(','), secret: r.kind === 'secret' ? '1' : '' }, confirm: `${r.key} · ${r.scope}: written into the vault by Corral; a field left empty is not touched.${r.note ? ` ${r.note}` : ''}`,
     fields: open.flatMap((e) => [
       ...(sources.length ? [{ id: `from-${e}`, label: `${e}: copy from the vault`, type: 'picker', value: '', options: [{ value: '', label: 'Type the value below' }, ...sources] }] : []),
       { id: `value-${e}`, label: `${r.key} (${e})`, type: r.kind === 'secret' ? 'password' : 'text' }]) });
+  if (open.length) actions.push({ label: 'Leave undefined', icon: 'x', command: 'undefine', args: { ...args, scope: r.scope, envs: open.join(','), secret: r.kind === 'secret' ? '1' : '' }, title: `No value on purpose in ${open.join(', ')}: written in the vault, asked by nobody any more, here and before a release. A value given later takes the mark away.` });
+  if (r.none?.length) actions.push({ label: 'Expect a value again', icon: 'refresh', command: 'undefine', args: { ...args, scope: r.scope, envs: r.none.join(','), on: 'no' }, title: `${r.none.join(', ')}: to fill again.` });
   // a key nobody waits for: said once, for this screen and for the release flow
   if (r.expected && (r.optional || open.length)) actions.push({ label: r.optional ? 'Make it required' : 'Can stay empty', icon: r.optional ? 'lock' : 'minus', command: 'optional', args: { ...args, scope: r.scope, on: r.optional ? 'no' : 'yes' }, confirm: `${r.key}: ${r.optional ? 'asked for when it has no value' : 'nothing is asked any more when it has no value'}, here and before a release. Written in the template${r.scope === 'shared' ? ', for every repository that receives it' : ''}.` });
   if (r.expected) actions.push({ label: group === 'choose' ? 'Choose the value' : 'Change its place', icon: 'config', ...(['choose', 'describe'].includes(group) ? { text: true } : {}), command: 'place', args, confirm: `${r.key}: written in the template of the vault${r.scope === 'shared' ? ', for every repository that receives it' : ''}.`,
@@ -112,9 +120,9 @@ function overview({ repos, envs, template, inventory, said = '', failed = '' }) 
   const rows = !inventory ? [] : repos.map((repo) => {
     const keys = T.keysOf(template, repo, ids), cells = {}; let waits = 0;
     for (const env of ids) {
-      const mine = keys.filter((k) => k.envs.includes(env)), lacks = mine.filter((k) => !T.inVault(inventory, repo, k.key, env)), must = lacks.filter((k) => !k.optional);
+      const mine = keys.filter((k) => k.envs.includes(env)), none = mine.filter((k) => T.undefinedIn(inventory, repo, k.key, env)), lacks = mine.filter((k) => !none.includes(k) && !T.inVault(inventory, repo, k.key, env)), must = lacks.filter((k) => !k.optional);
       waits += envs.find((e) => e.id === env).forge ? must.length : 0;
-      cells[env] = !mine.length ? '' : must.length ? { text: `${must.length} to fill`, tone: 'warn', sub: must.slice(0, 3).map((k) => k.key).join(', ') + (must.length > 3 ? '…' : '') } : { text: 'complete', tone: 'ok', sub: lacks.length ? `${lacks.length} optional without a value` : '' };
+      cells[env] = !mine.length ? '' : must.length ? { text: `${must.length} to fill`, tone: 'warn', sub: must.slice(0, 3).map((k) => k.key).join(', ') + (must.length > 3 ? '…' : '') } : { text: 'complete', tone: 'ok', sub: [lacks.length ? `${lacks.length} optional without a value` : '', none.length ? `${none.length} undefined on purpose` : ''].filter(Boolean).join(', ') };
     }
     return { id: repo, tone: waits ? 'warn' : 'ok', facets: { state: [waits ? 'fill' : 'ok'] }, actions: [{ label: 'Open', icon: 'eye', text: true, command: 'check', args: { repo } }], cells: { repo: { text: repo, sub: `${keys.length} ${keys.length === 1 ? 'key' : 'keys'}` }, ...cells } };
   }).sort((a, b) => (a.tone === b.tone ? a.id.localeCompare(b.id) : a.tone === 'warn' ? -1 : 1));
@@ -158,6 +166,7 @@ function draw({ repo, repos, envs, info, state, keys = [], inventory = [], said 
       ] : []),
       ...(state?.governed && copyable.length ? [{ label: 'Copy into the selection', icon: 'copy', command: 'copy', args: { repo }, selection: true, title: 'The value of one key of the vault, environment by environment, into every ticked line that has none.', confirm: 'Each ticked line takes, in each of its environments, the value of the chosen key in the same environment. A value already there is kept.',
         fields: [{ id: 'source', label: 'Copy from', type: 'picker', value: '', placeholder: 'Choose a key of the vault', options: copyable.map((x) => ({ value: `${x.scope}|${x.key}`, label: x.key, path: [x.scope] })) }] }] : []),
+      ...(state?.governed ? [{ label: 'Leave the selection undefined', icon: 'x', command: 'undefine', args: { repo }, selection: true, title: 'The ticked keys have no value on purpose in the environments where the vault has none: nobody asks for them any more.' }] : []),
       ...(state ? [complete(repo)] : []),
       ...(repo ? [{ label: 'Read again', icon: 'refresh', command: 'check', args: { repo, fresh: 'yes' }, title: `Reads ${repo} on its forge now; otherwise what it said is kept ten minutes.` }] : []),
       ...(ready ? [{ label: 'Rebuild everything', icon: 'trash', kind: 'danger', command: 'reset', args: { repo }, title: 'Everything on the forge but the exceptions is deleted, then sent again from the vault. Corral names what would be lost and asks for the name of the repository.' }] : []),
@@ -283,13 +292,33 @@ module.exports = {
     return module.exports.check({ repo, said: `${key}: ${r.set?.length || 0} written into the vault` }, corral);
   },
 
+  /**
+   * No value on purpose: one key in the environments said, or the ticked ones wherever the vault has nothing (`on` no: a
+   * value is expected again). Written in the vault by Corral; a value already there is kept.
+   */
+  async undefine({ repo, scope = '', key = '', ids = '', envs = '', secret = '', on = 'yes' }, corral) {
+    need(corral);
+    if (!corral.vault.undefine) throw new Error('This needs a newer Corral (4.5): update the extension.');
+    let entries;
+    if (key) entries = String(envs).split(',').filter(Boolean).flatMap((env) => (on === 'no' ? [repo, 'shared'] : [scope || repo]).map((at) => ({ scope: at, key, env, secret: secret === '1' })));
+    else {
+      const wanted = new Set(String(ids).split(',').filter(Boolean)), { template } = await T.readTemplate(corral), inventory = await corral.vault.inventory(), all = (await corral.vault.environments()).map((e) => e.id);
+      entries = T.keysOf(template, repo, all).filter((e) => wanted.has(e.key)).flatMap((e) => e.envs.filter((env) => !T.inVault(inventory, repo, e.key, env) && !T.undefinedIn(inventory, repo, e.key, env)).map((env) => ({ scope: e.scope, key: e.key, env, secret: e.secret })));
+    }
+    if (!entries.length) return module.exports.check({ repo, said: 'nothing to leave undefined: the vault has every value' }, corral);
+    const r = await corral.vault.undefine(entries, { on: on !== 'no' }), n = r?.changed?.length || 0;
+    return module.exports.check({ repo, said: n ? `${n} ${on === 'no' ? 'to fill again' : 'left undefined on purpose'}` : 'nothing was changed' }, corral);
+  },
+
   /** The value of one key of the vault, environment by environment, into the ticked lines that have none. */
   async copy({ repo, ids = '', source = '' }, corral) {
     need(corral);
     const [scope, key] = String(source).split('|'), wanted = new Set(String(ids).split(',').filter(Boolean));
     if (!scope || !key) throw new Error('Choose the key to copy from.');
     const { template } = await T.readTemplate(corral), envIds = (await corral.vault.environments()).map((e) => e.id);
-    const entries = T.keysOf(template, repo, envIds).filter((e) => wanted.has(e.key) && !(e.scope === scope && e.key === key)).flatMap((e) => e.envs.map((env) => ({ scope: e.scope, key: e.key, env, value: '', from: { scope, key, env }, secret: e.secret })));
+    // what is undefined on purpose is not a hole to fill
+    const inventory = await corral.vault.inventory();
+    const entries = T.keysOf(template, repo, envIds).filter((e) => wanted.has(e.key) && !(e.scope === scope && e.key === key)).flatMap((e) => e.envs.filter((env) => !T.undefinedIn(inventory, repo, e.key, env)).map((env) => ({ scope: e.scope, key: e.key, env, value: '', from: { scope, key, env }, secret: e.secret })));
     if (!entries.length) throw new Error('Tick lines of the template first.');
     const r = await corral.vault.fill(entries);
     return module.exports.check({ repo, said: `${r.set?.length || 0} copied from ${key}${r.missing?.length ? `, ${r.missing.length} without a value to copy` : ''}` }, corral);

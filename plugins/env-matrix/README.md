@@ -6,6 +6,7 @@ A grid repository × environment × key, for the fleet or one repository: what e
 |---|---|
 | set (green) | the vault gives the repository a value in this environment (shared or its own) |
 | to fill (red, amber in dev) | the key is in the vault without a value for this environment |
+| undefined | left without a value on purpose in the vault: counted as complete |
 | missing (red, amber in dev) | the key is not in the vault for this environment |
 | empty | the repository does not need it there |
 

@@ -1,7 +1,7 @@
 {
   "id": "env-matrix",
   "name": "Environments",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A grid repository × environment × key: what each repository needs (ENVIRONMENT.md and the keys its workflows read) beside what the vault holds. A red cell is a key a deployment to staging or prod would miss; fill it or declare it from the grid.",
   "author": "Flipova",
   "main": "index.cjs",

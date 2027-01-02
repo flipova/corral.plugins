@@ -22,10 +22,11 @@ function parseEnvironmentDoc(text) {
 }
 
 /**
- * The lines of one repository: { key, secret, cells: { env: 'set' | 'pending' | 'missing' | null } }.
- * doc: parseEnvironmentDoc; targets: { env: vault.targets() }; pending: { env: Set of keys to fill }.
+ * The lines of one repository: { key, secret, cells: { env: 'set' | 'pending' | 'none' | 'missing' | null } }.
+ * doc: parseEnvironmentDoc; targets: { env: vault.targets() }; pending: { env: Set of keys to fill }; none: { env: Set of keys
+ * left undefined on purpose }, which nobody waits for.
  */
-function matrixOf({ doc, targets, pending }) {
+function matrixOf({ doc, targets, pending, none = {} }) {
   const need = new Map();
   for (const d of doc) need.set(d.key, { key: d.key, secret: d.secret, envs: new Set(d.envs) });
   for (const env of ENVS) for (const m of targets[env]?.missing || []) {
@@ -39,13 +40,13 @@ function matrixOf({ doc, targets, pending }) {
     cells: Object.fromEntries(ENVS.map((env) => {
       if (!n.envs.has(env)) return [env, null];
       const have = (targets[env]?.entries || []).some((e) => e.key === n.key);
-      return [env, have ? 'set' : pending[env]?.has(n.key) ? 'pending' : 'missing'];
+      return [env, have ? 'set' : none[env]?.has(n.key) ? 'none' : pending[env]?.has(n.key) ? 'pending' : 'missing'];
     })),
   }));
 }
 
-const CELL = { set: ['set', 'ok'], pending: ['to fill', 'bad'], missing: ['missing', 'bad'] };
-const cell = (state, env) => (state ? { text: CELL[state][0], tone: state !== 'set' && env === 'dev' ? 'warn' : CELL[state][1] } : { text: '' });
+const CELL = { set: ['set', 'ok'], pending: ['to fill', 'bad'], none: ['undefined', ''], missing: ['missing', 'bad'] };
+const cell = (state, env) => (state ? { text: CELL[state][0], tone: !['set', 'none'].includes(state) && env === 'dev' ? 'warn' : CELL[state][1] } : { text: '' });
 
 async function rowsOf(corral, fleet) {
   const inventory = await corral.vault.inventory().catch(() => []);
@@ -54,8 +55,9 @@ async function rowsOf(corral, fleet) {
     const doc = parseEnvironmentDoc(await corral.readFile(path.join(r.dir, 'ENVIRONMENT.md')).catch(() => ''));
     const targets = {};
     for (const env of ENVS) targets[env] = await corral.vault.targets(r.name, env).catch(() => ({ entries: [], missing: [] }));
-    const pending = Object.fromEntries(ENVS.map((env) => [env, new Set(inventory.filter((s) => s.scope === r.name || s.scope === 'shared').flatMap((s) => s.keys.filter((k) => (k.pending || []).includes(env)).map((k) => k.key)))]));
-    for (const line of matrixOf({ doc, targets, pending })) out.push({ repo: r.name, ...line });
+    const marked = (list) => Object.fromEntries(ENVS.map((env) => [env, new Set(inventory.filter((s) => s.scope === r.name || s.scope === 'shared').flatMap((s) => s.keys.filter((k) => (k[list] || []).includes(env)).map((k) => k.key)))]));
+    const pending = marked('pending'), none = marked('none');
+    for (const line of matrixOf({ doc, targets, pending, none })) out.push({ repo: r.name, ...line });
   }
   return out;
 }
@@ -67,7 +69,7 @@ module.exports = {
   async open({ repo } = {}, corral) {
     const fleet = (await corral.fleet()).filter((r) => r.cloned && r.enabled !== false && (!repo || r.name === repo));
     const lines = await rowsOf(corral, fleet);
-    const breaks = (l, env) => l.cells[env] && l.cells[env] !== 'set';
+    const breaks = (l, env) => l.cells[env] && !['set', 'none'].includes(l.cells[env]);
     const rows = lines.map((l) => {
       const bad = ENVS.filter((e) => e !== 'dev').filter((e) => breaks(l, e));
       const holes = ENVS.filter((e) => breaks(l, e));

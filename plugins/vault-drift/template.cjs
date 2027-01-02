@@ -109,6 +109,11 @@ function inVault(inventory, repo, key, env) {
   return [repo, 'shared'].some((scope) => inventory.find((s) => s.scope === scope)?.keys?.find((k) => k.key === key)?.envs?.includes(env));
 }
 
+/** Whether the vault says, on purpose, that the key has no value there: in the scope of the repository or in the shared one. */
+function undefinedIn(inventory, repo, key, env) {
+  return !inVault(inventory, repo, key, env) && [repo, 'shared'].some((scope) => (inventory || []).find((s) => s.scope === scope)?.keys?.find((k) => k.key === key)?.none?.includes(env));
+}
+
 /** The entries of the vault that have a value: [{ scope, key, env }]. */
 function filledOf(inventory) {
   const out = [];
@@ -128,4 +133,4 @@ function sourcesFor(key, filled, envIds) {
     .map((x) => ({ value: `${x.scope}|${x.env}|${x.key}`, label: x.key, path: [x.scope, x.env], ...(x.key === key ? { hint: 'same key' } : {}) }));
 }
 
-module.exports = { FILE, empty, sourceOf, parseEnvironmentDoc, parseCi, merge, starterOf, readTemplate, writeTemplate, readNeeds, keysOf, inVault, filledOf, parseRef, sourcesFor };
+module.exports = { FILE, empty, sourceOf, parseEnvironmentDoc, parseCi, merge, starterOf, readTemplate, writeTemplate, readNeeds, keysOf, inVault, undefinedIn, filledOf, parseRef, sourcesFor };

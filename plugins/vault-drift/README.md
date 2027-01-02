@@ -67,6 +67,7 @@ environments that never go to a forge (`dev`):
 | missing, other value | sent by **Bring to the template** |
 | in the vault | a value that never goes to the forge (`vault`, or `dev`) |
 | no value | the vault has none: **Fill** it. The forge is left as it is meanwhile |
+| undefined | left without a value on purpose in the vault, for this environment: nothing is asked, here and before a release |
 | to choose | one place, several values: **Choose the value** |
 | to delete | out of place, or a key the template does not name |
 | exception | left alone |
@@ -77,6 +78,9 @@ environments that never go to a forge (`dev`):
   ends like it (`VITE_SUPABASE_URL` for `EXPO_PUBLIC_SUPABASE_URL`). An empty field
   is not touched, a value already there is kept. The link of the line opens the page where the key is found.
 - **Copy into the selection**: the value of one key, environment by environment, into every ticked line that has none.
+- **Leave undefined**: the key has no value on purpose where the vault has none, environment by environment (the dash of
+  the Vault screen, `corral vault undefined`). It stays in the vault and counts as complete; **Expect a value again** goes
+  back, and a value given later takes the mark away. For several lines: **Leave the selection undefined**.
 - **Can stay empty**: written in the template (`optional`); nothing is asked any more, here and before a release.
   **Make it required** goes back.
 
