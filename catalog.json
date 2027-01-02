@@ -1,7 +1,7 @@
 {
   "$doc": "Plugins of Corral: written by `corral plugin publish`. Each folder plugins/<id> is installed with `corral plugin install <this repository>/plugins/<id>`; integrity is the SHA-256 of its files, checked by Corral before it runs.",
   "corral": "3.0.0",
-  "updated": "2026-12-31T13:32:30.675Z",
+  "updated": "2027-01-02T07:26:06.952Z",
   "plugins": [
     {
       "id": "branch-ops",
@@ -125,7 +125,7 @@
     {
       "id": "env-matrix",
       "name": "Environments",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "description": "A grid repository × environment × key: what each repository needs (ENVIRONMENT.md and the keys its workflows read) beside what the vault holds. A red cell is a key a deployment to staging or prod would miss; fill it or declare it from the grid.",
       "author": "Flipova",
       "engines": {
@@ -140,7 +140,7 @@
         "home"
       ],
       "path": "plugins/env-matrix",
-      "integrity": "sha256-5Bozyl3Lxyhorr89BJ95kNNOYScIz2Kj+lPVG9jTNkw=",
+      "integrity": "sha256-n/eHCfbaWnl405rYLp1HR7sBega1lfrEUTH6vYANZ6E=",
       "builtin": true,
       "versions": [
         {
@@ -152,6 +152,11 @@
           "version": "1.1.0",
           "integrity": "sha256-5Bozyl3Lxyhorr89BJ95kNNOYScIz2Kj+lPVG9jTNkw=",
           "date": "2026-12-27"
+        },
+        {
+          "version": "1.2.0",
+          "integrity": "sha256-n/eHCfbaWnl405rYLp1HR7sBega1lfrEUTH6vYANZ6E=",
+          "date": "2027-01-02"
         }
       ]
     },
@@ -703,8 +708,8 @@
     {
       "id": "vault-drift",
       "name": "Vault and forge",
-      "version": "6.0.0",
-      "description": "The keys of every repository on one screen: the template (which keys, for whom, where each one goes, the exceptions), the vault (the values) and the forge, GitHub, GitLab, Gitea or Forgejo. Every repository at a glance, then one line per key: fill it, copy its value from another one, choose its place, let it stay empty, bring the forge to the template. The template is completed from the repositories, on request. The release flow makes the same reading. Replaces Vault template.",
+      "version": "6.1.0",
+      "description": "The keys of every repository on one screen: the template (which keys, for whom, where each one goes, the exceptions), the vault (the values) and the forge, GitHub, GitLab, Gitea or Forgejo. Every repository at a glance, then one line per key: fill it, copy its value from another one, choose its place, let it stay empty or undefined on purpose, bring the forge to the template. The template is completed from the repositories, on request. The release flow makes the same reading. Replaces Vault template.",
       "author": "Flipova",
       "engines": {
         "corral": ">=4.1.4"
@@ -719,7 +724,7 @@
         "home"
       ],
       "path": "plugins/vault-drift",
-      "integrity": "sha256-eu0+9UhOTovNqv2A+NK3FXMwxxBxVpjMxajJp8qPomc=",
+      "integrity": "sha256-UEMojT9t+RSg1d2JIyC7UXtLbVaFCUxDAFrM+hFuTXY=",
       "builtin": true,
       "versions": [
         {
@@ -806,6 +811,11 @@
           "version": "6.0.0",
           "integrity": "sha256-eu0+9UhOTovNqv2A+NK3FXMwxxBxVpjMxajJp8qPomc=",
           "date": "2026-12-31"
+        },
+        {
+          "version": "6.1.0",
+          "integrity": "sha256-UEMojT9t+RSg1d2JIyC7UXtLbVaFCUxDAFrM+hFuTXY=",
+          "date": "2027-01-02"
         }
       ]
     },

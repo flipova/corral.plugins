@@ -116,3 +116,17 @@ test('no place in the template, a forge half read, out of reach, a Corral too ol
   const slow = make(), shown = [], check = slow.forge.check; slow.show = async (x) => { shown.push(x); }; slow.forge.check = async (...a) => { await new Promise((r) => { setTimeout(r, 400); }); return check(...a); };
   await plugin.check({ repo: 'api' }, slow); assert.equal(shown[0].line, 'reading api');
 });
+
+test('undefined on purpose in the vault: counted as complete, said on its line, marked and taken back from here', async () => {
+  const inventory = [INVENTORY[0], { scope: 'api', keys: [{ key: 'DEPLOY', envs: ['staging', 'prod'] }, { key: 'EMPTY', envs: ['staging'], none: ['prod'] }, { key: 'LOCAL', envs: ['prod'], none: ['dev'] }] }];
+  const corral = make({ inventory }), marks = []; corral.vault.undefine = async (e, o) => { marks.push([e, o]); return { changed: e, kept: [] }; };
+  // Corral gives no place to what is undefined: only the one that has a value comes back
+  corral.forge.check = async () => ({ governed: true, kind: 'github', at: new Date().toISOString(), problems: [], rows: [row('EMPTY', 'environment', [cell('staging', 'ok')]), row('OPTION', 'repository', [cell('repository', 'empty')])] });
+  let v = (await plugin.check({}, corral)).view; assert.deepEqual(['dev', 'prod'].map((c) => line(v, 'api').cells[c].text), ['complete', 'complete']); assert.match(line(v, 'api').cells.prod.sub, /1 undefined on purpose/);
+  v = (await plugin.check({ repo: 'api' }, corral)).view; assert.equal(line(v, 'EMPTY').cells.production.text, 'undefined'); assert.equal(line(v, 'EMPTY').facets.group, 'In place'); assert.equal(line(v, 'LOCAL').cells.dev.text, 'undefined');
+  assert.equal(act(v, 'EMPTY', 'fill'), undefined); assert.deepEqual(act(v, 'EMPTY', 'undefine').args, { repo: 'api', key: 'EMPTY', scope: 'api', envs: 'prod', on: 'no' });
+  await plugin.undefine({ repo: 'api', scope: 'api', key: 'EMPTY', envs: 'prod', on: 'no' }, corral); assert.deepEqual(marks.pop()[1], { on: false });
+  await plugin.undefine({ repo: 'api', ids: 'EMPTY,OPTION,DEPLOY' }, corral); let [entries, o] = marks.pop(); assert.equal(o.on, true); assert.deepEqual([...new Set(entries.map((e) => e.key))], ['OPTION'], 'neither a value nor a mark already there');
+  await plugin.copy({ repo: 'api', ids: 'EMPTY', source: 'shared|GOOD' }, corral); assert.deepEqual(corral.done.pop()[1].map((e) => e.env), ['staging'], 'a mark is not a hole');
+  const plain = make(); delete plain.vault.undefine; await assert.rejects(plugin.undefine({ repo: 'api', key: 'EMPTY', envs: 'prod' }, plain), /update the extension/);
+});
